@@ -219,7 +219,11 @@ test('the bill row goes through the orders guard, then becomes delivered; counte
   assert.match(body, /update public\.orders set status = 'delivered' where id = v_id;/);
   assert.match(body, /where id = v_id and paid is not true;/, 'a paid bill row is never rewritten');
   const paid = SQL.split('create or replace function public.dine_paid')[1].split('$fn$;')[0];
-  assert.match(paid, /paid_via = 'dine_' \|\| p_method/);
+  // Production allows only razorpay, payment_link, seller, cod_delivery (orders_paid_via_known).
+  assert.match(paid, /paid_via = 'seller'/);
+  const allowed = read('supabase/payments-automation.sql').match(/orders_paid_via_known[\s\S]*?check \(paid_via is null or paid_via in \(([^)]*)\)\)/i);
+  assert.ok(allowed, 'the constraint is in payments-automation.sql');
+  assert.match(allowed[1], /'seller'/);
   assert.match(paid, /not in \('cash', 'upi', 'card'\)/);
 });
 

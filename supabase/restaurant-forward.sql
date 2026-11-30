@@ -1246,8 +1246,11 @@ begin
     update public.dine_sessions set tip = round(p_tip, 2) where id = s.id;
   end if;
   v_order := public.dine_bill_order(s.id, p_method);
+  -- paid_via 'seller': the shop recorded the payment (orders_paid_via_known
+  -- allows razorpay, payment_link, seller, cod_delivery). How it was paid
+  -- (cash / upi / card) is the row's payment_method and the bill's paid_by.
   update public.orders
-     set paid = true, paid_at = coalesce(paid_at, now()), paid_via = 'dine_' || p_method
+     set paid = true, paid_at = coalesce(paid_at, now()), paid_via = 'seller'
    where id = v_order and paid is not true;
   update public.dine_sessions set status = 'paid', paid_at = now(), paid_by = p_method where id = s.id;
   update public.dine_tables set bill_asked_at = null, waiter_called_at = null where id = s.table_id;
