@@ -9,6 +9,7 @@ import {
   codeFromKey, tableKey, tableUrl, qrSrc, inr, gstHalves, cleanPhone, minutesSince, agoLabel, tableState, TABLE_LOOK,
   boardAlerts, boardSummary, areasOf, dishAvailable, menuSections, lineKey, cartTotals, mergedLines, orderPayload,
   kitchenTickets, KITCHEN_NEXT, KITCHEN_BUTTON, billMessage, waLink, instagramUrl, ROUND_LOOK,
+  restaurantModes, restaurantDeliveryMode, defaultMode,
 } from '../src/utils/dine.js';
 import { NAV_GROUPS, navGroups, sectionSubtitle } from '../src/utils/dashboardShell.js';
 import { uniqueSlug } from '../src/utils/slugify.js';
@@ -161,8 +162,11 @@ test('kitchen tickets: table and online orders together, oldest first, late afte
   assert.equal(t.find((x) => x.id === 'd').late, false, 'ready is not late: it waits for a waiter');
   assert.equal(t.find((x) => x.id === 'd').sub, 'Dine-in · order 1 · waiter');
   const online = t.find((x) => x.kind === 'online');
-  assert.equal(online.title, 'Online #ABCD');
+  assert.equal(online.title, 'Delivery #ABCD');
   assert.equal(online.sub, 'Rahul · Cash on delivery');
+  const pick = kitchenTickets({ orders: [{ id: 'ffff0000', name: 'Asha', paymentMethod: 'cod', destination: '🥡 Takeaway', items: [], createdAt: '2026-11-30T14:58:00Z' }] }, now)[0];
+  assert.equal(pick.title, 'Takeaway #FFFF');
+  assert.equal(pick.sub, 'Asha · Pay at the counter');
   assert.deepEqual(online.items.map((i) => i.name), ['Biryani'], 'gifts are not cooked');
   assert.equal(t.find((x) => x.id === 'a').items[0].productId, '9');
   assert.deepEqual(KITCHEN_NEXT, { new: 'cooking', cooking: 'ready', ready: 'served' });
@@ -244,6 +248,31 @@ test('routes: the table page, the kitchen screen and the bill page', () => {
   assert.match(APP, /<Route path="\/bill\/:token"\s+element=\{<DineBill \/>\} \/>/);
   assert.ok(APP.indexOf('/:businessSlug/t/:tableKey') < APP.indexOf('path="/:businessSlug"'), 'before the shop route');
   assert.notEqual(uniqueSlug('Bill'), 'bill', 'no shop can take /bill');
+});
+
+test('restaurant main page: dine-in, takeaway, delivery; takeaway needs no address', () => {
+  // A restaurant with no delivery setting offers both takeaway and delivery.
+  assert.deepEqual(restaurantModes({ businessType: 'restaurant' }), ['dinein', 'takeaway', 'delivery']);
+  assert.equal(restaurantDeliveryMode({ businessType: 'restaurant' }), 'both');
+  assert.equal(restaurantDeliveryMode({ businessType: 'product' }), 'delivery', 'other shops unchanged');
+  assert.deepEqual(restaurantModes({ businessType: 'restaurant', delivery: { mode: 'pickup' } }), ['dinein', 'takeaway']);
+  assert.deepEqual(restaurantModes({ businessType: 'restaurant', delivery: { mode: 'delivery' } }), ['dinein', 'delivery']);
+  assert.deepEqual(restaurantModes({ businessType: 'restaurant', category: 'Cloud Kitchen' }), ['takeaway', 'delivery'], 'no tables in a cloud kitchen');
+  assert.deepEqual(restaurantModes({ businessType: 'restaurant', category: 'Tiffin & Mess' }), ['takeaway', 'delivery']);
+  assert.deepEqual(restaurantModes({ businessType: 'restaurant', dineIn: false }), ['takeaway', 'delivery']);
+  assert.equal(defaultMode(['dinein', 'takeaway', 'delivery']), 'delivery');
+  assert.equal(defaultMode(['dinein', 'takeaway']), 'takeaway');
+  assert.equal(defaultMode(['dinein']), 'dinein');
+
+  const HOME = read('src/pages/Home.jsx');
+  assert.match(HOME, /\{isRestaurant \? \(\s*<RestaurantMenu/, 'restaurants get the menu list, not product cards');
+  assert.match(HOME, /readOnly=\{mode === 'dinein'\}/, 'dine-in: order from the table card');
+  assert.match(HOME, /fulfillment: m === 'takeaway' \? 'pickup' : 'delivery'/, 'the choice sets the checkout');
+  assert.match(HOME, /\{!isRestaurant && mostLoved\.length > 3/);
+  const FORM = read('src/components/form/CustomerDetailsForm.jsx');
+  assert.match(FORM, /const dlvMode  = restaurantDeliveryMode\(config\);/);
+  assert.match(FORM, /'💵 Pay at the counter'/);
+  assert.match(FORM, /destination: isFood \? '🥡 Takeaway' : '🏪 Pickup'/);
 });
 
 test('the guest page shows a paid bill only on the phone that ordered or paid', () => {

@@ -13,11 +13,14 @@ import StoreTabBar from '../components/layout/StoreTabBar';
 import StoreSearchBar from '../components/store/StoreSearchBar';
 import HeroBanner from '../components/store/HeroBanner';
 import StoreSaleBanner from '../components/store/StoreSaleBanner';
+import RestaurantMenu, { OrderModes, ModeNote } from '../components/store/RestaurantMenu';
+import { restaurantModes, defaultMode } from '../utils/dine';
 import { useCart } from '../hooks/useCart';
 import { useBusinessConfig } from '../contexts/BusinessContext';
 import { whatsappLink } from '../utils/theme';
 import { calcCartTotals, formatINR, discountPercent } from '../utils/currency';
 import { isVerified, effectivePlan, hasFeature } from '../utils/planLimits';
+import { pinColors } from '../utils/pinGate';
 import { resolveSelection, buildCartItem } from '../utils/variants';
 import { fetchReviews, reviewStats } from '../utils/reviewService';
 import { fetchProductSales, proofFor } from '../utils/salesService';
@@ -75,6 +78,16 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // Food stores read better with menu vocabulary ("Browse menu", "7 dishes").
   const isRestaurant = config.businessType === 'restaurant';
+  // Restaurants: dine-in (order from the table card), takeaway (no address) or
+  // delivery. The choice sets the checkout's pickup / delivery.
+  const modes = isRestaurant ? restaurantModes(config) : [];
+  // The shop colour 20% darker (readable under white text), from the colour itself.
+  const menuColor = pinColors(primary, '#c2410c').button;
+  const [mode, setModeState] = useState(() => defaultMode(modes));
+  const setMode = (m) => {
+    setModeState(m);
+    setCustomerDetails((d) => ({ ...d, fulfillment: m === 'takeaway' ? 'pickup' : 'delivery' }));
+  };
   const catalogWord  = isRestaurant ? 'menu'   : 'products';
   const itemsWord    = isRestaurant ? 'dishes' : 'products';
   const itemsEmoji   = isRestaurant ? '🍽️'    : '🛍️';
@@ -125,7 +138,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   const promoSubtext = promoParts[1] ?? null;
 
   const waLink      = whatsappLink(whatsappNumber, businessName, config.waMessage);
-  const { total }   = calcCartTotals(pricedCart, config.cart);
+  // A restaurant takeaway has no delivery charge (the checkout drops it too).
+  const takeaway    = isRestaurant && mode === 'takeaway';
+  const { total }   = calcCartTotals(pricedCart, takeaway ? { ...config.cart, shippingCharge: 0 } : config.cart);
 
   // Slim trust ribbon — the store's own signals, as small pills.
   const trustPills = [
@@ -433,7 +448,15 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
             {/* ── "Most loved" bestseller rail — instant social proof + a fast
                    path to popular items, above the full grid. ────────────────── */}
-            {mostLoved.length > 3 && activeCategory === 'all' && (
+            {/* ── Restaurants: dine-in / takeaway / delivery, then the menu list ── */}
+            {isRestaurant && (
+              <div className="space-y-2.5">
+                <OrderModes modes={modes} mode={mode} onMode={setMode} primary={menuColor} />
+                <ModeNote mode={mode} primary={menuColor} />
+              </div>
+            )}
+
+            {!isRestaurant && mostLoved.length > 3 && activeCategory === 'all' && (
               <section>
                 <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-1.5 mb-2.5">
                   ⭐ Most loved
@@ -491,6 +514,20 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               </section>
             )}
 
+            {isRestaurant ? (
+              <RestaurantMenu
+                products={saleProducts}
+                categories={categories}
+                activeCategory={activeCategory}
+                cart={cart}
+                onAdd={handleAddToCart}
+                onIncrease={increaseQty}
+                onDecrease={decreaseQty}
+                onOpenDetail={(id) => navigate(storePath(config.slug, { productId: id }))}
+                readOnly={mode === 'dinein'}
+                primary={menuColor}
+              />
+            ) : (<>
             {/* Shop all heading */}
             {products.length > 0 && (
               <h2 className="text-base font-extrabold text-gray-900 -mb-2">
@@ -514,6 +551,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               salesMap={salesMap}  /* real social proof on each card */
               premium={premium}
             />
+            </>)}
 
           </div>
 
@@ -579,6 +617,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                         compact
                         onCheckout={handleCheckout}
                         ctaLabel="Place Order"
+                        pickup={takeaway}
                       />
                     </div>
                   </>
@@ -662,6 +701,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
         onRemove={removeItem}
         onSetQty={setQty}
         onCheckout={handleCheckout}
+        pickup={takeaway}
       />
 
       {/* ── Checkout Sheet (order form) ──────────────────────────────────── */}

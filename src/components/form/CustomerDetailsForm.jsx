@@ -19,6 +19,7 @@ import { payOnline } from '../../utils/onlinePayment';
 import { onlinePayOffered } from '../../utils/domainPayments';
 import { useBusinessConfig } from '../../contexts/BusinessContext';
 import { buildUpiLink, hasUpi } from '../../utils/upiLink';
+import { restaurantDeliveryMode } from '../../utils/dine';
 
 /**
  * CustomerDetailsForm
@@ -165,9 +166,14 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
 
   // Fulfilment: store settings decide what's offered; pickup skips the
   // delivery charge. Default (no settings) = delivery-only, as before.
+  // A restaurant with no setting offers takeaway and delivery (founder,
+  // 2026-11-30: takeaway must not ask for an address), and calls pickup
+  // "Takeaway", paid at the counter.
   const dlv      = config.delivery || {};
-  const dlvMode  = dlv.mode || 'delivery';
+  const dlvMode  = restaurantDeliveryMode(config);
   const isPickup = dlvMode === 'pickup' || (dlvMode === 'both' && formData.fulfillment === 'pickup');
+  const isFood   = config.businessType === 'restaurant';
+  const pickupWord = isFood ? 'Takeaway' : 'Pickup from shop';
   // The customer always pays the store's flat delivery charge. Delhivery is an
   // internal fulfilment tool (booked from the Orders tab) — its courier cost is
   // the merchant's margin concern and is never shown to or charged to the customer.
@@ -177,7 +183,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   // The raw fields (addressLine, pincode) are kept in the spread so the
   // validator can flag them individually.
   const sendData = isPickup
-    ? { ...formData, destination: '🏪 Pickup' }
+    ? { ...formData, destination: isFood ? '🥡 Takeaway' : '🏪 Pickup' }
     : { ...formData, destination: composeDeliveryAddress(formData) };
 
   const { subtotal, tax, shipping, packaging, codFee, total } = calcCartTotals(cart, effConfig.cart, formData.paymentMethod);
@@ -226,7 +232,9 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   const onlineAvailable = onlinePayOffered(config.payments);
   const paymentOptions  = [
     ...(onlineAvailable ? [{ value: 'online', label: '💳 Pay Online now — UPI / Card', pickLabel: '💳 Pay Online' }] : []),
-    ...PAYMENT_OPTIONS.map((o) => ({ ...o, pickLabel: '💵 Cash on Delivery' })),
+    ...PAYMENT_OPTIONS.map((o) => (isPickup && isFood
+      ? { ...o, label: '💵 Pay at the counter', pickLabel: '💵 Pay at the counter' }
+      : { ...o, pickLabel: '💵 Cash on Delivery' })),
   ];
   // A remembered "Pay Online" on a page that does not offer it (no Razorpay, or
   // a domain Razorpay has not approved yet) is cleared, so the buyer picks again
@@ -443,9 +451,9 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
       itemCount,
       total:     finalTotal,
       name:      (sendData.partyName || '').trim(),
-      where:     isPickup ? 'Pickup from shop' : [formData.destination, formData.pincode].filter(Boolean).join(' — '),
+      where:     isPickup ? pickupWord : [formData.destination, formData.pincode].filter(Boolean).join(' — '),
       payment:   formData.paymentMethod === 'online' ? 'Paid online'
-               : formData.paymentMethod === 'cod'    ? 'Cash on Delivery'
+               : formData.paymentMethod === 'cod'    ? (isPickup && isFood ? 'Pay at the counter' : 'Cash on Delivery')
                : 'Confirm on WhatsApp',
       estimate:  isPickup ? null : deliveryEstimate,
       track:     confirmToken ? `/order/${confirmToken}` : null,
@@ -663,8 +671,8 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
               )}
               {isPickup && (
                 <p className="flex items-start gap-2">
-                  <span className="text-brand flex-shrink-0">🏪</span>
-                  <span>Pickup from the shop</span>
+                  <span className="text-brand flex-shrink-0">{isFood ? '🥡' : '🏪'}</span>
+                  <span>{isFood ? 'Takeaway: pick it up at the counter' : 'Pickup from the shop'}</span>
                 </p>
               )}
             </div>
@@ -732,7 +740,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
             {/* Fulfilment choice — only when the store offers both */}
             {dlvMode === 'both' && (
               <div className="flex gap-2">
-                {[['delivery', '🛵 Home delivery'], ['pickup', '🏪 Pickup from shop']].map(([v, l]) => (
+                {[['delivery', '🛵 Home delivery'], ['pickup', isFood ? '🥡 Takeaway' : '🏪 Pickup from shop']].map(([v, l]) => (
                   <button key={v} type="button" onClick={() => handleChange('fulfillment', v)}
                     className={[
                       'flex-1 py-2.5 rounded-xl border text-sm font-semibold transition',
@@ -750,8 +758,8 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
                 Hidden entirely for pickup (nothing to ship). */}
             {isPickup ? (
               <div className="flex items-center gap-2 text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded-xl px-4 py-2.5">
-                <span>🏪</span>
-                Pickup from the shop — timing will be confirmed on WhatsApp.
+                <span>{isFood ? '🥡' : '🏪'}</span>
+                {isFood ? 'Takeaway: pick it up at the counter. No address needed.' : 'Pickup from the shop — timing will be confirmed on WhatsApp.'}
               </div>
             ) : (
               <>

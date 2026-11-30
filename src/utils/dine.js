@@ -141,6 +141,33 @@ export function areasOf(tables = []) {
   return seen;
 }
 
+// ── A restaurant's main page ─────────────────────────────────────────────────
+/**
+ * Which ways of ordering a restaurant offers on its main page. Takeaway and
+ * delivery follow the shop's delivery setting (a restaurant with no setting
+ * offers both); dine-in shows unless the restaurant is a cloud kitchen or a
+ * tiffin service, or has turned it off.
+ */
+export function restaurantModes(config = {}) {
+  const dlv = restaurantDeliveryMode(config);
+  const kitchenOnly = /cloud kitchen|tiffin/i.test(String(config.category || ''));
+  return [
+    ...(config.dineIn === false || kitchenOnly ? [] : ['dinein']),
+    ...(dlv === 'pickup' || dlv === 'both' ? ['takeaway'] : []),
+    ...(dlv === 'delivery' || dlv === 'both' ? ['delivery'] : []),
+  ];
+}
+
+/** The delivery setting, where a restaurant with none offers takeaway and delivery. */
+export function restaurantDeliveryMode(config = {}) {
+  return config.delivery?.mode || (config.businessType === 'restaurant' ? 'both' : 'delivery');
+}
+
+/** The first way of ordering a page opens on: delivery when offered, else takeaway, else dine-in. */
+export function defaultMode(modes = []) {
+  return ['delivery', 'takeaway', 'dinein'].find((m) => modes.includes(m)) || 'delivery';
+}
+
 // ── Menu ─────────────────────────────────────────────────────────────────────
 /** Is this dish orderable right now? Same rules as dine_price_items. */
 export function dishAvailable(p) {
@@ -221,10 +248,12 @@ export function kitchenTickets(data, now = Date.now()) {
   }
   for (const o of data?.orders || []) {
     const stage = o.kitchen === 'cooking' || o.kitchen === 'ready' ? o.kitchen : 'new';
+    const takeaway = /takeaway|pickup/i.test(String(o.destination || ''));
+    const cod = String(o.paymentMethod || '').toLowerCase() === 'cod';
     out.push({
       key: `o-${o.id}`, kind: 'online', id: o.id, stage,
-      title: `Online #${String(o.id).slice(0, 4).toUpperCase()}`,
-      sub: [o.name, String(o.paymentMethod || '').toLowerCase() === 'cod' ? 'Cash on delivery' : ''].filter(Boolean).join(' · '),
+      title: `${takeaway ? 'Takeaway' : 'Delivery'} #${String(o.id).slice(0, 4).toUpperCase()}`,
+      sub: [o.name, cod ? (takeaway ? 'Pay at the counter' : 'Cash on delivery') : ''].filter(Boolean).join(' · '),
       items: (Array.isArray(o.items) ? o.items : []).filter((i) => !i.gift).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', foodType: '', productId: i.productId ?? null })),
       note: o.notes || '', at: o.createdAt,
     });
