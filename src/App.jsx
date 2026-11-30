@@ -35,6 +35,10 @@ const DataDeletion = lazy(() => import('./pages/DataDeletion'));
 const OrderTracking = lazy(() => import('./pages/OrderTracking'));
 const CartRestore = lazy(() => import('./pages/CartRestore'));
 const OfferLink = lazy(() => import('./pages/OfferLink'));
+// Restaurants: the table page an NFC card opens, the kitchen screen, the bill.
+const TablePage   = lazy(() => import('./pages/TablePage'));
+const KitchenPage = lazy(() => import('./pages/KitchenPage'));
+const DineBill    = lazy(() => import('./pages/DineBill'));
 const NotFound   = lazy(() => import('./pages/NotFound'));
 const StoreNotFound = lazy(() => import('./pages/StoreNotFound'));
 
@@ -335,6 +339,8 @@ export default function App() {
             {/* "Shop now" in a WhatsApp offer (counts opens and orders). */}
             <Route path="/o/:token"              element={<OfferLink />} />
             <Route path="/review/:token"         element={<ReviewInvite />} />
+            {/* A restaurant table's bill (the guest gets the link once paid). */}
+            <Route path="/bill/:token"           element={<DineBill />} />
             {/* The Sales CRM (crm.pocketlink.store). /crm/* on the main site
                 serves it too, for preview builds; the old Hub sends people there. */}
             <Route path="/crm/*"                 element={<CrmApp base="/crm" />} />
@@ -343,6 +349,10 @@ export default function App() {
             <Route path="/console"               element={<Console />} />
             <Route path="/demo/:demoSlug"        element={<ErrorBoundary><DemoShell /></ErrorBoundary>} />
             <Route path="/:businessSlug/manage"  element={<ErrorBoundary><ManageStore /></ErrorBoundary>} />
+            {/* Restaurants: the NFC card / QR on a table opens /{slug}/t/{table}-{code};
+                the kitchen tablet opens /{slug}/kitchen (kitchen PIN). */}
+            <Route path="/:businessSlug/t/:tableKey" element={<ErrorBoundary><TablePage /></ErrorBoundary>} />
+            <Route path="/:businessSlug/kitchen" element={<ErrorBoundary><KitchenPage /></ErrorBoundary>} />
             {/* Product page — same BusinessShell element so the store + cart stay
                 mounted (the detail opens as a view inside it, driven by :productId). */}
             <Route path="/:businessSlug/p/:productId" element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />

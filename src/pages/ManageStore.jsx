@@ -18,7 +18,7 @@ import {
   ChevronUp, ChevronLeft, ChevronRight, Copy, Check, Trash2, QrCode, Star, Minus,
   Percent, Sparkles, Users, Bot, Search,
   Truck, ShoppingCart, LayoutDashboard, LayoutGrid,
-  Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle,
+  Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle, UtensilsCrossed,
 } from 'lucide-react';
 import { openStorePoster } from '../utils/storePoster';
 import { isValidUpiVpa } from '../utils/upiLink';
@@ -59,6 +59,7 @@ import CodMoney                                             from '../components/
 import IndiaPostSheet                                       from '../components/manage/IndiaPostSheet';
 import IndiaPostSettings                                    from '../components/manage/IndiaPostSettings';
 import WhatsAppTab                                          from '../components/manage/WhatsAppTab';
+import TablesTab                                            from '../components/manage/TablesTab';
 import ShipUpdates                                          from '../components/manage/ShipUpdates';
 import PinGate                                              from '../components/manage/PinGate';
 import { rtoSettings }                                      from '../utils/rtoRisk';
@@ -3084,7 +3085,7 @@ function ManageSettings({ config, onChange, onSave, saveStatus, saveError, onDel
 // ── Main ManageStore Page ─────────────────────────────────────────────────────
 // Sections laid out for the full computer width (the rest keep a reading column).
 const WIDE_TABS = new Set(['home', 'orders', 'products', 'delivery', 'whatsapp', 'customers', 'payments',
-  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads']);
+  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'tables']);
 // Assistant and Settings keep a reading column, as in the prototype.
 // True on a computer-sized screen (the side menu shows from Tailwind's lg, 1024px).
 function useIsDesktop() {
@@ -3352,6 +3353,8 @@ export default function ManageStore() {
   const isRestaurant = config.businessType === 'restaurant';
   const TABS = [
     { key: 'home',       label: 'Home',        icon: LayoutDashboard },
+    // Restaurants: the floor (tables, kitchen, table bills). See TablesTab.
+    ...(isRestaurant ? [{ key: 'tables', label: 'Tables', icon: UtensilsCrossed }] : []),
     { key: 'assistant',  label: 'Assistant',   icon: Bot },
     { key: 'orders',     label: isService ? 'Leads' : 'Orders', icon: ShoppingBag },
     ...(isService ? [] : [{ key: 'payments', label: 'Payments', icon: Wallet }]),
@@ -3371,7 +3374,13 @@ export default function ManageStore() {
   // Mobile bottom bar: the daily screens one thumb-tap away. Stores that ship get
   // Delivery in the bar (Products moves under "More"); service stores keep
   // Products since they have no Delivery tab.
-  const bottomTabs = [
+  // Restaurants: Tables and Menu in the bar (Delivery and Customers under "More").
+  const bottomTabs = isRestaurant ? [
+    { key: 'home',      label: 'Home',   Icon: LayoutDashboard },
+    { key: 'tables',    label: 'Tables', Icon: UtensilsCrossed },
+    { key: 'orders',    label: 'Orders', Icon: ShoppingBag },
+    { key: 'products',  label: 'Menu',   Icon: Package },
+  ] : [
     { key: 'home',      label: 'Home',                         Icon: LayoutDashboard },
     { key: 'orders',    label: isService ? 'Leads' : 'Orders', Icon: ShoppingBag },
     isService
@@ -3528,6 +3537,10 @@ export default function ManageStore() {
           <div className="animate-pl-fade-up">
             <OverviewTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} />
+          </div>
+        ) : tab === 'tables' && isRestaurant ? (
+          <div className="animate-pl-fade-up">
+            <TablesTab slug={businessSlug} pin={storePin} themeColor={themeColor} config={config} wide={isDesktop} />
           </div>
         ) : tab === 'assistant' ? (
           <div className="animate-pl-fade-up">

@@ -6,7 +6,7 @@ import { pinColors } from './pinGate.js';
 
 /** Side-menu groups. Only tabs the shop actually has are shown. */
 export const NAV_GROUPS = [
-  { title: 'Run',        keys: ['home', 'orders', 'payments', 'products', 'delivery'] },
+  { title: 'Run',        keys: ['home', 'tables', 'orders', 'payments', 'products', 'delivery'] },
   { title: 'Grow',       keys: ['whatsapp', 'customers', 'reviews', 'offers', 'ads', 'abandoned'] },
   { title: 'Understand', keys: ['analytics', 'insights', 'assistant'] },
   { title: 'Set up',     keys: ['settings'] },
@@ -70,6 +70,7 @@ export function planLine({ plan, isPaying, onTrial, daysLeft, planExpiresAt, lap
 
 // Other words a shopkeeper might type for a section.
 const SECTION_WORDS = {
+  tables: ['table', 'kitchen', 'nfc', 'qr', 'bill', 'dine', 'waiter'],
   payments: ['money', 'razorpay', 'payment link', 'hisaab', 'payout', 'cod'],
   delivery: ['courier', 'shipping', 'shadowfax', 'delhivery', 'parcel', 'awb', 'rto'],
   whatsapp: ['coins', 'message', 'wallet'],
@@ -102,6 +103,7 @@ export function searchSuggestions(query, { tabs = [], products = [], limit = 4 }
 }
 
 const SUBTITLES = {
+  tables: 'Table orders, kitchen and bills',
   orders: 'Accept, ship and track every order',
   payments: 'Online payments, cash on delivery and payment links',
   products: 'What buyers see on your page',
