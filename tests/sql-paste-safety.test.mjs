@@ -82,6 +82,8 @@ const CHANGES_THE_DATABASE = [
   'supabase/indiapost-sheet-ROLLBACK.sql',
   'supabase/self-delivered-forward.sql',
   'supabase/self-delivered-ROLLBACK.sql',
+  'supabase/restaurant-forward.sql',
+  'supabase/restaurant-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {

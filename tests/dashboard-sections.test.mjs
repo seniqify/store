@@ -48,7 +48,8 @@ test('Payments: full width, the money cards in two columns on a computer, Hisaab
 });
 
 test('the remaining sections use the computer width; their card lists sit in grids', () => {
-  assert.match(MANAGE, /'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads'\]\);/);
+  // 'tables' (restaurants, 2026-11-30) is wide too: the floor plus the selected table.
+  assert.match(MANAGE, /'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'tables'\]\);/);
   assert.ok(!/const WIDE_TABS = new Set\(\[[^\]]*'(assistant|settings)'/.test(MANAGE), 'assistant and settings keep a reading column');
   assert.match(read('src/components/manage/ReviewsTab.jsx'), /lg:grid lg:grid-cols-\[320px_minmax\(0,1fr\)\] lg:gap-6 lg:items-start/);
   assert.match(read('src/components/manage/AnalyticsTab.jsx'), /grid grid-cols-2 lg:grid-cols-4 gap-3/);
