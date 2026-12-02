@@ -26,6 +26,20 @@
 //  Plain JavaScript so Deno (the edge function) and Node (tests) both run it.
 // ===========================================================================
 
+/** After a manager gives someone a password: the CRM greets them and asks for
+ *  their own before anything opens (crm-first-login-forward.sql). Best effort:
+ *  a failure here never undoes the add or the new password. */
+export async function requireNewPassword(admin, userId) {
+  try {
+    const { error } = await admin.rpc('sales_require_new_password', { p_user: userId });
+    if (error) console.error('sales_require_new_password', error.message);
+    return !error;
+  } catch (e) {
+    console.error('sales_require_new_password', e?.message || e);
+    return false;
+  }
+}
+
 /** Where a person's work is on record. Any row here keeps them (removed, not erased). */
 export const HISTORY = [
   ['sales_activities', 'staff_id'],
@@ -140,6 +154,7 @@ export async function restorePerson(admin, userId, fields, password) {
   if (!shared) {
     const { error: e2 } = await admin.auth.admin.updateUserById(userId, { ban_duration: 'none', password });
     if (e2) return no('They are back in the CRM, but their login could not be opened. Set a new password for them.');
+    await requireNewPassword(admin, userId);
   }
   // existing: a shared login keeps its own password (the Team screen says so).
   return ok({ user_id: userId, existing: shared, restored: true });

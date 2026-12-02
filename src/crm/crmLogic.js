@@ -827,3 +827,13 @@ export function workRuleFromForm(f) {
     },
   };
 }
+
+/** The first-sign-in screen (CrmWelcome): a plain line for why a new password
+ *  was refused (Supabase's own words, or the server still seeing the
+ *  manager's starting password). */
+export function passwordProblem(message) {
+  const m = String(message || '');
+  if (/different from the old|same_password|manager gave you/i.test(m)) return 'Choose a different password from the one your manager gave you.';
+  if (/reauthenticat/i.test(m)) return 'For safety, sign out, sign in again with the password your manager gave you, then set your own.';
+  return m || 'Could not save the password. Try again.';
+}

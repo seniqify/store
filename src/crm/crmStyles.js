@@ -9,6 +9,13 @@ export const btn = {
 };
 export const input = 'w-full h-11 rounded-xl border border-gray-200 bg-white px-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-green-600/30';
 export const card = 'bg-white border border-gray-200 rounded-2xl';
+/** The dark green behind the sign-in and welcome screens. */
+export const AURORA = {
+  backgroundColor: '#061310',
+  backgroundImage:
+    'radial-gradient(circle at 88% 4%, rgba(16,185,129,0.3), transparent 50%), '
+    + 'radial-gradient(circle at 4% 96%, rgba(20,184,166,0.18), transparent 48%)',
+};
 
 /** 'YYYY-MM-DDTHH:MM' for a datetime-local input, in the browser's own time. */
 export function toLocalInput(ms) {

@@ -66,6 +66,13 @@ export async function crmSetPassword(password) {
   const { error } = await supabase.auth.updateUser({ password });
   if (error) fail(error);
 }
+/** After setting my own password: clears "must change" (first sign-in, or a
+ *  manager's reset). false = the server still sees the manager's password. */
+export async function markPasswordChanged() {
+  const { data, error } = await supabase.rpc('sales_password_changed');
+  if (error) fail(error);
+  return data !== false;
+}
 
 // ── Staff ───────────────────────────────────────────────────────────────────
 /** The signed-in person's staff row, or null when they are not on the sales team. */

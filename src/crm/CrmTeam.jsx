@@ -48,7 +48,7 @@ function Person({ s, me, team, onSaved, onDeleted }) {
     const pw = window.prompt(`New password for ${s.name} (at least 8 characters):`);
     if (!pw) return;
     setBusy(true); setMsg(null);
-    try { await resetStaffPassword(s.user_id, pw); setMsg({ kind: 'ok', text: 'Password changed. Tell them the new one.' }); }
+    try { await resetStaffPassword(s.user_id, pw); setMsg({ kind: 'ok', text: 'Password changed. Tell them the new one. They set their own the next time they open the CRM.' }); await onSaved(); }
     catch (e) { setMsg({ kind: 'error', text: e.message }); } finally { setBusy(false); }
   };
   const [deleting, setDeleting] = useState(false);
@@ -74,6 +74,7 @@ function Person({ s, me, team, onSaved, onDeleted }) {
         {s.role !== 'manager' && (s.signed_off_at ? <span className="text-[12px] font-bold rounded-full px-2.5 py-0.5 bg-green-100 text-green-800">Signed off</span>
           : s.qualified_at ? <span className="text-[12px] font-bold rounded-full px-2.5 py-0.5 bg-blue-100 text-blue-800">Passed · to sign off</span>
           : s.must_train ? <span className="text-[12px] font-bold rounded-full px-2.5 py-0.5 bg-amber-100 text-amber-900">In training</span> : null)}
+        {s.must_change_password && s.active && <span className="text-[12px] font-bold rounded-full px-2.5 py-0.5 bg-amber-100 text-amber-900" title="Still on the password you gave them. They set their own when they open the CRM.">Password not set yet</span>}
         <span className="text-[12px] font-bold rounded-full px-2.5 py-0.5 bg-gray-100 text-gray-800">{ROLE_LABEL[s.role]}{s.active ? '' : ' · off'}</span>
       </summary>
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
@@ -180,7 +181,7 @@ export default function CrmTeam() {
     try {
       const r = await addStaff(f);
       const back = r.restored ? ' (back after being deleted; their past work is still on record)' : '';
-      setMsg({ kind: 'ok', text: r.existing ? `${f.name} added${back}. They sign in with their existing password.` : `${f.name} added${back}. Send them crm.pocketlink.store, their email and this password.` });
+      setMsg({ kind: 'ok', text: r.existing ? `${f.name} added${back}. They sign in with their existing password.` : `${f.name} added${back}. Send them crm.pocketlink.store, their email and this password. They set their own password the first time they sign in.` });
       setF({ name: '', email: '', password: '', role: 'caller', phone: '', area: '' });
       await refreshStaff();
     } catch (err) { setMsg({ kind: 'error', text: err.message }); } finally { setBusy(false); }
@@ -206,7 +207,7 @@ export default function CrmTeam() {
             </select>
           </Field>
           <Field label="Email (they sign in with it)" htmlFor="te"><input id="te" type="email" className={input} value={f.email} onChange={set('email')} required /></Field>
-          <Field label="Starting password" htmlFor="tp" hint="At least 8 characters. They can change it later."><input id="tp" className={input} value={f.password} onChange={set('password')} required minLength={8} /></Field>
+          <Field label="Starting password" htmlFor="tp" hint="At least 8 characters. They set their own the first time they sign in."><input id="tp" className={input} value={f.password} onChange={set('password')} required minLength={8} /></Field>
           <Field label="Mobile" htmlFor="tm"><input id="tm" inputMode="tel" className={input} value={f.phone} onChange={set('phone')} /></Field>
           <Field label="Area or list" htmlFor="ta"><input id="ta" className={input} value={f.area} onChange={set('area')} /></Field>
         </div>
