@@ -12,13 +12,18 @@
 //                 is refused.
 //    password  { user_id, password } -> a new password for a caller or field
 //              executive. Never a manager's, never your own, never a login
-//              that is also in crm_team (the Console).
+//              that also opens the Console, Admin or the ads tester tools.
+//    delete    { user_id, move_to? } -> their open leads go to move_to (or
+//              back to Assign), then the person is erased (nothing on record)
+//              or removed for good with their record kept. See remove.js.
+//              Adding the same email again brings a deleted person back.
 //  Nothing here can reach shops, orders or the Console's crm_team.
 //
 //  Deploy with verify_jwt = true.
 // ===========================================================================
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { removePerson, restorePerson, sharedLogin } from './remove.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -76,8 +81,15 @@ serve(async (req: Request) => {
         if (!data?.users?.length || data.users.length < 1000) break;
       }
       if (!userId) return json({ error: created.error?.message || 'Could not create the login.' });
-      const { data: already } = await admin.from('sales_staff').select('user_id').eq('user_id', userId).maybeSingle();
-      if (already) return json({ error: 'This email is already in the CRM.' });
+      const { data: already } = await admin.from('sales_staff').select('user_id, deleted_at').eq('user_id', userId).maybeSingle();
+      if (already && !already.deleted_at) return json({ error: 'This email is already in the CRM.' });
+      // Deleted earlier and added again: bring their profile back.
+      if (already) {
+        const back = await restorePerson(admin, userId, {
+          name, role, phone: phone10(body.phone), area: clean(body.area, 120),
+        }, password);
+        return json(back.body, back.status);
+      }
       // An existing login keeps ITS OWN password: changing it here would let a
       // manager take over any account (the Console's included) by "adding" it.
       existing = true;
@@ -101,11 +113,18 @@ serve(async (req: Request) => {
     if (!person) return json({ error: 'Not a CRM person.' }, 404);
     // Never a manager's, and never a login that also opens the Console.
     if (person.role === 'manager') return json({ error: 'A manager changes their own password.' }, 403);
-    const { data: consoleLogin } = await admin.from('crm_team').select('user_id').eq('user_id', userId).maybeSingle();
-    if (consoleLogin) return json({ error: 'This login is also used elsewhere. Ask them to change it themselves.' }, 403);
+    // Never a login that also opens the Console, Admin or the ads tester tools
+    // (2026-12-02: it used to check the Console only, so a CRM manager could
+    // set the password of an Admin login added to the CRM).
+    if (await sharedLogin(admin, userId)) return json({ error: 'This login also opens Admin or the Console. They change their password there, or ask the owner.' });
     const { error } = await admin.auth.admin.updateUserById(userId, { password });
     if (error) return json({ error: 'Could not change the password.' }, 500);
     return json({ ok: true });
+  }
+
+  if (body.action === 'delete') {
+    const r = await removePerson(admin, who.user.id, { user_id: body.user_id, move_to: body.move_to });
+    return json(r.body, r.status);
   }
 
   return json({ error: 'Unknown action' }, 400);

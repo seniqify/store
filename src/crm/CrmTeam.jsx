@@ -1,10 +1,12 @@
 // Manager: who works in the CRM, their role, area, score targets, shift and
 // weekly off; the incentive per paid shop. Adding a person creates their login (sales-staff edge function); someone
-// who leaves is switched off and their leads can be moved in Assign.
+// who leaves is switched off and their leads can be moved in Assign, or
+// deleted (founder, 2026-12-02): their open leads move in the same step, and
+// what they did stays on record for reports and salary (sales-staff/remove.js).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCrm, initials, ROLE_LABEL } from './crmContext.js';
-import { addStaff, updateStaff, resetStaffPassword, signOff } from './crmService.js';
+import { addStaff, updateStaff, resetStaffPassword, signOff, deleteStaff } from './crmService.js';
 import { KPI_DEFS, kpiTarget, kpiValue } from './crmLogic.js';
 import { PRICE } from '../utils/planLimits.js';
 import { Field, Notice } from './ui.jsx';
@@ -13,7 +15,7 @@ import { btn, card, input } from './crmStyles.js';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAILY_LABEL = { field: 'Visits a day', ads: 'Leads checked a day' };
 
-function Person({ s, me, onSaved }) {
+function Person({ s, me, team, onSaved, onDeleted }) {
   const [f, setF] = useState({
     role: s.role, area: s.area || '', daily_target: s.daily_target ?? '', monthly_target: s.monthly_target ?? '',
     shift_start: String(s.shift_start).slice(0, 5), shift_end: String(s.shift_end).slice(0, 5), weekly_off: s.weekly_off, active: s.active, must_train: !!s.must_train,
@@ -48,6 +50,18 @@ function Person({ s, me, onSaved }) {
     setBusy(true); setMsg(null);
     try { await resetStaffPassword(s.user_id, pw); setMsg({ kind: 'ok', text: 'Password changed. Tell them the new one.' }); }
     catch (e) { setMsg({ kind: 'error', text: e.message }); } finally { setBusy(false); }
+  };
+  const [deleting, setDeleting] = useState(false);
+  const [moveTo, setMoveTo] = useState('');
+  const others = team.filter((t) => t.user_id !== s.user_id);
+  const remove = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await deleteStaff(s.user_id, moveTo || null);
+      const to = others.find((t) => t.user_id === moveTo)?.name;
+      const leads = r.moved ? ` ${r.moved} open ${r.moved === 1 ? 'lead' : 'leads'} went ${to ? `to ${to}` : 'back to Assign'}.` : '';
+      onDeleted(`${s.name} is deleted.${leads}${r.mode === 'removed' ? ' Their past work stays in reports and salary.' : ''}${r.warning ? ` ${r.warning}` : ''}`);
+    } catch (e) { setMsg({ kind: 'error', text: e.message }); setBusy(false); }
   };
 
   return (
@@ -116,7 +130,34 @@ function Person({ s, me, onSaved }) {
       <div className="flex flex-wrap gap-2 mt-3">
         <button type="button" className={btn.primary} disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
         {!self && s.role !== 'manager' && <button type="button" className={btn.ghost} disabled={busy} onClick={newPassword}>Set a new password</button>}
+        {!self && s.role !== 'manager' && !deleting && (
+          <button type="button" className={`${btn.ghost} sm:ml-auto text-red-700 border-red-200`} disabled={busy} onClick={() => { setDeleting(true); setMsg(null); }}>Delete</button>
+        )}
       </div>
+      {deleting && (
+        <div className="mt-3 rounded-xl border-2 border-red-200 bg-red-50 p-4 space-y-3" role="group" aria-label={`Delete ${s.name}`}>
+          <p className="font-extrabold text-red-900">Delete {s.name} from the CRM?</p>
+          <ul className="list-disc pl-5 text-[13.5px] text-red-950 space-y-1">
+            <li>They can never sign in to the CRM again.</li>
+            <li>Their open leads move now, to the person you pick below.</li>
+            <li>Their past calls, attendance, incentives and pay stay in reports and salary. Someone added by mistake, with nothing done yet, is erased completely.</li>
+          </ul>
+          {s.role !== 'ads' && (
+            <Field label="Give their open leads to" htmlFor={`mv-${s.user_id}`}>
+              <select id={`mv-${s.user_id}`} className={input} value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+                <option value="">Nobody: back to Assign</option>
+                {others.map((t) => <option key={t.user_id} value={t.user_id}>{t.name} · {ROLE_LABEL[t.role]}</option>)}
+              </select>
+            </Field>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="inline-flex items-center justify-center h-11 px-4 rounded-xl bg-red-700 text-white text-sm font-bold disabled:opacity-50" disabled={busy} onClick={remove}>
+              {busy ? 'Deleting…' : `Delete ${s.name}`}
+            </button>
+            <button type="button" className={btn.ghost} disabled={busy} onClick={() => setDeleting(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
     </details>
   );
 }
@@ -126,14 +167,20 @@ export default function CrmTeam() {
   const [f, setF] = useState({ name: '', email: '', password: '', role: 'caller', phone: '', area: '' });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [gone, setGone] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  // Deleted people leave the Team list; their names stay on their past work.
+  const onTeam = staff.filter((s) => !s.deleted_at);
+  // Who can take a deleted person's open leads: on the team, switched on, owns leads.
+  const leadOwners = onTeam.filter((s) => s.active && s.role !== 'ads');
 
   const add = async (e) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
     try {
       const r = await addStaff(f);
-      setMsg({ kind: 'ok', text: r.existing ? `${f.name} added. They sign in with their existing password.` : `${f.name} added. Send them crm.pocketlink.store, their email and this password.` });
+      const back = r.restored ? ' (back after being deleted; their past work is still on record)' : '';
+      setMsg({ kind: 'ok', text: r.existing ? `${f.name} added${back}. They sign in with their existing password.` : `${f.name} added${back}. Send them crm.pocketlink.store, their email and this password.` });
       setF({ name: '', email: '', password: '', role: 'caller', phone: '', area: '' });
       await refreshStaff();
     } catch (err) { setMsg({ kind: 'error', text: err.message }); } finally { setBusy(false); }
@@ -143,7 +190,11 @@ export default function CrmTeam() {
     <div className="px-4 lg:px-7 py-5 max-w-5xl space-y-4">
       <h1 className="text-2xl font-extrabold">Team &amp; targets</h1>
       <p className="text-sm text-gray-600">Callers and field executives see only their own leads. The Ads &amp; leads executive sees leads from ads and the website, checks them and adds new ones, but owns none and sees nobody else’s score or incentive. Managers see everything. Nobody in the CRM can see shops, orders or the Console.</p>
-      <div className="space-y-3">{staff.map((s) => <Person key={s.user_id} s={s} me={me} onSaved={refreshStaff} />)}</div>
+      {gone && <Notice kind="ok">{gone}</Notice>}
+      <div className="space-y-3">{onTeam.map((s) => (
+        <Person key={s.user_id} s={s} me={me} team={leadOwners} onSaved={refreshStaff}
+          onDeleted={async (text) => { setGone(text); await refreshStaff(); }} />
+      ))}</div>
       <p className="text-[13px] text-gray-600">The incentive rule, team targets, score weights, shifts and holidays are in <Link to={path('settings')} className="font-bold">Settings</Link>.</p>
       <form onSubmit={add} className={`${card} p-5 space-y-3`}>
         <h2 className="font-extrabold text-lg">Add a person</h2>

@@ -9,11 +9,42 @@ import { istDate } from './crmLogic.js';
 
 const fail = (error) => { throw new Error(error?.message || 'Something went wrong. Try again.'); };
 
+// A sign-in can end on the server while this screen still shows data (founder,
+// 2026-12-02: "Add person" failed on a phone). Passing the two-step code in
+// Admin on the same account revokes its other sign-ins; the screens kept
+// reading with the old token, but the team actions need a live sign-in.
+// SESSION_ENDED tells CrmApp to show the sign-in screen with a note.
+export const SESSION_ENDED = 'pl-crm-session-ended';
+const ENDED_TEXT = 'Your sign-in has ended. Please sign in again, then try once more.';
+function sessionEnded() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_ENDED));
+}
+
+/** The error a CRM edge function sent back: its own message, or "sign in again" for a dead sign-in. */
+async function fnFail(error) {
+  const res = error?.context;
+  if (res && typeof res.status === 'number') {
+    if (res.status === 401) { sessionEnded(); throw new Error(ENDED_TEXT); }
+    let msg = '';
+    try { msg = (await res.clone().json())?.error || ''; } catch { /* not JSON */ }
+    if (msg) throw new Error(msg);
+  }
+  fail(error);
+}
+
 // ── Session ─────────────────────────────────────────────────────────────────
 export async function crmSession() {
   const { data } = await supabase.auth.getSession();
   return data?.session ?? null;
 }
+/** Is the sign-in still alive on the server? (getSession alone only reads this device.) */
+export async function crmSessionAlive() {
+  const { error } = await supabase.auth.getUser();
+  if (!error) return true;
+  return !(error.status === 401 || error.status === 403 || /session/i.test(error.message || ''));
+}
+/** Forget a sign-in the server already ended (this device only). */
+export async function crmDropSession() { await supabase.auth.signOut({ scope: 'local' }); }
 export function onCrmAuthChange(cb) {
   const { data } = supabase.auth.onAuthStateChange((_e, session) => cb(session));
   return () => data?.subscription?.unsubscribe();
@@ -23,7 +54,9 @@ export async function crmSignIn(email, password) {
   if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message);
   return data.session;
 }
-export async function crmSignOut() { await supabase.auth.signOut(); }
+// This device only: signing out of the CRM on a phone must not sign the same
+// account out of Admin or the CRM on another device (the default is everywhere).
+export async function crmSignOut() { await supabase.auth.signOut({ scope: 'local' }); }
 export async function crmResetPassword(email) {
   const redirectTo = `${window.location.origin}${window.location.pathname.startsWith('/crm') ? '/crm' : ''}/`;
   const { error } = await supabase.auth.resetPasswordForEmail(String(email).trim(), { redirectTo });
@@ -52,13 +85,21 @@ export async function updateStaff(userId, patch) {
 /** Manager only: create a login and a staff row (edge function, service role). */
 export async function addStaff(person) {
   const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'create', ...person } });
-  if (error) fail(error);
+  if (error) await fnFail(error);
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+/** Delete a person (manager). Their open leads go to moveTo, or back to Assign when null.
+ *  -> { mode: 'erased' | 'removed', moved, name, warning? } */
+export async function deleteStaff(userId, moveTo) {
+  const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'delete', user_id: userId, move_to: moveTo || null } });
+  if (error) await fnFail(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
 export async function resetStaffPassword(userId, password) {
   const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'password', user_id: userId, password } });
-  if (error) fail(error);
+  if (error) await fnFail(error);
   if (data?.error) throw new Error(data.error);
 }
 
@@ -433,7 +474,7 @@ export async function reportData(from, to) {
 }
 export async function sendTestReport() {
   const { data, error } = await supabase.functions.invoke('sales-report', { body: { kind: 'test' } });
-  if (error) fail(error);
+  if (error) await fnFail(error);
   if (data?.error) throw new Error(data.error);
   return data;
 }
