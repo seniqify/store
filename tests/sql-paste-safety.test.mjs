@@ -84,6 +84,8 @@ const CHANGES_THE_DATABASE = [
   'supabase/self-delivered-ROLLBACK.sql',
   'supabase/restaurant-forward.sql',
   'supabase/restaurant-ROLLBACK.sql',
+  'supabase/crm-delete-person-forward.sql',
+  'supabase/crm-delete-person-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {

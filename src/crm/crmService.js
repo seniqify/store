@@ -56,6 +56,14 @@ export async function addStaff(person) {
   if (data?.error) throw new Error(data.error);
   return data;
 }
+/** Delete a person (manager). Their open leads go to moveTo, or back to Assign when null.
+ *  -> { mode: 'erased' | 'removed', moved, name, warning? } */
+export async function deleteStaff(userId, moveTo) {
+  const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'delete', user_id: userId, move_to: moveTo || null } });
+  if (error) fail(error);
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
 export async function resetStaffPassword(userId, password) {
   const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'password', user_id: userId, password } });
   if (error) fail(error);

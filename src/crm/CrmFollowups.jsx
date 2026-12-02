@@ -40,7 +40,7 @@ export default function CrmFollowups() {
         {isManager && (
           <select aria-label="Person" className={`${input} sm:w-56`} value={who} onChange={(e) => setWho(e.target.value)}>
             <option value="all">Everyone</option>
-            {staff.map((s) => <option key={s.user_id} value={s.user_id}>{s.name}</option>)}
+            {staff.filter((s) => !s.deleted_at).map((s) => <option key={s.user_id} value={s.user_id}>{s.name}</option>)}
           </select>
         )}
       </header>
