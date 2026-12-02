@@ -41,6 +41,7 @@ export default function CartSidebar({
   onRemove,
   onSetQty,
   onCheckout,
+  pickup = false,       // restaurant takeaway: no delivery charge in the summary
 }) {
   useScrollLock(isOpen);
   const itemCount = cart.reduce((s, i) => s + i.qty, 0);
@@ -175,6 +176,7 @@ export default function CartSidebar({
             <CartSummary
               cart={deal ? deal.lines : cart}
               onCheckout={onCheckout}
+              pickup={pickup}
             />
             <button
               onClick={onClose}
