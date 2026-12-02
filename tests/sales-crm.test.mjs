@@ -252,6 +252,8 @@ test('sales-staff: managers only, never takes over an existing login or a Consol
   assert.doesNotMatch(fn, /updateUserById\(userId, \{ password \}\);\s*\n\s*\}\s*\n\s*const \{ error \} = await admin\.from\('sales_staff'\)\.insert/, 'adding an existing login never sets its password');
   assert.match(fn, /existing = true;/);
   assert.match(fn, /if \(person\.role === 'manager'\) return/);
-  assert.match(fn, /from\('crm_team'\)\.select\('user_id'\)\.eq\('user_id', userId\)/);
+  // Console, Admin and ads tester logins (2026-12-02: sharedLogin in remove.js; it used to be the Console only).
+  assert.match(fn, /if \(await sharedLogin\(admin, userId\)\) return json\(/);
+  assert.match(read('supabase/functions/sales-staff/remove.js'), /export const OTHER_LOGINS = \['crm_team', 'admin_team', 'ads_testers'\];/);
   assert.match(fn, /if \(userId === who\.user\.id\) return/);
 });

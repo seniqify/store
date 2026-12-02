@@ -7,6 +7,7 @@ import { Routes, Route, NavLink, Navigate, useNavigate, useLocation } from 'reac
 import {
   crmSession, onCrmAuthChange, crmSignIn, crmSignOut, crmResetPassword, crmSetPassword,
   fetchMe, fetchStaff, touch, listLeave, listQuestions, fetchSettings,
+  crmSessionAlive, crmDropSession, SESSION_ENDED,
 } from './crmService.js';
 import { Icon, Field, Notice, Spinner } from './ui.jsx';
 import { btn, input, MENUS, PHONE_TABS } from './crmStyles.js';
@@ -51,13 +52,15 @@ const INSIDE = [
   ['chart', 'Your score and incentive', 'Wins count when the shop pays'],
 ];
 
-function Login({ recovery, onDone }) {
+function Login({ recovery, onDone, ended }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [mode, setMode] = useState(recovery ? 'set' : 'in');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null);
+  const [msg, setMsg] = useState(() => (ended
+    ? { kind: 'warn', text: 'Your sign-in ended (for example after signing in to Admin with the same account). Please sign in again.' }
+    : null));
 
   const submit = async (e) => {
     e.preventDefault();
@@ -272,15 +275,32 @@ export default function CrmApp({ base = '' }) {
     return () => meta.remove();
   }, []);
 
+  // A sign-in the server already ended (founder, 2026-12-02): checked on open,
+  // whenever the tab comes back, and when an action is refused. The screen
+  // then asks to sign in again instead of failing on every action.
+  const [ended, setEnded] = useState(false);
+
   useEffect(() => {
     let alive = true;
     crmSession().then((s) => { if (alive) setSession(s); });
     const off = onCrmAuthChange((s) => {
       setSession(s);
+      if (s) setEnded(false);
       if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) setRecovery(true);
     });
     return () => { alive = false; off(); };
   }, []);
+
+  useEffect(() => {
+    if (!session?.user) return undefined;
+    let alive = true;
+    const drop = async () => { if (!alive) return; setEnded(true); await crmDropSession(); };
+    const check = async () => { if (document.visibilityState === 'visible' && !(await crmSessionAlive())) drop(); };
+    check();
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener(SESSION_ENDED, drop);
+    return () => { alive = false; document.removeEventListener('visibilitychange', check); window.removeEventListener(SESSION_ENDED, drop); };
+  }, [session?.user]);
 
   useEffect(() => {
     if (!session?.user) { setMe(session === null ? null : undefined); return; }
@@ -312,7 +332,7 @@ export default function CrmApp({ base = '' }) {
   }), [me, staff, base, refreshStaff, settings, refreshSettings, navigate, session]);
 
   if (session === undefined) return <Spinner />;
-  if (!session || recovery) return <Login recovery={recovery} onDone={() => { setRecovery(false); window.history.replaceState(null, '', base || '/'); }} />;
+  if (!session || recovery) return <Login key={ended ? 'ended' : 'in'} recovery={recovery} ended={ended} onDone={() => { setRecovery(false); window.history.replaceState(null, '', base || '/'); }} />;
   if (me === undefined) return <Spinner />;
   if (me === null) return <NotOnTeam />;
 

@@ -182,7 +182,7 @@ test('adding a deleted person again brings them back', async () => {
 
 test('wiring: the edge function, the Team page, the service, the SQL', () => {
   const fn = read('supabase/functions/sales-staff/index.ts');
-  assert.match(fn, /import \{ removePerson, restorePerson \} from '\.\/remove\.js';/);
+  assert.match(fn, /import \{ removePerson, restorePerson, sharedLogin \} from '\.\/remove\.js';/);
   assert.match(fn, /if \(body\.action === 'delete'\) \{\n\s+const r = await removePerson\(admin, who\.user\.id, \{ user_id: body\.user_id, move_to: body\.move_to \}\);/);
   assert.ok(fn.indexOf("me.role !== 'manager'") < fn.indexOf("body.action === 'delete'"), 'only an active manager reaches delete');
   assert.match(fn, /if \(already && !already\.deleted_at\) return json\(\{ error: 'This email is already in the CRM\.' \}\);/);
@@ -195,4 +195,25 @@ test('wiring: the edge function, the Team page, the service, the SQL', () => {
   const sql = read('supabase/crm-delete-person-forward.sql');
   assert.match(sql, /add column if not exists deleted_at timestamptz/);
   assert.match(sql, /check \(deleted_at is null or not active\)/);
+});
+
+test('a sign-in the server ended: the CRM asks to sign in again; sign-out is this device only', () => {
+  const svc = read('src/crm/crmService.js');
+  assert.match(svc, /if \(res\.status === 401\) \{ sessionEnded\(\); throw new Error\(ENDED_TEXT\); \}/);
+  assert.equal((svc.match(/if \(error\) await fnFail\(error\);/g) || []).length, 4, 'every CRM function call');
+  assert.ok(!/functions\.invoke\([^\n]*\n  if \(error\) fail\(error\);/.test(svc), 'no function call left on the vague error');
+  assert.match(svc, /export async function crmSignOut\(\) \{ await supabase\.auth\.signOut\(\{ scope: 'local' \}\); \}/);
+  assert.match(svc, /const \{ error \} = await supabase\.auth\.getUser\(\);/);
+  const app = read('src/crm/CrmApp.jsx');
+  assert.match(app, /window\.addEventListener\(SESSION_ENDED, drop\);/);
+  assert.match(app, /document\.addEventListener\('visibilitychange', check\);/);
+  assert.match(app, /if \(s\) setEnded\(false\);/);
+  assert.match(app, /<Login key=\{ended \? 'ended' : 'in'\} recovery=\{recovery\} ended=\{ended\}/);
+});
+
+test('security: Set a new password refuses a login that also opens Admin', () => {
+  const fn = read('supabase/functions/sales-staff/index.ts');
+  assert.match(fn, /if \(await sharedLogin\(admin, userId\)\) return json\(\{ error: 'This login also opens Admin or the Console\./);
+  assert.ok(fn.indexOf('sharedLogin(admin, userId)') < fn.indexOf('updateUserById(userId, { password })'));
+  assert.ok(!/from\('crm_team'\)/.test(fn), 'one shared check: crm_team, admin_team and ads_testers');
 });
