@@ -338,6 +338,61 @@ export function maskPayTo(v) {
   return d.length >= 4 ? `••••${d.slice(-4)}` : '••••';
 }
 
+/**
+ * Where a salary goes (crm-profile-forward.sql): the bank account, else the
+ * UPI id, else the old free-text "paid to" note.
+ *   p  a payroll_people row (Admin: full numbers) or My pay's person (bank masked)
+ * -> { has, short: 'Sample Bank ••••4321', full: 'A/c 1234… · IFSC … · holder', masked }
+ */
+export function payoutOf(p) {
+  if (!p) return { has: false, short: '', full: '', masked: '' };
+  const b = p.bank || {};
+  const account = p.bank_account || b.account || '';
+  const ifsc = p.bank_ifsc || b.ifsc || '';
+  const holder = p.bank_holder || b.holder || '';
+  const bankName = p.bank_name || b.bank_name || '';
+  const upi = p.upi || b.upi || '';
+  const bankShort = (bankName.split(',')[0] || 'Bank').trim();
+  if (account) {
+    const masked = account.includes('•') ? account : maskPayTo(account);
+    return {
+      has: true, short: `${bankShort} ${masked}`, masked: `${bankShort} ${masked}`,
+      full: [`A/c ${account}`, ifsc && `IFSC ${ifsc}`, holder, bankName].filter(Boolean).join(' · '),
+    };
+  }
+  if (upi) return { has: true, short: `UPI ${upi}`, full: `UPI ${upi}`, masked: `UPI ${maskPayTo(upi)}` };
+  if (p.pay_to) return { has: true, short: p.pay_to, full: p.pay_to, masked: p.pay_to.includes('•') ? p.pay_to : maskPayTo(p.pay_to) };
+  return { has: false, short: '', full: '', masked: '' };
+}
+
+/**
+ * The month as it is for one person (founder, 2026-12-03: "it should count the
+ * dates from the 8th as the joining is from the 8th"). Days before the joining
+ * day are not theirs: not paid and not counted.
+ * -> { startN, daysForYou, inMonth, gone, before, startsIn, joinedThisMonth, notYet, fullForYou }
+ */
+export function payFromJoining({ month, today, joinedOn, base, rules }) {
+  const m = monthOf(month);
+  const end = monthEnd(m);
+  const inMonth = monthDays(m);
+  const todayN = today < m ? 0 : today > end ? inMonth : Number(today.slice(8, 10));
+  const money = Math.max(0, Math.round(Number(base) || 0));
+  if (joinedOn && joinedOn > end) {
+    return { startN: inMonth + 1, daysForYou: 0, inMonth, gone: 0, before: true, startsIn: null, joinedThisMonth: false, notYet: true, fullForYou: 0 };
+  }
+  const startN = joinedOn && joinedOn >= m ? Number(joinedOn.slice(8, 10)) : 1;
+  const daysForYou = inMonth - startN + 1;
+  const before = todayN < startN;
+  const denom = payrollRules(rules).day_rate === '30' ? 30 : inMonth;
+  return {
+    startN, daysForYou, inMonth,
+    gone: before ? 0 : todayN - startN + 1,
+    before, startsIn: before ? startN - todayN : 0,
+    joinedThisMonth: startN > 1, notYet: false,
+    fullForYou: startN === 1 ? money : Math.min(money, Math.round((money / denom) * daysForYou)),
+  };
+}
+
 /** Rupees in words for the payslip: 'Rupees fourteen thousand one hundred and sixty-seven only'. */
 export function rupeesInWords(n) {
   const v = Math.max(0, Math.round(Number(n) || 0));

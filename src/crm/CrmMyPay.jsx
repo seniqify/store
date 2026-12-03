@@ -3,39 +3,20 @@
 // incentives and visits with the same rules Admin uses (utils/payroll.js), so
 // it matches the payslip you get after the month. Payslips appear here once
 // the Owner approves them; a PDF can be saved from each.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useCrm } from './crmContext.js';
-import { myPay, attendanceBetween, listHolidays, listLeave, workDays, listIncentives, visitsBetween, askQuestion } from './crmService.js';
-import { istDate, istInstant } from './crmLogic.js';
+import { askQuestion } from './crmService.js';
+import { istDate } from './crmLogic.js';
+import { useMyPay, usePayEstimate } from './useMyPay.js';
 import {
-  computePay, monthOf, monthEnd, monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, orderedLines, PAID_BY, monthDays,
+  monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, orderedLines, PAID_BY, payFromJoining, payoutOf,
 } from '../utils/payroll.js';
 import { openPayslip } from '../utils/payslipPdf.js';
 import { Spinner, Notice, Empty } from './ui.jsx';
 import { btn, card } from './crmStyles.js';
 
 const days = (n) => String(Number(n) || 0).replace(/\.0$/, '');
-
-function useMyPay(me) {
-  const [d, setD] = useState(null);
-  const [err, setErr] = useState('');
-  const load = useCallback(async () => {
-    setErr('');
-    const today = istDate();
-    const month = monthOf(today);
-    const end = monthEnd(month);
-    try {
-      const [pay, rows, holidays, leave, works, incs, visits] = await Promise.all([
-        myPay(), attendanceBetween(month, end), listHolidays(), listLeave(), workDays(month, today < end ? today : end), listIncentives(),
-        me.role === 'field' ? visitsBetween(new Date(istInstant(month)).toISOString(), new Date(istInstant(end) + 86400000).toISOString()) : Promise.resolve([]),
-      ]);
-      setD({ today, month, pay, rows, holidays, leave, works, incs: incs.filter((i) => i.staff_id === me.user_id), visits });
-    } catch (x) { setErr(x.message); }
-  }, [me.role, me.user_id]);
-  useEffect(() => { load(); }, [load]);
-  return { d, err, load };
-}
 
 function Lines({ lines, openIdx, setOpen }) {
   return orderedLines(lines).map((l, i) => (
@@ -58,7 +39,7 @@ function Payslip({ slip, pay, me }) {
   const d = slip.days || {};
   const paid = slip.status === 'paid';
   const pdf = () => {
-    if (!openPayslip(slip, { company: pay.settings?.company_name, address: pay.settings?.company_address, employeeNo: pay.person?.employee_no, payTo: pay.person?.pay_to, joinedOn: pay.person?.joined_on, approvedBy: slip.approved_by_name })) {
+    if (!openPayslip(slip, { company: pay.settings?.company_name, address: pay.settings?.company_address, employeeNo: pay.person?.employee_no, payTo: payoutOf(pay.person).masked, joinedOn: pay.person?.joined_on, approvedBy: slip.approved_by_name })) {
       setErr('Your browser blocked the new window. Allow pop-ups for this site and try again.');
     }
   };
@@ -102,23 +83,51 @@ function Payslip({ slip, pay, me }) {
   );
 }
 
+// The month at a glance: what each day counted as (computePay's cells, Monday first).
+const DAY_STYLE = {
+  not_joined: 'bg-[repeating-linear-gradient(135deg,#e5e7eb_0_3px,#f9fafb_3px_6px)] text-gray-400',
+  present: 'bg-green-500 text-white', precrm: 'bg-green-500 text-white', nowork_paid: 'bg-green-200 text-green-900',
+  late: 'bg-amber-300 text-amber-950', half: 'bg-green-200 text-green-900',
+  nowork: 'bg-red-100 text-red-800', absent: 'bg-red-100 text-red-800', leave_unpaid: 'bg-red-100 text-red-800',
+  leave_paid: 'bg-violet-100 text-violet-800', holiday: 'bg-blue-100 text-blue-800', off: 'bg-blue-100 text-blue-800',
+  future: 'bg-white text-gray-400 border border-gray-100', today: 'bg-white text-gray-900 border-2 border-gray-900',
+};
+const LEGEND = [
+  ['not_joined', 'Before you joined'], ['present', 'Present'], ['late', 'Late'], ['off', 'Weekly off or holiday (paid)'],
+  ['leave_paid', 'Paid leave'], ['absent', 'Not paid'],
+];
+function MonthDays({ cells, month, joinedOn }) {
+  // Days still to come before the joining day are "before you joined" too.
+  const shown = (cells || []).map((c) => (c && c.status === 'future' && joinedOn && c.day < joinedOn ? { ...c, status: 'not_joined' } : c));
+  const used = new Set(shown.filter(Boolean).map((c) => (c.status === 'holiday' ? 'off' : ['nowork', 'leave_unpaid'].includes(c.status) ? 'absent' : c.status)));
+  return (
+    <section aria-label={`${monthLabel(month)}, day by day`} className={`${card} p-4 space-y-2`}>
+      <h2 className="m-0 text-[15px] font-extrabold">{monthLabel(month).split(' ')[0]}</h2>
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-gray-500">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => <span key={w}>{w}</span>)}</div>
+      <div className="grid grid-cols-7 gap-1">
+        {shown.map((c, i) => (c
+          ? <span key={c.day} title={PAY_TITLE[c.status] || ''} className={`h-[30px] rounded-[7px] grid place-items-center text-[12px] font-bold ${DAY_STYLE[c.status] || DAY_STYLE.future}`}>{c.n}</span>
+          : <span key={`b${i}`} />))}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-gray-600">
+        {LEGEND.filter(([k]) => used.has(k)).map(([k, t]) => <span key={k} className="inline-flex items-center gap-1.5"><span className={`w-3 h-3 rounded-[3px] ${DAY_STYLE[k]}`} />{t}</span>)}
+      </div>
+    </section>
+  );
+}
+const PAY_TITLE = {
+  not_joined: 'Before you joined', present: 'Present', precrm: 'Before the CRM: paid', late: 'Late, paid in full', half: 'Half day',
+  nowork_paid: 'Logged in, no work (paid in the trial)', nowork: 'Logged in, no work', absent: 'Absent', leave_paid: 'Paid leave',
+  leave_unpaid: 'Leave without pay', holiday: 'Holiday', off: 'Weekly off', future: '', today: 'Today',
+};
+
 export default function CrmMyPay() {
   const { me, settings, path } = useCrm();
   const { month: mParam } = useParams();
   const { d, err } = useMyPay(me);
   const [open, setOpen] = useState(-1);
 
-  const est = useMemo(() => {
-    if (!d?.pay?.person) return null;
-    const inSlips = new Set((d.pay.slips || []).filter((s) => s.status === 'approved').flatMap((s) => (s.incentives || []).map((i) => i.lead_id)));
-    const incentives = d.incs.filter((i) => i.status === 'earned' && !inSlips.has(i.lead_id)).map((i) => ({ lead_id: i.lead_id, staff_id: i.staff_id, amount: i.incentive, status: 'earned', shop: i.sales_leads?.shop_name }));
-    const visits = (d.visits || []).filter((v) => v.review !== 'rejected').map((v) => ({ ...v, at: v.created_at }));
-    return computePay({
-      month: d.month, today: d.today, staff: me, person: d.pay.person, rules: d.pay.settings, workRules: settings?.work,
-      attendance: d.rows, holidays: d.holidays, leaves: d.leave, works: d.works, visits, incentives, advances: (d.pay.advances || []).map((a) => ({ ...a, user_id: me.user_id })),
-      leaveLeft: d.pay.leave_left ?? null,
-    });
-  }, [d, me, settings]);
+  const est = usePayEstimate(d, me, settings);
 
   if (err) return <div className="max-w-xl mx-auto px-4 py-5"><Notice>{err}</Notice></div>;
   if (!d) return <Spinner />;
@@ -129,10 +138,10 @@ export default function CrmMyPay() {
   }
 
   const waiting = d.incs.filter((i) => i.status === 'waiting' || i.status === 'check');
-  const gone = Number(d.today.slice(8, 10));
-  const inMonth = monthDays(d.month);
+  const jn = pay.person ? payFromJoining({ month: d.month, today: d.today, joinedOn: pay.person.joined_on, base: pay.person.base_monthly, rules: pay.settings }) : null;
   const trialOn = pay.settings?.nowork_paid_until && d.today <= pay.settings.nowork_paid_until;
-  const shown = est ? est.lines.filter((l) => l.amount !== 0 || l.kind === 'base') : [];
+  // Before the joining day nothing is earned yet: only the base line (₹0).
+  const shown = est ? est.lines.filter((l) => (jn?.before ? l.kind === 'base' : l.amount !== 0 || l.kind === 'base')) : [];
   const soFar = est ? est.lines.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0) : 0;
 
   return (
@@ -143,17 +152,32 @@ export default function CrmMyPay() {
       ) : (
         <>
           <section className="rounded-2xl bg-[#0f1f18] text-white p-4 space-y-1.5">
-            <div className="text-[13px] text-green-200 font-bold">{monthLabel(d.month).split(' ')[0]} so far · {dayLabel(d.today)}</div>
+            <div className="text-[13px] text-green-200 font-bold">{jn.before
+              ? `${monthLabel(d.month).split(' ')[0]} · you join on ${dayLabel(pay.person.joined_on)}`
+              : `${monthLabel(d.month).split(' ')[0]} so far · ${dayLabel(d.today)}`}</div>
             <div className="text-[30px] font-extrabold tracking-tight">{rupees(soFar)}</div>
-            <div className="text-[12.5px] text-gray-300">{days(est.days.paid)} paid days{est.incentives.length ? ` and ${est.incentives.length} incentive${est.incentives.length === 1 ? '' : 's'}` : ''} · paid on {dayLabel(payDay(d.month, pay.settings))}</div>
-            <div role="img" aria-label={`${gone} of ${inMonth} days of the month gone`} className="h-2 rounded-full bg-white/15 overflow-hidden mt-1"><div className="h-full bg-green-500" style={{ width: `${Math.round((gone / inMonth) * 100)}%` }} /></div>
-            <div className="text-[11.5px] text-gray-300">{gone} of {inMonth} days gone · salary {rupees(pay.person.base_monthly)} a month</div>
+            <div className="text-[12.5px] text-gray-300">{jn.before
+              ? (jn.notYet ? 'Your pay starts on your joining day' : `Your pay starts in ${jn.startsIn} ${jn.startsIn === 1 ? 'day' : 'days'}`)
+              : `${days(est.days.paid)} paid ${est.days.paid === 1 ? 'day' : 'days'}${jn.joinedThisMonth ? ' since you joined' : ''}${est.incentives.length ? ` and ${est.incentives.length} incentive${est.incentives.length === 1 ? '' : 's'}` : ''}`} · paid on {dayLabel(payDay(d.month, pay.settings))}</div>
+            <div role="img" aria-label={jn.joinedThisMonth ? `${jn.startN - 1} days before you joined, then ${jn.gone} of your ${jn.daysForYou} days gone` : `${jn.gone} of ${jn.inMonth} days of the month gone`} className="flex h-2 rounded-full bg-white/15 overflow-hidden mt-1">
+              {jn.joinedThisMonth && <div className="h-full bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.28)_0_3px,rgba(255,255,255,0.08)_3px_6px)]" style={{ width: `${Math.round(((jn.startN - 1) / jn.inMonth) * 100)}%` }} />}
+              <div className="h-full bg-green-500" style={{ width: `${Math.round((jn.gone / jn.inMonth) * 100)}%` }} />
+            </div>
+            {jn.joinedThisMonth ? (
+              <>
+                <div className="flex justify-between gap-2 text-[11.5px] text-gray-300"><span>{jn.before ? `1–${jn.startN - 1}: before you joined` : `Joined ${dayLabel(pay.person.joined_on)}`}</span><span>{jn.gone} of your {jn.daysForYou} days{jn.before ? '' : ` gone · up to ${rupees(jn.fullForYou)}`}</span></div>
+                {jn.before && <div className="mt-1.5 rounded-xl bg-white/[0.07] px-3 py-2 text-[12.5px] text-gray-200 leading-snug">Full attendance from {dayLabel(pay.person.joined_on)}: <b className="text-white">{rupees(jn.fullForYou)}</b> for {monthLabel(d.month).split(' ')[0]} ({jn.daysForYou} of {jn.inMonth} days of your {rupees(pay.person.base_monthly)} salary).</div>}
+              </>
+            ) : jn.notYet ? null : <div className="text-[11.5px] text-gray-300">{jn.gone} of {jn.inMonth} days gone · salary {rupees(pay.person.base_monthly)} a month</div>}
           </section>
 
           <section aria-label="So far this month" className={`${card} overflow-hidden`}>
             <div className="px-4 pt-3 pb-2"><h2 className="m-0 text-[15px] font-extrabold">So far this month</h2><div className="text-[12.5px] text-gray-600">Tap a line to see how. It can change until the month locks on the 2nd.</div></div>
             <Lines lines={shown} openIdx={open} setOpen={setOpen} />
+            {jn.joinedThisMonth && <p className="m-0 px-4 py-2.5 border-t border-gray-100 text-[12.5px] text-gray-600">Counted from your joining day, {dayLabel(pay.person.joined_on)}. Days before it are not yours, so they are not paid and not counted.</p>}
           </section>
+
+          <MonthDays cells={est.cells} month={d.month} joinedOn={pay.person.joined_on} />
         </>
       )}
 

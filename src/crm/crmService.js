@@ -422,6 +422,87 @@ export async function myLinkStats() {
   return error ? null : (data || [])[0] || null;
 }
 /** My incentives (the database shows a manager everyone's). */
+// ── The full profile (founder, 2026-12-03; crm-profile-forward.sql) ────────
+/** Private details: a manager reads anyone's, a person their own. null = none yet. */
+export async function fetchPrivate(userId) {
+  const { data, error } = await supabase.from('sales_staff_private').select('*').eq('user_id', userId).maybeSingle();
+  if (error) fail(error);
+  return data || null;
+}
+/** Manager: everyone's private details (for the Team list's "profile filled"). */
+export async function fetchAllPrivate() {
+  const { data, error } = await supabase.from('sales_staff_private').select('*');
+  return error ? [] : data || [];
+}
+/** Manager: save someone's private details. */
+export async function savePrivate(userId, patch) {
+  const { error } = await supabase.from('sales_staff_private').upsert({ user_id: userId, ...patch }, { onConflict: 'user_id' });
+  if (error) fail(error);
+}
+/** The person: their own date of birth, address and emergency contact. */
+export async function saveMyProfile({ dob, address, emergencyName, emergencyPhone }) {
+  const { error } = await supabase.rpc('sales_my_profile_save', {
+    p_dob: dob || null, p_address: address || null, p_emergency_name: emergencyName || null, p_emergency_phone: emergencyPhone || null,
+  });
+  if (error) fail(error);
+}
+/** Manager: whether each person's salary and bank are set, joining date, employee no. (never amounts). */
+export async function teamPayStatus() {
+  const { data, error } = await supabase.rpc('sales_team_pay_status');
+  return error ? [] : data || [];
+}
+/** Manager: a document photo (or PDF) into the person's private folder. -> storage path */
+export async function uploadDoc(userId, kind, file) {
+  const pdf = file.type === 'application/pdf';
+  const blob = pdf ? file : await shrinkPhoto(file, 1600);
+  const path = `${userId}/${kind}-${crypto.randomUUID()}.${pdf ? 'pdf' : 'jpg'}`;
+  const { error } = await supabase.storage.from('sales-docs').upload(path, blob, { contentType: pdf ? 'application/pdf' : 'image/jpeg', upsert: false });
+  if (error) fail(error);
+  return path;
+}
+export async function removeDoc(path) {
+  if (path) await supabase.storage.from('sales-docs').remove([path]);
+}
+export async function docUrl(path, seconds = 600) {
+  if (!path) return '';
+  const { data } = await supabase.storage.from('sales-docs').createSignedUrl(path, seconds);
+  return data?.signedUrl || '';
+}
+
+// Pay & bank inside the CRM: only an Owner or Finance login, and only after
+// their 2-step code (the same rule as Admin; the database checks it).
+/** { role, mfa } when this login is on the Admin team, else null. */
+export async function adminRole() {
+  try { const { data } = await supabase.rpc('admin_me'); return data || null; } catch { return null; }
+}
+export async function crmTwoStepVerify(code) {
+  const { data: f } = await supabase.auth.mfa.listFactors();
+  const totp = (f?.totp || []).find((x) => x.status === 'verified');
+  if (!totp) throw new Error('This login has no 2-step app yet. Sign in to Admin once to set it up.');
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: totp.id, code: String(code).replace(/\D/g, '') });
+  if (error) throw new Error(/invalid|expired/i.test(error.message) ? 'That code is not right. Use the newest code in your app.' : error.message);
+}
+export async function payrollPersonGet(userId) {
+  const { data, error } = await supabase.rpc('admin_payroll_person_get', { p_user: userId });
+  if (error) fail(error);
+  return data || null;
+}
+/** Owner: salary, joining date, employee no. and PT (the Admin Salary setup call). */
+export async function payrollPersonSave(userId, f, payTo) {
+  const { error } = await supabase.rpc('admin_payroll_person_save', {
+    p_user: userId, p_base: Number(f.base), p_joined: f.joined, p_employee_no: f.employeeNo || null, p_pay_to: payTo || null,
+    p_prof_tax: f.profTax, p_active: f.active ?? true, p_reason: 'set in the CRM',
+  });
+  if (error) fail(error);
+}
+/** Owner: bank and UPI. account null keeps the saved number. */
+export async function payrollBankSave(userId, f) {
+  const { error } = await supabase.rpc('admin_payroll_bank_save', {
+    p_user: userId, p_holder: f.holder || null, p_account: f.account === null ? null : f.account, p_ifsc: f.ifsc || null,
+    p_bank: f.bankName || null, p_upi: f.upi || null, p_reason: 'set in the CRM',
+  });
+  if (error) fail(error);
+}
 /** My own salary, payslips and advances (the database gives only mine). */
 export async function myPay() {
   const { data, error } = await supabase.rpc('sales_my_pay');

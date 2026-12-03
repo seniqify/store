@@ -148,6 +148,11 @@ export const payrollPersonSave = (userId, f, reason) => rpc('admin_payroll_perso
   p_user: userId, p_base: f.base, p_joined: f.joined, p_employee_no: f.employeeNo || null, p_pay_to: f.payTo || null,
   p_prof_tax: f.profTax, p_active: f.active, p_reason: reason || null,
 });
+/** Bank and UPI (crm-profile-forward.sql). account null keeps the saved number. */
+export const payrollBankSave = (userId, f, reason) => rpc('admin_payroll_bank_save', {
+  p_user: userId, p_holder: f.holder || null, p_account: f.account === null ? null : f.account, p_ifsc: f.ifsc || null,
+  p_bank: f.bankName || null, p_upi: f.upi || null, p_reason: reason || null,
+});
 export const payrollAdvanceAdd = (userId, amount, givenOn, perMonth, note) => rpc('admin_payroll_advance_add', {
   p_user: userId, p_amount: amount, p_given_on: givenOn, p_per_month: perMonth || null, p_note: note,
 });

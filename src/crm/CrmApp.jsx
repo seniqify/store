@@ -20,6 +20,7 @@ import CrmFollowups from './CrmFollowups.jsx';
 import CrmCheckin from './CrmCheckin.jsx';
 import CrmAttendance from './CrmAttendance.jsx';
 import CrmTeam from './CrmTeam.jsx';
+import CrmTeamPerson from './CrmTeamPerson.jsx';
 import CrmPerformance from './CrmPerformance.jsx';
 import CrmScripts from './CrmScripts.jsx';
 import CrmHelp from './CrmHelp.jsx';
@@ -361,6 +362,7 @@ export default function CrmApp({ base = '' }) {
           <Route path="attendance" element={<CrmAttendance />} />
           <Route path="assign" element={isManager ? <CrmAssign /> : <Navigate to={value.path()} replace />} />
           <Route path="team" element={isManager ? <CrmTeam /> : <Navigate to={value.path()} replace />} />
+          <Route path="team/:userId" element={isManager ? <CrmTeamPerson /> : <Navigate to={value.path()} replace />} />
           <Route path="visits" element={isManager ? <CrmVisits /> : <Navigate to={value.path()} replace />} />
           <Route path="sources" element={isManager || isAds ? <CrmSources /> : home} />
           <Route path="check" element={isManager || isAds ? (needsTraining ? <TrainingFirst /> : <CrmCheckLeads />) : home} />
