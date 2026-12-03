@@ -17,13 +17,16 @@
 //              back to Assign), then the person is erased (nothing on record)
 //              or removed for good with their record kept. See remove.js.
 //              Adding the same email again brings a deleted person back.
+//  Whenever this gives someone a password (create, password, a deleted person
+//  added again), they must set their own the next time they open the CRM
+//  (sales_require_new_password, crm-first-login-forward.sql).
 //  Nothing here can reach shops, orders or the Console's crm_team.
 //
 //  Deploy with verify_jwt = true.
 // ===========================================================================
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { removePerson, restorePerson, sharedLogin } from './remove.js';
+import { removePerson, restorePerson, sharedLogin, requireNewPassword } from './remove.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -101,6 +104,9 @@ serve(async (req: Request) => {
       area: clean(body.area, 120) || null,
     });
     if (error) return json({ error: 'Could not add them. Try again.' }, 500);
+    // A new login is on the manager's starting password: the CRM greets them
+    // and asks for their own before anything opens (crm-first-login-forward.sql).
+    if (!existing) await requireNewPassword(admin, userId);
     return json({ ok: true, user_id: userId, existing });
   }
 
@@ -119,6 +125,8 @@ serve(async (req: Request) => {
     if (await sharedLogin(admin, userId)) return json({ error: 'This login also opens Admin or the Console. They change their password there, or ask the owner.' });
     const { error } = await admin.auth.admin.updateUserById(userId, { password });
     if (error) return json({ error: 'Could not change the password.' }, 500);
+    // They set their own the next time they open the CRM.
+    await requireNewPassword(admin, userId);
     return json({ ok: true });
   }
 

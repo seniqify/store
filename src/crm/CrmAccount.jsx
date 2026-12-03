@@ -1,7 +1,7 @@
 // My account: who I am in the CRM, change my own password, sign out.
 import { useState } from 'react';
 import { useCrm, initials, ROLE_LABEL } from './crmContext.js';
-import { crmSetPassword, crmSignOut } from './crmService.js';
+import { crmSetPassword, crmSignOut, markPasswordChanged } from './crmService.js';
 import { prettyPhone } from './crmLogic.js';
 import { Field, Notice, Icon } from './ui.jsx';
 import { btn, card, input } from './crmStyles.js';
@@ -24,6 +24,7 @@ export default function CrmAccount() {
     setBusy(true);
     try {
       await crmSetPassword(pw.a);
+      markPasswordChanged().catch(() => {});
       setPw({ a: '', b: '' });
       setMsg({ kind: 'ok', text: 'Password changed. Use the new one next time you sign in.' });
     } catch (err) {

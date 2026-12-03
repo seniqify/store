@@ -47,7 +47,8 @@ function fakeAdmin(seed = {}, { fail = [] } = {}) {
     };
     return b;
   }
-  return { from, auth, calls, db };
+  const rpc = async (fn, args) => { calls.push(['rpc', fn, args]); return { data: true, error: null }; };
+  return { from, auth, calls, db, rpc };
 }
 
 const MGR = 'm1';
@@ -173,16 +174,19 @@ test('adding a deleted person again brings them back', async () => {
   const row = a.db.sales_staff.find((s) => s.user_id === 'd1');
   assert.equal(row.active, true); assert.equal(row.deleted_at, null); assert.equal(row.role, 'field'); assert.equal(row.name, 'Gone Again');
   assert.deepEqual(a.calls.find((c) => c[0] === 'updateUser'), ['updateUser', 'd1', { ban_duration: 'none', password: 'newpassword1' }]);
+  // Back on a password the manager gave: they set their own when they open the CRM.
+  assert.deepEqual(a.calls.find((c) => c[0] === 'rpc'), ['rpc', 'sales_require_new_password', { p_user: 'd1' }]);
   // A login shared with Admin keeps its own password.
   const b = fakeAdmin({ ...team(), admin_team: [{ user_id: 'd1' }] });
   const r2 = await restorePerson(b, 'd1', { name: 'G', role: 'caller' }, 'x'.repeat(8));
   assert.equal(r2.body.existing, true);
   assert.ok(!b.calls.some((c) => c[0] === 'updateUser'));
+  assert.ok(!b.calls.some((c) => c[0] === 'rpc'), 'their own password: not asked to change it');
 });
 
 test('wiring: the edge function, the Team page, the service, the SQL', () => {
   const fn = read('supabase/functions/sales-staff/index.ts');
-  assert.match(fn, /import \{ removePerson, restorePerson, sharedLogin \} from '\.\/remove\.js';/);
+  assert.match(fn, /import \{ removePerson, restorePerson, sharedLogin(, requireNewPassword)? \} from '\.\/remove\.js';/);
   assert.match(fn, /if \(body\.action === 'delete'\) \{\n\s+const r = await removePerson\(admin, who\.user\.id, \{ user_id: body\.user_id, move_to: body\.move_to \}\);/);
   assert.ok(fn.indexOf("me.role !== 'manager'") < fn.indexOf("body.action === 'delete'"), 'only an active manager reaches delete');
   assert.match(fn, /if \(already && !already\.deleted_at\) return json\(\{ error: 'This email is already in the CRM\.' \}\);/);

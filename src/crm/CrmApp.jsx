@@ -5,12 +5,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import {
-  crmSession, onCrmAuthChange, crmSignIn, crmSignOut, crmResetPassword, crmSetPassword,
+  crmSession, onCrmAuthChange, crmSignIn, crmSignOut, crmResetPassword, crmSetPassword, markPasswordChanged,
   fetchMe, fetchStaff, touch, listLeave, listQuestions, fetchSettings,
   crmSessionAlive, crmDropSession, SESSION_ENDED,
 } from './crmService.js';
 import { Icon, Field, Notice, Spinner } from './ui.jsx';
-import { btn, input, MENUS, PHONE_TABS } from './crmStyles.js';
+import { btn, input, MENUS, PHONE_TABS, AURORA } from './crmStyles.js';
 import CrmToday from './CrmToday.jsx';
 import { CrmLeads, CrmLeadPage } from './CrmLeads.jsx';
 import CrmAddLead from './CrmAddLead.jsx';
@@ -33,18 +33,13 @@ import CrmMyPay from './CrmMyPay.jsx';
 import CrmTraining from './CrmTraining.jsx';
 import CrmReports from './CrmReports.jsx';
 import CrmCheckLeads from './CrmCheckLeads.jsx';
+import CrmWelcome from './CrmWelcome.jsx';
 import { CrmCtx, useCrm, initials, ROLE_LABEL } from './crmContext.js';
 
 
 // The sign-in screen, in the look of the shop dashboard's PIN screen
 // (components/manage/PinGate.jsx): the dark PocketLink panel on a computer,
 // a dark header with a white sheet on a phone.
-const AURORA = {
-  backgroundColor: '#061310',
-  backgroundImage:
-    'radial-gradient(circle at 88% 4%, rgba(16,185,129,0.3), transparent 50%), '
-    + 'radial-gradient(circle at 4% 96%, rgba(20,184,166,0.18), transparent 48%)',
-};
 const INSIDE = [
   ['phone', 'Your call queue', 'Who to call now, with the script and the follow-up'],
   ['pin', 'Shop visits', 'Check in with a photo and the place'],
@@ -68,7 +63,7 @@ function Login({ recovery, onDone, ended }) {
     try {
       if (mode === 'in') await crmSignIn(email, password);
       else if (mode === 'forgot') { await crmResetPassword(email); setMsg({ kind: 'ok', text: 'Check your email for a link to set a new password.' }); }
-      else { if (password.length < 8) throw new Error('Use at least 8 characters.'); await crmSetPassword(password); onDone?.(); }
+      else { if (password.length < 8) throw new Error('Use at least 8 characters.'); await crmSetPassword(password); await markPasswordChanged().catch(() => {}); await onDone?.(); }
     } catch (err) {
       setMsg({ kind: 'error', text: err.message });
     } finally {
@@ -309,6 +304,12 @@ export default function CrmApp({ base = '' }) {
     return () => { alive = false; };
   }, [session]);
 
+  // First sign-in, or a password a manager just set: the welcome screen until
+  // they set their own (CrmWelcome). After the save it stays open for that
+  // person (held = their id) so they see "You are all set" even when the new
+  // session reloads their row first.
+  const [held, setHeld] = useState(null);
+
   const refreshStaff = useCallback(async () => setStaff(await fetchStaff()), []);
   const refreshSettings = useCallback(async () => setSettings(await fetchSettings()), []);
   useEffect(() => { if (me) { refreshStaff(); refreshSettings(); } }, [me, refreshStaff, refreshSettings]);
@@ -332,7 +333,7 @@ export default function CrmApp({ base = '' }) {
   }), [me, staff, base, refreshStaff, settings, refreshSettings, navigate, session]);
 
   if (session === undefined) return <Spinner />;
-  if (!session || recovery) return <Login key={ended ? 'ended' : 'in'} recovery={recovery} ended={ended} onDone={() => { setRecovery(false); window.history.replaceState(null, '', base || '/'); }} />;
+  if (!session || recovery) return <Login key={ended ? 'ended' : 'in'} recovery={recovery} ended={ended} onDone={async () => { setRecovery(false); window.history.replaceState(null, '', base || '/'); await value.refreshMe(); }} />;
   if (me === undefined) return <Spinner />;
   if (me === null) return <NotOnTeam />;
 
@@ -340,6 +341,12 @@ export default function CrmApp({ base = '' }) {
   const isAds = me.role === 'ads';
   const needsTraining = !isManager && me.must_train && !me.qualified_at && settings?.training?.gate !== false;
   const home = <Navigate to={value.path()} replace />;
+  if (me.must_change_password || held === me.user_id) {
+    return (
+      <CrmWelcome me={me} needsTraining={needsTraining} onSaved={() => setHeld(me.user_id)}
+        onDone={async (to) => { await value.refreshMe(); setHeld(null); navigate(value.path(to)); }} />
+    );
+  }
   return (
     <CrmCtx.Provider value={value}>
       <Shell>

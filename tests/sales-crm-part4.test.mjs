@@ -108,7 +108,9 @@ test('wiring: menus, routes, the training gate, the login', () => {
   assert.match(app, /path="queue" element=\{isAds \? home : needsTraining \? <TrainingFirst \/> : <CrmQueue \/>\}/);
   assert.match(app, /path="checkin" element=\{isAds \? home : needsTraining \? <TrainingFirst \/> : <CrmCheckin \/>\}/);
   assert.match(app, /Every lead, call and visit in one place\./, 'the designed sign-in');
-  assert.match(app, /const AURORA = \{/, 'same look as the shop dashboard PIN screen');
+  // 2026-12-02: AURORA moved to crmStyles.js so the first-sign-in welcome shares it.
+  assert.match(app, /import \{[^}]*\bAURORA\b[^}]*\} from '\.\/crmStyles\.js';/, 'same look as the shop dashboard PIN screen');
+  assert.match(read('src/crm/crmStyles.js'), /export const AURORA = \{/);
 });
 
 test('part 4 SQL: link credit, 30-day rule, server-graded exam, reports', () => {
