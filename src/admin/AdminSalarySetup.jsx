@@ -1,14 +1,16 @@
-// Salary setup: each sales person's monthly salary, joining day, where they
-// are paid and their Professional Tax, and the month's rules. Only the Owner
+// Salary setup: each sales person's monthly salary, joining day, bank account
+// or UPI (crm-profile-forward.sql; the CRM's Team page shows the same), their
+// Professional Tax, and the month's rules. Only the Owner
 // changes these (the database checks: admin_require('salary_approve'));
 // Finance can read them. Every change goes into the audit log with a reason.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdmin } from './adminContext.js';
-import { payrollInputs, payrollPersonSave, payrollSettingsSave } from './adminService.js';
+import { payrollInputs, payrollPersonSave, payrollBankSave, payrollSettingsSave } from './adminService.js';
 import { canDo, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
 import { istDate } from '../crm/crmLogic.js';
-import { monthOf, payrollRules, rupees, dateLabel, DAY_RATES, PROF_TAX, payDay, lockDay, monthLabel, addMonths } from '../utils/payroll.js';
+import { monthOf, payrollRules, rupees, dateLabel, DAY_RATES, PROF_TAX, payDay, lockDay, monthLabel, addMonths, payoutOf, maskPayTo } from '../utils/payroll.js';
+import { ifscLookup } from '../utils/ifsc.js';
 import { Chip, Panel, Spinner, Notice, Empty } from './ui.jsx';
 import { btn, input, label, th, td, muted } from './adminStyles.js';
 
@@ -26,13 +28,27 @@ function PersonRow({ s, p, owner, onSaved }) {
   const [f, setF] = useState(() => ({
     base: p ? String(p.base_monthly) : '', joined: p?.joined_on || '', employeeNo: p?.employee_no || '', payTo: p?.pay_to || '',
     profTax: p?.prof_tax || 'none', active: p ? p.active : true, reason: '',
+    holder: p?.bank_holder || '', acc1: '', acc2: '', ifsc: p?.bank_ifsc || '', bankName: p?.bank_name || '', upi: p?.upi || '',
   }));
+  const [changeAcc, setChangeAcc] = useState(!p?.bank_account);
+  const lookUp = async () => {
+    if (f.bankName.trim()) return;
+    const name = await ifscLookup(f.ifsc);
+    if (name) setF((v) => ({ ...v, bankName: v.bankName.trim() ? v.bankName : name }));
+  };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try { await payrollPersonSave(s.user_id, { ...f, base: Number(f.base) }, f.reason.trim() || null); setEdit(false); await onSaved(); }
-    catch (x) { setErr(x.message); } finally { setBusy(false); }
+    const acc = f.acc1.replace(/s/g, '');
+    if (changeAcc && acc && acc !== f.acc2.replace(/s/g, '')) { setErr('The two account numbers are not the same.'); setBusy(false); return; }
+    try {
+      await payrollPersonSave(s.user_id, { ...f, base: Number(f.base) }, f.reason.trim() || null);
+      if (f.holder || f.ifsc || f.bankName || f.upi || acc || p?.bank_account || p?.upi) {
+        await payrollBankSave(s.user_id, { holder: f.holder, account: changeAcc ? acc : null, ifsc: f.ifsc, bankName: f.bankName, upi: f.upi }, f.reason.trim() || null);
+      }
+      setEdit(false); await onSaved();
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const id = s.user_id.slice(0, 8);
   return (
@@ -41,7 +57,7 @@ function PersonRow({ s, p, owner, onSaved }) {
         <td className={td}><div className="font-bold">{s.name}</div><div className={`text-[12px] ${muted}`}>{ROLE_NAME[s.role] || s.role}</div></td>
         <td className={`${td} font-bold`}>{p ? rupees(p.base_monthly) : <Chip tone="warn">Not set</Chip>}</td>
         <td className={td}>{p?.joined_on ? dateLabel(p.joined_on) : '—'}</td>
-        <td className={td}>{p?.pay_to || <span className={muted}>—</span>}</td>
+        <td className={td}>{payoutOf(p).has ? payoutOf(p).short : <span className={muted}>—</span>}</td>
         <td className={td}>{p ? <Chip tone={p.prof_tax === 'none' ? 'off' : 'info'}>{(PROF_TAX.find(([k]) => k === p.prof_tax) || PROF_TAX[0])[1]}</Chip> : '—'}</td>
         <td className={td}>{p ? <Chip tone={p.active ? 'ok' : 'off'}>{p.active ? 'Paid each month' : 'Off'}</Chip> : ''}</td>
         <td className={`${td} text-right`}>{owner && <button type="button" className={btn.small} aria-expanded={edit} onClick={() => setEdit(!edit)}>{edit ? 'Close' : p ? 'Edit' : 'Set salary'}</button>}</td>
@@ -52,7 +68,19 @@ function PersonRow({ s, p, owner, onSaved }) {
             <div><label className={label} htmlFor={`b-${id}`}>Salary a month (₹)</label><input id={`b-${id}`} inputMode="numeric" className={input} required value={f.base} onChange={(e) => setF({ ...f, base: e.target.value.replace(/\D/g, '') })} placeholder="14000" /></div>
             <div><label className={label} htmlFor={`j-${id}`}>Joined on</label><input id={`j-${id}`} type="date" className={input} required value={f.joined} onChange={(e) => setF({ ...f, joined: e.target.value })} /></div>
             <div><label className={label} htmlFor={`e-${id}`}>Employee no. (optional)</label><input id={`e-${id}`} className={input} maxLength={20} value={f.employeeNo} onChange={(e) => setF({ ...f, employeeNo: e.target.value })} placeholder="PL-003" /></div>
-            <div><label className={label} htmlFor={`u-${id}`}>Paid to: UPI id or bank account</label><input id={`u-${id}`} className={input} maxLength={120} value={f.payTo} onChange={(e) => setF({ ...f, payTo: e.target.value })} placeholder="name@okaxis" /></div>
+            <div><label className={label} htmlFor={`h-${id}`}>Account holder's name</label><input id={`h-${id}`} className={input} maxLength={80} value={f.holder} onChange={(e) => setF({ ...f, holder: e.target.value })} /></div>
+            {!changeAcc ? (
+              <div><label className={label} htmlFor={`a-${id}`}>Bank account</label><div className="flex gap-2"><input id={`a-${id}`} readOnly className={input} value={p?.bank_account || ''} title={maskPayTo(p?.bank_account)} /><button type="button" className={btn.small} onClick={() => setChangeAcc(true)}>Change</button></div></div>
+            ) : (
+              <>
+                <div><label className={label} htmlFor={`a1-${id}`}>Bank account number</label><input id={`a1-${id}`} inputMode="numeric" autoComplete="off" className={input} value={f.acc1} onChange={(e) => setF({ ...f, acc1: e.target.value.replace(/[^ds]/g, '') })} /></div>
+                <div><label className={label} htmlFor={`a2-${id}`}>Account number again</label><input id={`a2-${id}`} inputMode="numeric" autoComplete="off" className={input} value={f.acc2} onChange={(e) => setF({ ...f, acc2: e.target.value.replace(/[^ds]/g, '') })} onPaste={(e) => e.preventDefault()} /></div>
+              </>
+            )}
+            <div><label className={label} htmlFor={`i-${id}`}>IFSC</label><input id={`i-${id}`} className={`${input} uppercase`} maxLength={11} value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} onBlur={lookUp} placeholder="SBIN0001234" /></div>
+            <div><label className={label} htmlFor={`n-${id}`}>Bank and branch</label><input id={`n-${id}`} className={input} maxLength={120} value={f.bankName} onChange={(e) => setF({ ...f, bankName: e.target.value })} /></div>
+            <div><label className={label} htmlFor={`p-${id}`}>UPI id (optional)</label><input id={`p-${id}`} className={input} maxLength={100} value={f.upi} onChange={(e) => setF({ ...f, upi: e.target.value.trim() })} placeholder="name@okaxis" /></div>
+            {f.payTo && <div><label className={label} htmlFor={`u-${id}`}>Old "paid to" note</label><input id={`u-${id}`} className={input} maxLength={120} value={f.payTo} onChange={(e) => setF({ ...f, payTo: e.target.value })} /></div>}
             <div><label className={label} htmlFor={`t-${id}`}>Professional Tax</label><select id={`t-${id}`} className={input} value={f.profTax} onChange={(e) => setF({ ...f, profTax: e.target.value })}>{PROF_TAX.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
             <div className="flex items-end gap-2.5 pb-2"><Toggle on={f.active} label="Paid each month" onChange={() => setF({ ...f, active: !f.active })} /><span className="text-[13.5px]">Paid each month</span></div>
             <div className="col-span-full"><label className={label} htmlFor={`r-${id}`}>Reason (goes in the log)</label><input id={`r-${id}`} className={input} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. New salary from December" /></div>

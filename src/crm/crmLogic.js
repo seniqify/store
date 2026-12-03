@@ -837,3 +837,42 @@ export function passwordProblem(message) {
   if (/reauthenticat/i.test(m)) return 'For safety, sign out, sign in again with the password your manager gave you, then set your own.';
   return m || 'Could not save the password. Try again.';
 }
+
+/**
+ * How complete someone's profile is (Team › person, My account). Each item is
+ * [label, value, who fills it]: 'me' = the person can fill it themselves.
+ *   staff  their sales_staff row; priv  sales_staff_private row (or null)
+ *   pay    { joined_on, has_salary, has_bank } (sales_team_pay_status, or My pay)
+ * -> { total, filled, missing: [label], missingMine: [label] }
+ */
+export function profileChecklist({ staff, priv, pay }) {
+  const p = priv || {};
+  const items = [
+    ['Name as on the bank account', p.legal_name, 'manager'],
+    ['Mobile', staff?.phone, 'manager'],
+    ['Date of birth', p.dob, 'me'],
+    ['Home address', p.address, 'me'],
+    ['Emergency contact', p.emergency_name, 'me'],
+    ["Emergency contact's mobile", p.emergency_phone, 'me'],
+    ...(staff?.role === 'manager' ? [] : [['Reports to', staff?.reports_to, 'manager']]),
+    ['Joining date', pay?.joined_on, 'owner'],
+    ['Aadhaar', p.aadhaar_last4 || p.aadhaar_path, 'manager'],
+    ['PAN', p.pan, 'manager'],
+    ['Photo', p.photo_path, 'manager'],
+    ['Salary', pay?.has_salary, 'owner'],
+    ['Bank or UPI', pay?.has_bank, 'owner'],
+  ];
+  const missing = items.filter(([, v]) => !v);
+  return {
+    total: items.length,
+    filled: items.length - missing.length,
+    missing: missing.map(([k]) => k),
+    missingMine: missing.filter(([, , who]) => who === 'me').map(([k]) => k),
+  };
+}
+
+/** PAN as typed ('abcde 1234 f') -> 'ABCDE1234F', or '' when it is not a PAN. */
+export function cleanPan(v) {
+  const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(s) ? s : '';
+}

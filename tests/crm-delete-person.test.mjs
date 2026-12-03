@@ -192,9 +192,11 @@ test('wiring: the edge function, the Team page, the service, the SQL', () => {
   assert.match(fn, /if \(already && !already\.deleted_at\) return json\(\{ error: 'This email is already in the CRM\.' \}\);/);
   const teamPage = read('src/crm/CrmTeam.jsx');
   assert.match(teamPage, /const onTeam = staff\.filter\(\(s\) => !s\.deleted_at\);/);
-  assert.match(teamPage, /const leadOwners = onTeam\.filter\(\(s\) => s\.active && s\.role !== 'ads'\);/);
-  assert.match(teamPage, /\{!self && s\.role !== 'manager' && !deleting && \(/);
-  assert.match(teamPage, /Delete \{s\.name\} from the CRM\?/);
+  // 2026-12-03: editing and Delete moved to the person's own page (CrmTeamPerson).
+  const personPage = read('src/crm/CrmTeamPerson.jsx');
+  assert.match(personPage, /const leadOwners = onTeam\.filter\(\(x\) => x\.active && x\.role !== 'ads' && x\.user_id !== s\.user_id\);/);
+  assert.match(personPage, /\{!self && s\.role !== 'manager' && !deleting && \(/);
+  assert.match(personPage, /Delete \{s\.name\} from the CRM\?/);
   assert.match(read('src/crm/crmService.js'), /action: 'delete', user_id: userId, move_to: moveTo \|\| null/);
   const sql = read('supabase/crm-delete-person-forward.sql');
   assert.match(sql, /add column if not exists deleted_at timestamptz/);

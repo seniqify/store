@@ -15,8 +15,7 @@ import { canDo, toCsv, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
 import { istDate } from '../crm/crmLogic.js';
 import {
   monthPays, draftOf, monthOf, addMonths, monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, linesOf,
-  isManualLine, orderedLines, PAY_DAY, PAID_BY, maskPayTo,
-} from '../utils/payroll.js';
+  isManualLine, orderedLines, PAY_DAY, PAID_BY, payoutOf } from '../utils/payroll.js';
 import { openPayslip } from '../utils/payslipPdf.js';
 import { Chip, Icon, Kpi, Panel, Spinner, Notice, Empty } from './ui.jsx';
 import { btn, input, label, th, td, muted, kicker } from './adminStyles.js';
@@ -181,7 +180,7 @@ export default function AdminSalary() {
   const total = (k) => rows.reduce((a, r) => a + linesOf(r.lines, k), 0);
   const net = rows.reduce((a, r) => a + r.net, 0);
   const missing = (d.staff || []).filter((s) => s.active && !(d.people || []).some((p) => p.user_id === s.user_id && p.active));
-  const noPayTo = (d.people || []).filter((p) => p.active && !p.pay_to && pays.some((x) => x.user_id === p.user_id));
+  const noPayTo = (d.people || []).filter((p) => p.active && !payoutOf(p).has && pays.some((x) => x.user_id === p.user_id));
   const earned = (d.incentives || []).filter((i) => i.status === 'earned' && pays.some((p) => p.user_id === i.staff_id));
   const cancelled = (d.incentives || []).filter((i) => i.status === 'cancelled');
   const trial = rows.filter((r) => (r.days.nowork_paid || 0) > 0);
@@ -348,7 +347,7 @@ export function AdminSalaryPerson() {
     } catch (x) { return `Marked paid. The payslip is in the CRM. WhatsApp message not sent: ${x.message}`; }
   });
   const payslip = () => {
-    if (!openPayslip(slip, { company: d.settings.company_name, address: d.settings.company_address, employeeNo: person?.employee_no, payTo: person?.pay_to, joinedOn: person?.joined_on, approvedBy: slip.approved_by_name })) {
+    if (!openPayslip(slip, { company: d.settings.company_name, address: d.settings.company_address, employeeNo: person?.employee_no, payTo: payoutOf(person).masked, joinedOn: person?.joined_on, approvedBy: slip.approved_by_name })) {
       setMsg({ kind: 'error', text: 'The browser blocked the new window. Allow pop-ups for this site and try again.' });
     }
   };
@@ -361,7 +360,7 @@ export function AdminSalaryPerson() {
         <span aria-hidden="true" className="w-[52px] h-[52px] rounded-full bg-sky-200 text-sky-900 grid place-items-center font-extrabold text-[17px]">{String(src.name || '?').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
         <div className="flex-1 min-w-[240px]">
           <h1 className="m-0 text-[26px] font-extrabold">{src.name}</h1>
-          <p className={`m-0 mt-1 text-[14px] ${muted}`}>{ROLE_NAME[src.role] || src.role}{person?.joined_on ? ` · joined ${dateLabel(person.joined_on)}` : ''} · {person?.pay_to ? `paid to ${person.pay_to}` : 'no UPI or bank details yet'}</p>
+          <p className={`m-0 mt-1 text-[14px] ${muted}`}>{ROLE_NAME[src.role] || src.role}{person?.joined_on ? ` · joined ${dateLabel(person.joined_on)}` : ''} · {payoutOf(person).has ? `paid to ${payoutOf(person).short}` : 'no UPI or bank details yet'}</p>
         </div>
         <Chip tone={tone}>{status === 'paid' ? `Paid ${dateLabel(slip.paid_on)}` : st}</Chip>
       </header>
@@ -442,7 +441,7 @@ export function AdminSalaryPerson() {
               ) : <Notice kind="warn">Waiting for the Owner to approve.</Notice>)}
               {status === 'approved' && (
                 <>
-                  <p className="m-0 text-[13.5px] text-[#c8d6ce]">Pay <b>{rupees(slip.net)}</b> to <b>{person?.pay_to || 'their account'}</b> from your bank app, then note it here.</p>
+                  <p className="m-0 text-[13.5px] text-[#c8d6ce]">Pay <b>{rupees(slip.net)}</b> to <b className="break-all">{payoutOf(person).full || 'their account'}</b> from your bank app, then note it here.</p>
                   <div role="group" aria-label="Paid by" className="flex flex-wrap gap-2">
                     {Object.entries(PAID_BY).map(([k, t]) => <button key={k} type="button" aria-pressed={pay.method === k} onClick={() => setPay({ ...pay, method: k })} className={`h-9 px-3.5 rounded-full border text-[13px] font-semibold cursor-pointer ${pay.method === k ? 'bg-[#e7efe9] text-[#0a0f0c] border-[#e7efe9]' : 'bg-[#111a15] text-[#c8d6ce] border-[#2b3b32]'}`}>{t}</button>)}
                   </div>
@@ -496,7 +495,7 @@ export function AdminSalaryPerson() {
               <p className={`m-0 px-4 py-3 text-[12.5px] ${muted}`}>Every change is in the <Link to={path('log')}>audit log</Link>.</p>
             </Panel>
           )}
-          <p className={`m-0 text-[12.5px] ${muted}`}>Pays to: {person?.pay_to ? `${person.pay_to} (shown to them as ${maskPayTo(person.pay_to)})` : 'not set'}.</p>
+          <p className={`m-0 text-[12.5px] ${muted}`}>Pays to: {payoutOf(person).has ? `${payoutOf(person).full} (shown to them as ${payoutOf(person).masked})` : 'not set'}. Change it in Salary setup or in the CRM's Team page.</p>
         </div>
       </div>
     </div>

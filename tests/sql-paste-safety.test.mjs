@@ -90,6 +90,8 @@ const CHANGES_THE_DATABASE = [
   'supabase/crm-first-login-ROLLBACK.sql',
   'supabase/admin-crm-people-forward.sql',
   'supabase/admin-crm-people-ROLLBACK.sql',
+  'supabase/crm-profile-forward.sql',
+  'supabase/crm-profile-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {
