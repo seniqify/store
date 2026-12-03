@@ -6,7 +6,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCrm, initials, ROLE_LABEL } from './crmContext.js';
-import { crmSetPassword, crmSignOut, markPasswordChanged, fetchPrivate, saveMyProfile, docUrl } from './crmService.js';
+import { crmSetPassword, crmSignOut, markPasswordChanged, fetchPrivate, saveMyProfile, docUrl, trainingDone, quizAttempts } from './crmService.js';
+import { courseProgress } from './crmTraining.js';
 import { prettyPhone, phone10, profileChecklist } from './crmLogic.js';
 import { useMyPay, usePayEstimate } from './useMyPay.js';
 import { rupees, dateLabel, dayLabel, monthLabel, monthOf, PROF_TAX, payoutOf } from '../utils/payroll.js';
@@ -127,6 +128,16 @@ export default function CrmAccount() {
     return () => { alive = false; };
   }, [me.user_id]);
   const reloadPriv = async () => setPriv(await fetchPrivate(me.user_id));
+  const [prog, setProg] = useState(null);
+  useEffect(() => {
+    if (!['caller', 'field', 'ads'].includes(me.role)) return undefined;
+    let alive = true;
+    Promise.all([trainingDone(), quizAttempts(me.user_id)]).then(([reads, attempts]) => {
+      if (alive) setProg(courseProgress({ role: me.role, reads: reads.filter((r) => r.staff_id === me.user_id).map((r) => r.module), attempts }));
+    });
+    return () => { alive = false; };
+  }, [me.role, me.user_id]);
+  const nextMod = prog?.modules.find((m) => !m.passed);
 
   const person = d?.pay?.person || null;
   const out = payoutOf(person);
@@ -212,7 +223,13 @@ export default function CrmAccount() {
         {me.role !== 'manager' && (
           <section className={`${card} p-4`} aria-label="Training">
             <div className="flex justify-between items-center mb-1"><h2 className="m-0 text-[16px] font-extrabold">Training</h2><Link to={path('training')} className="text-[13.5px] font-bold">Training ›</Link></div>
-            <p className="m-0 text-[14px]">{me.signed_off_at ? 'Done and signed off by your manager.' : me.qualified_at ? 'Exam passed. Your manager signs you off next.' : me.must_train ? 'In training: finish the modules and pass the exam.' : 'Read the modules any time.'}</p>
+            {prog && (
+              <div className="flex gap-1.5 my-2" role="img" aria-label={`${prog.passedCount} of 5 tests passed`}>
+                {prog.modules.map((m) => <span key={m.key} className={`flex-1 h-2 rounded-full ${m.passed ? 'bg-green-600' : m.state === 'locked' ? 'bg-gray-200' : 'bg-amber-400'}`} />)}
+              </div>
+            )}
+            <p className="m-0 text-[14px]">{me.signed_off_at ? 'Done and signed off by your manager.' : me.qualified_at ? 'Final exam passed. Your manager signs you off next.'
+              : prog ? <><b>{prog.passedCount} of 5 tests passed.</b> {nextMod ? `Next: ${nextMod.title}.` : 'The final exam is open.'}</> : me.must_train ? 'In training: finish the modules and pass the tests.' : 'Read the modules any time.'}</p>
           </section>
         )}
 
