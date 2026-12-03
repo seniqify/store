@@ -17,6 +17,9 @@
 //              back to Assign), then the person is erased (nothing on record)
 //              or removed for good with their record kept. See remove.js.
 //              Adding the same email again brings a deleted person back.
+//  From Admin (People and access) with from: 'admin': only delete, by an
+//  Owner or Admin who passed 2-step (admin_can('people')), with a reason, and
+//  written to the Admin log (admin_note 'crm_person_deleted').
 //  Whenever this gives someone a password (create, password, a deleted person
 //  added again), they must set their own the next time they open the CRM
 //  (sales_require_new_password, crm-first-login-forward.sql).
@@ -54,11 +57,40 @@ serve(async (req: Request) => {
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: who, error: whoErr } = await admin.auth.getUser(jwt);
   if (whoErr || !who?.user) return json({ error: 'Please sign in again.' }, 401);
-  const { data: me } = await admin.from('sales_staff').select('role, active').eq('user_id', who.user.id).maybeSingle();
-  if (!me || !me.active || me.role !== 'manager') return json({ error: 'Only a manager can do this.' }, 403);
 
   let body: Record<string, unknown> = {};
   try { body = await req.json(); } catch { return json({ error: 'Bad request' }, 400); }
+
+  // From Admin › People and access (founder, 2026-12-03: "neither can I remove
+  // anyone from the CRM"): an Owner or Admin who passed 2-step may DELETE a CRM
+  // person, nothing else. The database decides, asked as that person.
+  if (body.from === 'admin') {
+    if (body.action !== 'delete') return json({ error: 'From Admin you can only delete. Add people and set passwords in the CRM.' }, 400);
+    const asUser = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: can } = await asUser.rpc('admin_can', { p_what: 'people' });
+    if (can !== true) return json({ error: 'Only an Owner or Admin who signed in with 2-step can do this.' }, 403);
+    const reason = clean(body.reason, 300);
+    if (reason.length < 3) return json({ error: 'Write a short reason first. It goes in the log.' });
+    const userId = clean(body.user_id, 64);
+    if (userId === who.user.id) return json({ error: 'You cannot delete yourself.' });
+    // Their leads' "moved" note is signed by you when you are in the CRM too.
+    const { data: inCrm } = await admin.from('sales_staff').select('user_id').eq('user_id', who.user.id).maybeSingle();
+    const { data: target } = await admin.auth.admin.getUserById(userId);
+    const r = await removePerson(admin, inCrm ? who.user.id : null, { user_id: userId, move_to: body.move_to });
+    if (r.body?.ok) {
+      const { error: logErr } = await asUser.rpc('admin_note', {
+        p_need: 'people', p_action: 'crm_person_deleted', p_kind: 'sales_staff',
+        p_target: target?.user?.email || r.body.name, p_after: { mode: r.body.mode, moved: r.body.moved, name: r.body.name }, p_reason: reason,
+      });
+      if (logErr) return json({ ...r.body, warning: [r.body.warning, 'The Admin log could not be written.'].filter(Boolean).join(' ') });
+    }
+    return json(r.body, r.status);
+  }
+
+  const { data: me } = await admin.from('sales_staff').select('role, active').eq('user_id', who.user.id).maybeSingle();
+  if (!me || !me.active || me.role !== 'manager') return json({ error: 'Only a manager can do this.' }, 403);
 
   if (body.action === 'create') {
     const email = clean(body.email, 120).toLowerCase();
