@@ -32,6 +32,7 @@ import CrmSettings from './CrmSettings.jsx';
 import CrmIncentives from './CrmIncentives.jsx';
 import CrmMyPay from './CrmMyPay.jsx';
 import CrmTraining from './CrmTraining.jsx';
+import CrmGuide from './CrmGuide.jsx';
 import CrmReports from './CrmReports.jsx';
 import CrmCheckLeads from './CrmCheckLeads.jsx';
 import CrmWelcome from './CrmWelcome.jsx';
@@ -376,6 +377,7 @@ export default function CrmApp({ base = '' }) {
           <Route path="pay" element={<CrmMyPay />} />
           <Route path="pay/:month" element={<CrmMyPay />} />
           <Route path="training" element={<CrmTraining />} />
+          <Route path="guide" element={<CrmGuide />} />
           <Route path="*" element={<Navigate to={value.path()} replace />} />
         </Routes>
       </Shell>
