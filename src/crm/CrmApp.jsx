@@ -149,7 +149,7 @@ function TrainingFirst() {
     <div className="px-4 lg:px-7 py-10 max-w-md mx-auto text-center space-y-3">
       <div className="w-14 h-14 rounded-full bg-amber-100 text-amber-800 grid place-items-center mx-auto"><Icon name="book" size={26} /></div>
       <h1 className="text-xl font-extrabold">Finish your training first</h1>
-      <p className="text-sm text-gray-600">Read the short modules for your role and pass the exam. Then {OPENS[me.role] || 'your work opens'} for you.</p>
+      <p className="text-sm text-gray-600">Read the 5 modules for your role, pass each module's test, then the final exam. Then {OPENS[me.role] || 'your work opens'} for you.</p>
       <NavLink to={path('training')} className={btn.primary}>Go to training</NavLink>
     </div>
   );

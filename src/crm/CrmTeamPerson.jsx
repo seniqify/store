@@ -15,8 +15,9 @@ import { Link, useParams } from 'react-router-dom';
 import { useCrm, initials, ROLE_LABEL } from './crmContext.js';
 import {
   updateStaff, resetStaffPassword, signOff, deleteStaff, fetchPrivate, savePrivate, teamPayStatus, uploadDoc, removeDoc, docUrl,
-  adminRole, crmTwoStepVerify, payrollPersonGet, payrollPersonSave, payrollBankSave,
+  adminRole, crmTwoStepVerify, payrollPersonGet, payrollPersonSave, payrollBankSave, trainingDone, quizAttempts,
 } from './crmService.js';
+import { courseProgress } from './crmTraining.js';
 import { KPI_DEFS, kpiTarget, kpiValue, phone10, profileChecklist, cleanPan } from './crmLogic.js';
 import { PRICE } from '../utils/planLimits.js';
 import { PROF_TAX, rupees, dateLabel, maskPayTo } from '../utils/payroll.js';
@@ -192,7 +193,7 @@ function DocRow({ s, kind, label, sub, path, url, accept, onChanged }) {
 }
 
 // ── The page ────────────────────────────────────────────────────────────────
-function PersonPage({ s, priv, payStat, urls, reload }) {
+function PersonPage({ s, priv, payStat, urls, training, reload }) {
   const { me, staff, refreshStaff, path, go } = useCrm();
   const p = priv || {};
   const [f, setF] = useState({
@@ -213,6 +214,7 @@ function PersonPage({ s, priv, payStat, urls, reload }) {
   const leadOwners = onTeam.filter((x) => x.active && x.role !== 'ads' && x.user_id !== s.user_id);
   const reportsName = onTeam.find((x) => x.user_id === s.reports_to)?.name;
   const check = profileChecklist({ staff: s, priv, pay: payStat });
+  const prog = ['caller', 'field', 'ads'].includes(s.role) && training ? courseProgress({ role: s.role, reads: training.reads, attempts: training.attempts }) : null;
 
   const save = async () => {
     setMsg(null);
@@ -376,15 +378,29 @@ function PersonPage({ s, priv, payStat, urls, reload }) {
 
           {s.role !== 'manager' && (
             <section className={`${card} p-5 space-y-3`} aria-label="Training">
-              <h2 className="m-0 font-extrabold text-lg">Training</h2>
+              <div className="flex justify-between items-center"><h2 className="m-0 font-extrabold text-lg">Training</h2>{prog && <span className="text-[13px] text-gray-600">{prog.passedCount} of 5 tests passed</span>}</div>
+              {prog && (
+                <ul className="m-0 p-0 list-none">
+                  {prog.modules.map((m, k) => (
+                    <li key={m.key} className="flex items-center gap-2 py-2 border-t border-gray-100 text-[13.5px]">
+                      <span className="flex-1 min-w-0">{k + 1} · {m.title}</span>
+                      <span className={`${chip} ${m.passed ? 'bg-green-100 text-green-800' : m.state === 'locked' ? 'bg-gray-100 text-gray-600' : 'bg-amber-100 text-amber-900'}`}>{m.passed ? `Passed ${m.best.score}/${m.best.total}` : m.state === 'locked' ? 'Locked' : m.tries ? `Not passed yet · ${m.tries} ${m.tries === 1 ? 'try' : 'tries'}` : `Reading ${m.read}/${m.lessons}`}</span>
+                    </li>
+                  ))}
+                  <li className="flex items-center gap-2 py-2 border-t border-gray-100 text-[13.5px]">
+                    <span className="flex-1 min-w-0">Final exam (25 questions)</span>
+                    <span className={`${chip} ${prog.final.passed ? 'bg-green-100 text-green-800' : prog.final.unlocked ? 'bg-amber-100 text-amber-900' : 'bg-gray-100 text-gray-600'}`}>{prog.final.passed ? `Passed ${prog.final.best.score}/${prog.final.best.total}` : prog.final.best ? `Best ${prog.final.best.score}/${prog.final.best.total} · ${prog.final.tries} ${prog.final.tries === 1 ? 'try' : 'tries'}` : prog.final.unlocked ? 'Open' : 'Locked'}</span>
+                  </li>
+                </ul>
+              )}
               {s.qualified_at ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <p className="m-0 flex-1 min-w-[220px] text-[13.5px] text-gray-700">{s.signed_off_at
                     ? <>Signed off on {new Date(s.signed_off_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: ready to work on their own.</>
-                    : <>Passed the exam. Listen to a few of their calls, join a visit or watch them check leads, then sign them off.</>}</p>
+                    : <>Passed the final exam. Listen to a few of their calls, join a visit or watch them check leads, then sign them off.</>}</p>
                   <button type="button" className={s.signed_off_at ? btn.ghost : btn.dark} disabled={busy} onClick={toggleSignOff}>{s.signed_off_at ? 'Undo sign-off' : 'Sign off: ready to work'}</button>
                 </div>
-              ) : <p className="m-0 text-[13.5px] text-gray-600">{s.must_train ? 'Still in training. The sign-off opens when they pass the exam.' : 'Training is not required for them.'}</p>}
+              ) : <p className="m-0 text-[13.5px] text-gray-600">{s.must_train ? 'Still in training. The sign-off opens when they pass the final exam.' : 'Training is not required for them.'}</p>}
             </section>
           )}
         </div>
@@ -427,9 +443,12 @@ function PersonPage({ s, priv, payStat, urls, reload }) {
 }
 
 async function personData(userId) {
-  const [priv, status] = await Promise.all([fetchPrivate(userId), teamPayStatus()]);
+  const [priv, status, reads, attempts] = await Promise.all([fetchPrivate(userId), teamPayStatus(), trainingDone(), quizAttempts(userId)]);
   const [photo, aadhaar, pan] = await Promise.all([docUrl(priv?.photo_path), docUrl(priv?.aadhaar_path), docUrl(priv?.pan_path)]);
-  return { priv, payStat: status.find((x) => x.user_id === userId) || null, urls: { photo, aadhaar, pan } };
+  return {
+    priv, payStat: status.find((x) => x.user_id === userId) || null, urls: { photo, aadhaar, pan },
+    training: { reads: reads.filter((d) => d.staff_id === userId).map((d) => d.module), attempts },
+  };
 }
 
 export default function CrmTeamPerson() {
@@ -450,5 +469,5 @@ export default function CrmTeamPerson() {
   if (!s) return <div className="px-4 lg:px-7 py-5 max-w-3xl space-y-3"><Link to={path('team')} className="text-sm font-bold">‹ Team &amp; targets</Link><Empty>This person is not on the team.</Empty></div>;
   if (err) return <div className="px-4 lg:px-7 py-5 max-w-3xl"><Notice>{err}</Notice></div>;
   if (!data) return <Spinner />;
-  return <PersonPage key={userId} s={s} priv={data.priv} payStat={data.payStat} urls={data.urls} reload={load} />;
+  return <PersonPage key={userId} s={s} priv={data.priv} payStat={data.payStat} urls={data.urls} training={data.training} reload={load} />;
 }

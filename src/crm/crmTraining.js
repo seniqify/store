@@ -14,6 +14,7 @@
 //   { shot, h, caption, steps }   a screenshot; steps[i] explains marker i + 1
 //   { widget: 'incentive' }       the incentive explainer (live rule)
 import { PRICE } from '../utils/planLimits.js';
+import { LESSONS_V3 } from './trainingLessons.js';
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 const M = inr(PRICE.monthly);
@@ -661,4 +662,109 @@ export function modulesFor(role) {
   const r = TRACKS[role] ? role : 'caller';
   return keys.map((k) => MODULES.find((m) => m.key === k)).filter(Boolean)
     .map((m) => ({ ...m, sections: m.sections.filter((x) => !x.roles || x.roles.includes(r)) }));
+}
+
+// ── Training v3 (founder, 2026-12-03; mockup EfqGGjjiYHgsKVRR3Smg2k) ─────────
+// Each role has 5 modules. A module is a set of lessons (the ones above plus
+// the deeper ones in trainingLessons.js) and ends with a 10-question test
+// graded on the server; the next module opens when it is passed. After all 5,
+// a 25-question final exam (crm-training-v3-forward.sql). The tracks below
+// must match the database's sales_training_track().
+export const COURSE = Object.freeze([
+  { key: 'm_product', title: 'PocketLink inside out', titles: { ads: 'PocketLink and our customers' },
+    learn: ['Every feature, and what to say about it', 'Price, plans, GST and cancelling', 'Who buys PocketLink and why'],
+    lessons: ['product', 'l_shop_page', 'l_money', 'l_manage', 'l_price', 'l_who'] },
+  { key: 'm_day', title: 'Your day and the CRM', titles: { field: 'Your day, visits and the CRM' },
+    learn: ['Today, the queue and follow-ups', 'Attendance, leave and a real work day', 'Your score and targets'],
+    lessons: ['day', 'crm', 'l_attendance', 'l_score'] },
+  { key: 'm_first_call', title: 'The first call',
+    learn: ['The first 30 seconds', 'Questions that find what the shop needs', 'Booking the demo, and the WhatsApp after'],
+    lessons: ['prospects', 'l_opening', 'first_call', 'l_discovery', 'l_booking'] },
+  { key: 'm_counter', title: 'At the shop counter',
+    learn: ['Walking in and reaching the owner', 'The demo on your phone', 'Check-in, photo and the note'],
+    lessons: ['prospects', 'field', 'l_walk_in', 'l_counter_demo', 'l_visit_log'] },
+  { key: 'm_close', title: 'Demo, objections and closing', titles: { field: 'Objections and closing on the spot' },
+    learn: ['The 10-minute demo on a real shop', 'Objections with honest answers', 'Taking the payment and your sign-up link'],
+    lessons: ['demo', 'objections', 'l_obj_online', 'l_obj_price', 'l_obj_later', 'payment', 'l_signup_link'] },
+  { key: 'm_after', title: 'After the sale, wins and rules',
+    learn: ['The first 30 days of a new shop', 'When a win counts, and your incentive', 'Rules, your pay and the sign-off'],
+    lessons: ['first30', 'wins', 'l_incentive', 'rules', 'practice', 'l_pay'] },
+  { key: 'm_ads_sources', title: 'Where leads come from',
+    learn: ['Your job: good leads, fast', 'Every lead source', 'The 30-minute and 5-minute rules'],
+    lessons: ['ads_job', 'l_sources', 'l_speed'] },
+  { key: 'm_ads_check', title: 'Checking a lead',
+    learn: ['What Verified means', 'Spam, wrong numbers and duplicates', 'The quick check call'],
+    lessons: ['ads_check', 'l_spam', 'l_verify_call'] },
+  { key: 'm_ads_quality', title: 'Adding, importing and lead quality',
+    learn: ['Adding one lead and importing lists', 'Judging a campaign', 'Ad spend and cost per paid shop'],
+    lessons: ['ads_add', 'ads_quality', 'l_spend'] },
+  { key: 'm_ads_rules', title: 'Your score, pay and rules',
+    learn: ['Your score and incentive', 'Rules and conduct', 'Your pay and payslip'],
+    lessons: ['ads_incentive', 'rules', 'l_pay'] },
+]);
+
+export const COURSE_TRACKS = Object.freeze({
+  caller: ['m_product', 'm_day', 'm_first_call', 'm_close', 'm_after'],
+  field: ['m_product', 'm_day', 'm_counter', 'm_close', 'm_after'],
+  ads: ['m_product', 'm_ads_sources', 'm_ads_check', 'm_ads_quality', 'm_ads_rules'],
+});
+export const TEST_SIZE = 10;
+export const FINAL_SIZE = 25;
+export const FINAL_MINUTES = 30;
+export const RETRY_HOURS = 1;
+
+const ALL_LESSONS = [...MODULES, ...LESSONS_V3];
+
+/** A role's 5 modules, each with its lessons (only the sections for that role) and minutes. */
+export function courseFor(role) {
+  const r = COURSE_TRACKS[role] ? role : 'caller';
+  return COURSE_TRACKS[r].map((k) => COURSE.find((m) => m.key === k)).map((m) => {
+    const lessons = m.lessons.map((key) => ALL_LESSONS.find((l) => l.key === key)).filter(Boolean)
+      .map((l) => ({ ...l, sections: l.sections.filter((x) => !x.roles || x.roles.includes(r)) }));
+    return { ...m, title: m.titles?.[r] || m.title, lessons, minutes: lessons.reduce((a, l) => a + (l.minutes || 0), 0) };
+  });
+}
+
+/**
+ * Where someone stands, from their reads (sales_training) and their test
+ * attempts (sales_quiz_attempts). now: ms.
+ * -> { modules: [{ key, read, lessons, passed, best, tries, lastFail, nextTry, open, unlocked, state }],
+ *      passedCount, final: { passed, best, total, tries, nextTry, open, unlocked } }
+ */
+export function courseProgress({ role, reads = [], attempts = [], now = Date.now() }) {
+  const mods = courseFor(role);
+  const readSet = new Set(reads);
+  const done = (a) => a.submitted_at != null;
+  let prevPassed = true;
+  const modules = mods.map((m) => {
+    const tries = attempts.filter((a) => a.kind === 'module' && a.module === m.key);
+    const sub = tries.filter(done);
+    const passed = sub.some((a) => a.passed);
+    const best = sub.reduce((b, a) => (b == null || a.score > b.score ? a : b), null);
+    const fails = sub.filter((a) => !a.passed).map((a) => Date.parse(a.submitted_at)).sort((x, y) => y - x);
+    const lastFail = fails[0] || null;
+    const nextTry = !passed && lastFail && lastFail + RETRY_HOURS * 3600000 > now ? lastFail + RETRY_HOURS * 3600000 : null;
+    const open = tries.find((a) => !done(a) && Date.parse(a.deadline) > now) || null;
+    const read = m.lessons.filter((l) => readSet.has(l.key)).length;
+    const unlocked = prevPassed;
+    prevPassed = passed;
+    const state = passed ? 'passed' : !unlocked ? 'locked' : read < m.lessons.length ? 'reading' : nextTry ? 'wait' : 'test';
+    return { key: m.key, title: m.title, read, lessons: m.lessons.length, passed, best, tries: sub.length, lastFail, nextTry, open, unlocked, state };
+  });
+  const passedCount = modules.filter((m) => m.passed).length;
+  const ft = attempts.filter((a) => a.kind === 'final');
+  const fsub = ft.filter(done);
+  const fbest = fsub.reduce((b, a) => (b == null || a.score > b.score ? a : b), null);
+  const flast = fsub.filter((a) => !a.passed).map((a) => a.submitted_at).sort().pop() || null;
+  const istDay = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 10);
+  const failedToday = flast && istDay(Date.parse(flast)) === istDay(now);
+  return {
+    modules, passedCount,
+    final: {
+      passed: fsub.some((a) => a.passed), best: fbest, tries: fsub.length,
+      nextTry: failedToday ? Date.parse(`${istDay(now)}T00:00:00+05:30`) + 86400000 : null,
+      open: ft.find((a) => !done(a) && Date.parse(a.deadline) > now) || null,
+      unlocked: passedCount === modules.length,
+    },
+  };
 }

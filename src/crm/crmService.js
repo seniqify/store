@@ -549,6 +549,32 @@ export async function examAttempts() {
   const { data, error } = await supabase.from('sales_exam_attempts').select('id, staff_id, started_at, score, total, passed, submitted_at').order('started_at', { ascending: false }).limit(300);
   return error ? [] : data || [];
 }
+// Training v3 (crm-training-v3-forward.sql): a 10-question test per module and
+// a 25-question final exam, graded on the server.
+/** -> { attempt_id, kind, module, deadline, pass_pct, questions: [{ id, module, lesson, question, options }] } */
+export async function quizStart(module) {
+  const { data, error } = await supabase.rpc('sales_quiz_start', { p_module: module });
+  if (error) fail(error);
+  return data;
+}
+export async function finalStart() {
+  const { data, error } = await supabase.rpc('sales_final_start');
+  if (error) fail(error);
+  return data;
+}
+/** answers { questionId: optionIndex } -> { score, total, passed, pass_pct, late, by_module, wrong: [...], next_try_at } */
+export async function quizSubmit(attemptId, answers) {
+  const { data, error } = await supabase.rpc('sales_quiz_submit', { p_attempt: attemptId, p_answers: answers });
+  if (error) fail(error);
+  return data;
+}
+/** Test attempts: your own, or everyone's for a manager (staffId narrows it). */
+export async function quizAttempts(staffId) {
+  let q = supabase.from('sales_quiz_attempts').select('id, staff_id, kind, module, started_at, deadline, score, total, passed, submitted_at').order('started_at', { ascending: false }).limit(1000);
+  if (staffId) q = q.eq('staff_id', staffId);
+  const { data, error } = await q;
+  return error ? [] : data || [];
+}
 
 // ── Reports ─────────────────────────────────────────────────────────────────
 export async function listReports() {
