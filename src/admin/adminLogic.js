@@ -162,6 +162,7 @@ export const ACTION_LABEL = Object.freeze({
   salary_line_removed: 'Removed a bonus or deduction', salary_approved: 'Approved salaries', salary_unapproved: 'Sent a salary back to draft',
   salary_paid: 'Marked a salary paid', salary_unpaid: 'Undid a salary payment', salary_rules: 'Changed the salary rules',
   salary_person: 'Set a salary', salary_advance: 'Noted a salary advance', salary_advance_removed: 'Removed a salary advance',
+  crm_person_off: 'Switched off a CRM person', crm_person_on: 'Switched on a CRM person', crm_person_deleted: 'Deleted a CRM person',
 });
 export const actionLabel = (a) => ACTION_LABEL[a] || a;
 

@@ -95,6 +95,11 @@ export const hubRemove = (userId, reason) => rpc('admin_hub_remove', { p_user: u
 export const personAdd = (email, name, role, reason) => fn('admin-people', { action: 'add', email, name, role, reason });
 export const personPassword = (userId, reason) => fn('admin-people', { action: 'password', userId, reason });
 export const personReset2Step = (userId, reason) => fn('admin-people', { action: 'reset_2step', userId, reason });
+// The Sales CRM team (founder, 2026-12-03): switch off / on in the database,
+// delete through the CRM's own sales-staff function (logins need the service role).
+export const crmSetActive = (userId, active, reason) => rpc('admin_sales_set_active', { p_user: userId, p_active: active, p_reason: reason || null });
+/** -> { mode: 'erased' | 'removed', moved, name, warning? } */
+export const crmDelete = (userId, moveTo, reason) => fn('sales-staff', { action: 'delete', from: 'admin', user_id: userId, move_to: moveTo || null, reason });
 
 export const ordersList = async (days, status, slug) => (await rpc('admin_orders', { p_days: days, p_status: status || null, p_slug: slug || null })) || [];
 export const ordersSummary = () => rpc('admin_orders_summary');
