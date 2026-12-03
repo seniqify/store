@@ -13,6 +13,7 @@ import { useCrm, initials } from './crmContext.js';
 import { trainingDone, markModuleDone, quizStart, finalStart, quizSubmit, quizAttempts } from './crmService.js';
 import { istTime } from './crmLogic.js';
 import { courseFor, courseProgress, TRACK_LABEL, TEST_SIZE, FINAL_SIZE, FINAL_MINUTES, RETRY_HOURS } from './crmTraining.js';
+import { GUIDE_LESSONS, guideProgress } from './guideContent.js';
 import SHOTS from './trainingShots.json';
 import IncentiveExplainer from './CrmIncentiveExplainer.jsx';
 import { Icon, Spinner, Notice } from './ui.jsx';
@@ -414,6 +415,7 @@ export default function CrmTraining() {
     <>
       <header>
         <h1 className="text-2xl font-extrabold m-0">Training{isManager ? ` · ${TRACK_LABEL[role]}` : ''}</h1>
+        <p className="text-sm m-0 mb-1 max-w-3xl"><Link to={path('guide')} className="font-bold">New to PocketLink? Read the PocketLink Guide first ›</Link></p>
         <p className="text-sm text-gray-600 m-0 max-w-3xl">{TRACK_LABEL[role]} · 5 modules. Each ends with a {TEST_SIZE}-question test; pass {Math.ceil(0.8 * TEST_SIZE)} of {TEST_SIZE} to open the next. Pass all 5 and the {FINAL_SIZE}-question final exam opens. {isManager ? 'You can read every role’s modules; tests are for the team.' : `After it, your manager signs you off and ${OPENS[role] || 'your work opens'}.`}</p>
       </header>
       {isManager && (
@@ -482,7 +484,7 @@ function TeamProgress({ staff, reads, attempts, me, path }) {
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[620px]">
           <thead><tr className="text-left text-[12px] uppercase tracking-wide text-gray-500">
-            <th className="px-4 py-2 font-bold">Person</th><th className="px-2 py-2 font-bold">Module tests</th><th className="px-2 py-2 font-bold">Final exam</th><th className="px-4 py-2 font-bold">Status</th>
+            <th className="px-4 py-2 font-bold">Person</th><th className="px-2 py-2 font-bold">Guide</th><th className="px-2 py-2 font-bold">Module tests</th><th className="px-2 py-2 font-bold">Final exam</th><th className="px-4 py-2 font-bold">Status</th>
           </tr></thead>
           <tbody>
             {rows.map((s) => {
@@ -490,6 +492,7 @@ function TeamProgress({ staff, reads, attempts, me, path }) {
               return (
                 <tr key={s.user_id} className="border-t border-gray-100">
                   <td className="px-4 py-3"><Link to={path(`team/${s.user_id}`)} className="flex items-center gap-2.5 no-underline text-gray-900"><span aria-hidden="true" className="w-8 h-8 rounded-full bg-blue-100 text-blue-800 grid place-items-center text-[11px] font-extrabold">{initials(s.name)}</span><span><span className="block font-bold">{s.name}</span><span className="block text-[12px] text-gray-500">{TRACK_LABEL[s.role]}</span></span></Link></td>
+                  <td className="px-2 py-3">{guideProgress(reads.filter((d) => d.staff_id === s.user_id).map((d) => d.module)).read} of {GUIDE_LESSONS.length}</td>
                   <td className="px-2 py-3">{p.passedCount} of 5 passed{p.modules.find((m) => !m.passed && m.tries) ? ` · ${p.modules.find((m) => !m.passed && m.tries).tries} tries on ${p.modules.find((m) => !m.passed && m.tries).title}` : ''}</td>
                   <td className="px-2 py-3">{p.final.best ? `${p.final.best.score}/${p.final.best.total}${p.final.tries > 1 ? ` (${p.final.tries} tries)` : ''}` : '—'}</td>
                   <td className="px-4 py-3">{s.signed_off_at ? <span className={`${chip} bg-green-100 text-green-800`}>Signed off</span>
