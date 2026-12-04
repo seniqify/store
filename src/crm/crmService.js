@@ -263,9 +263,21 @@ export async function workDays(from, to) {
   if (error) return [];
   return data || [];
 }
-export async function setAttendanceOverride(staffId, day, status, note) {
-  const { error } = await supabase.from('sales_attendance').upsert({ staff_id: staffId, day, status_override: status || null, note: note || null }, { onConflict: 'staff_id,day' });
-  if (error) fail(error);
+// The database's own words, as a sentence ("write why (it is kept)" -> "Write why (it is kept).").
+const sentence = (error) => {
+  const m = String(error?.message || '').trim();
+  if (!m) fail(error);
+  throw new Error(`${m[0].toUpperCase()}${m.slice(1)}${/[.!?)]$/.test(m) ? '' : '.'}`);
+};
+/** A manager marks someone's day by hand, with a reason that is kept (sales_day_set). status null = automatic again. */
+export async function setDay(staffId, day, status, note) {
+  const { error } = await supabase.rpc('sales_day_set', { p_staff: staffId, p_day: day, p_status: status || null, p_note: note });
+  if (error) sentence(error);
+}
+/** Days changed by hand, newest first (a manager: everyone; others: their own). */
+export async function dayChanges(from, to) {
+  const { data, error } = await supabase.from('sales_day_changes').select('*').gte('day', from).lte('day', to).order('changed_at', { ascending: false }).limit(500);
+  return error ? [] : data || [];
 }
 export async function listHolidays() {
   const { data, error } = await supabase.from('sales_holidays').select('*').order('day');
@@ -279,17 +291,31 @@ export async function removeHoliday(day) {
   const { error } = await supabase.from('sales_holidays').delete().eq('day', day);
   if (error) fail(error);
 }
+/** Every leave request the person may see (a manager: everyone's), newest first, page by page. */
 export async function listLeave() {
-  const { data, error } = await supabase.from('sales_leave').select('*').order('from_day', { ascending: false }).limit(500);
-  return error ? [] : data || [];
+  return readAllRowsOrEmpty((c) => supabase.from('sales_leave').select('*', c ? { count: 'exact' } : undefined),
+    { order: [['from_day', false], ['id', true]], key: 'id' });
 }
-export async function askLeave(staffId, from, to, reason) {
-  const { error } = await supabase.from('sales_leave').insert({ staff_id: staffId, from_day: from, to_day: to, reason });
-  if (error) fail(error);
+/** Ask for leave: full days (from..to) or a half day (half 'first' | 'second'). The database checks it all. */
+export async function askLeave(from, to, half, reason) {
+  const { data, error } = await supabase.rpc('sales_leave_ask', { p_from: from, p_to: half ? from : to, p_half: half || null, p_reason: reason });
+  if (error) sentence(error);
+  return data;
 }
-export async function decideLeave(id, status, managerId) {
-  const { error } = await supabase.from('sales_leave').update({ status, decided_by: managerId, decided_at: new Date().toISOString() }).eq('id', id);
-  if (error) fail(error);
+/** A manager approves, or says no with a reason the person sees. Never their own. */
+export async function decideLeave(id, approve, note) {
+  const { error } = await supabase.rpc('sales_leave_decide', { p_id: id, p_approve: approve, p_note: note || null });
+  if (error) sentence(error);
+}
+/** Cancel: the person while it waits or before it starts; a manager with a reason. */
+export async function cancelLeave(id, note) {
+  const { error } = await supabase.rpc('sales_leave_cancel', { p_id: id, p_note: note || null });
+  if (error) sentence(error);
+}
+/** What paid leave needs (utils/leaveBook.js): rules, people, approved leave, holidays, days worked off. Null if not ready. */
+export async function leaveBookData(userId = null) {
+  const { data, error } = await supabase.rpc('sales_leave_book', { p_user: userId });
+  return error ? null : data;
 }
 
 // ── Performance ─────────────────────────────────────────────────────────────

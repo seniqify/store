@@ -8,7 +8,7 @@ import { listLeads, activitiesSince, attendanceBetween, getLocation, startOrEndD
 import { pendingWins } from './crmService.js';
 import MyLinkCard from './CrmMyLink.jsx';
 import { AdsToday } from './CrmCheckLeads.jsx';
-import { istDate, istInstant, istTime, buildQueue, dueLabel, followupColumns, shortDay, hoursLabel, dayStatus, DAY_STATUS, workRule, workLine, quietNow, minutesLabel, fieldGapLine, roleNeed } from './crmLogic.js';
+import { istDate, istInstant, istTime, buildQueue, dueLabel, followupColumns, shortDay, leaveDates, hoursLabel, dayStatus, DAY_STATUS, workRule, workLine, quietNow, minutesLabel, fieldGapLine, roleNeed } from './crmLogic.js';
 import { Icon, Spinner, Notice } from './ui.jsx';
 import { btn, card } from './crmStyles.js';
 
@@ -75,7 +75,7 @@ export default function CrmToday() {
     setLeads(ls); setActs(as); setAtt(at); setLeave(lv); setQs(q); setWorks(wk); setLoadedAt(Date.now());
     if (me.role === 'manager') setWins(await pendingWins());
   }, [today, me.role]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { Promise.resolve().then(load); }, [load]);
   // A manager's Today stays fresh (who is quiet changes by the minute).
   useEffect(() => {
     if (!isManager) return undefined;
@@ -132,12 +132,20 @@ export default function CrmToday() {
         )}
         {notify === 'default' && (
           <button type="button" className={`${btn.ghost} w-full`} onClick={async () => { try { setNotify(await Notification.requestPermission()); } catch { setNotify('denied'); } }}>
-            <Icon name="bolt" size={16} />Turn on new-lead alerts
+            <Icon name="bolt" size={16} />{isManager ? 'Turn on alerts for new leave requests' : 'Turn on new-lead alerts'}
           </button>
         )}
-        {leave.filter((l) => l.staff_id === me.user_id && l.status !== 'pending' && l.decided_at && loadedAt - Date.parse(l.decided_at) < 7 * 86400000).slice(0, 2).map((l) => (
-          <Notice key={l.id} kind={l.status === 'approved' ? 'ok' : 'warn'}>Your leave for {shortDay(l.from_day)}{l.to_day !== l.from_day ? ` – ${shortDay(l.to_day)}` : ''} was {l.status === 'approved' ? 'approved' : 'not approved'}.</Notice>
-        ))}
+        {leave.filter((l) => l.staff_id === me.user_id && (
+          (['approved', 'rejected'].includes(l.status) && l.decided_at && loadedAt - Date.parse(l.decided_at) < 7 * 86400000)
+          || (l.status === 'cancelled' && l.cancelled_by && l.cancelled_by !== me.user_id && loadedAt - Date.parse(l.cancelled_at) < 7 * 86400000)
+        )).slice(0, 2).map((l) => {
+          const note = l.status === 'cancelled' ? l.cancel_note : l.decide_note;
+          return (
+            <Link key={l.id} to={path('attendance')} className="block no-underline">
+              <Notice kind={l.status === 'approved' ? 'ok' : 'warn'}>Your leave for {leaveDates(l)} was {l.status === 'approved' ? 'approved' : l.status === 'cancelled' ? 'cancelled by your manager' : 'not approved'}{note ? `: “${note}”` : '.'}</Notice>
+            </Link>
+          );
+        })}
         {qs.filter((q) => q.asked_by === me.user_id && q.answer && q.answered_at && loadedAt - Date.parse(q.answered_at) < 3 * 86400000).slice(0, 2).map((q) => (
           <Link key={q.id} to={path('help')} className="block no-underline"><Notice kind="ok">Your manager answered: “{q.question.slice(0, 80)}”. Tap to read.</Notice></Link>
         ))}

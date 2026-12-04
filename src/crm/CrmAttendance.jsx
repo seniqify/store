@@ -2,21 +2,25 @@
 // field executives also start and end the day with their location. Monthly
 // calendar with working days, weekly offs, holidays, late, half day, absent and
 // leave. From the work rule start date (Settings) a day needs real work, not
-// just a login (sales_work_days; "Logged in, no work"). A manager sees everyone, approves leave, sets holidays and can mark a
-// day by hand; others see their own month and ask for leave.
+// just a login (sales_work_days; "Logged in, no work"). A manager sees everyone, decides leave (CrmLeave.jsx), sets
+// holidays and can mark a day by hand with a reason that is kept (sales_day_set); others see their own month and their
+// paid leave, and ask for leave.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCrm, initials } from './crmContext.js';
 import {
-  attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, askLeave, decideLeave, setAttendanceOverride, workDays,
+  attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, setDay, dayChanges, workDays, leaveBookData, myPay,
 } from './crmService.js';
 import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine } from './crmLogic.js';
+import { MyLeave, TeamLeave } from './CrmLeave.jsx';
 import { DayCard } from './CrmToday.jsx';
-import { Field, Spinner, Notice, Empty } from './ui.jsx';
+import { Field, Spinner, Notice } from './ui.jsx';
 import { btn, card, input } from './crmStyles.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const SUMMARY = [['present', 'Present'], ['late', 'Late'], ['half', 'Half day'], ['nowork', 'No work'], ['absent', 'Absent'], ['leave', 'Leave'], ['holiday', 'Holidays'], ['off', 'Weekly offs']];
+const SUMMARY = [['present', 'Present'], ['late', 'Late'], ['half', 'Half day'], ['nowork', 'No work'], ['absent', 'Absent'], ['leave', 'Leave'], ['leave_half', 'Half-day leave'], ['holiday', 'Holidays'], ['off', 'Weekly offs'], ['off_worked', 'Worked on a day off']];
+// What a manager may mark by hand (leave is asked for and approved, not marked).
+const MARKS = ['present', 'late', 'half', 'absent'];
 
 function Calendar({ cal, onPickDay, today }) {
   return (
@@ -35,7 +39,7 @@ function Calendar({ cal, onPickDay, today }) {
         ) : <span key={`b${i}`} />))}
       </div>
       <div className="flex flex-wrap gap-3 mt-3 text-[12px] text-gray-700">
-        {['present', 'late', 'half', 'nowork', 'absent', 'leave', 'holiday', 'off'].map((k) => (
+        {['present', 'late', 'half', 'nowork', 'absent', 'leave', 'leave_half', 'holiday', 'off', 'off_worked'].map((k) => (
           <span key={k} className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`w-3.5 h-3.5 rounded ${DAY_STATUS[k].cls}`} />{DAY_STATUS[k].label}</span>
         ))}
       </div>
@@ -63,8 +67,11 @@ export default function CrmAttendance() {
   const [who, setWho] = useState(me.user_id);
   const [err, setErr] = useState('');
   const [hol, setHol] = useState({ day: '', name: '' });
-  const [ask, setAsk] = useState({ from: '', to: '', reason: '' });
   const [pickDay, setPickDay] = useState(null);
+  const [why, setWhy] = useState('');
+  const [book, setBook] = useState(null);
+  const [base, setBase] = useState(0);
+  const [changes, setChanges] = useState([]);
   const isManager = me.role === 'manager';
 
   const first = `${ym.y}-${String(ym.m).padStart(2, '0')}-01`;
@@ -73,10 +80,11 @@ export default function CrmAttendance() {
   const load = useCallback(async () => {
     const lo = first < today ? first : today;
     const hi = last > today ? last : today;
-    const [r, h, l, w] = await Promise.all([attendanceBetween(lo, hi), listHolidays(), listLeave(), workDays(lo, hi)]);
-    setRows(r); setHolidays(h); setLeave(l); setWorks(w);
-  }, [first, last, today]);
-  useEffect(() => { load(); }, [load]);
+    const [r, h, l, w, b, p, ch] = await Promise.all([attendanceBetween(lo, hi), listHolidays(), listLeave(), workDays(lo, hi), leaveBookData(),
+      isManager ? Promise.resolve(null) : myPay().catch(() => null), dayChanges(first, last)]);
+    setRows(r); setHolidays(h); setLeave(l); setWorks(w); setBook(b); setBase(p?.person?.base_monthly || 0); setChanges(ch);
+  }, [first, last, today, isManager]);
+  useEffect(() => { Promise.resolve().then(load); }, [load]);
 
   const run = async (fn) => { setErr(''); try { await fn(); await load(); } catch (e) { setErr(e.message); } };
   const person = staff.find((s) => s.user_id === who) || me;
@@ -105,7 +113,7 @@ export default function CrmAttendance() {
     <div className="px-4 lg:px-7 py-5 space-y-4">
       <header className="flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-[220px]"><h1 className="text-2xl font-extrabold">{isManager ? 'Attendance' : 'My attendance'}</h1>
-          <p className="text-sm text-gray-500">Login time is the first time you open the CRM that day.{rule.on !== false && rule.from ? ` From ${shortDay(rule.from)}, a day counts when real work is done (calls, visits or leads checked), not just a login.` : ''}</p></div>
+          <p className="text-sm text-gray-500">Login time is the first time you open the CRM that day.{rule.on !== false && rule.from ? ` From ${shortDay(rule.from)}, a day counts when real work is done (calls, visits or leads checked), not just a login.` : ''}{rule.on !== false && rules?.late_from !== 'open' ? ' Late is judged from the first real work of the day (field: Start day).' : ''}</p></div>
         {isManager && <button type="button" className={btn.ghost} onClick={exportMonth}>Download month (Excel)</button>}
       </header>
       {err && <Notice>{err}</Notice>}
@@ -146,6 +154,8 @@ export default function CrmAttendance() {
         </section>
       )}
 
+      {isManager && <TeamLeave leave={leave} holidays={holidays} data={book} onChanged={load} />}
+
       <div className="flex flex-col xl:flex-row gap-4 items-start">
         <section aria-label="Month" className={`${card} flex-1 min-w-0 w-full p-4 space-y-3`}>
           <div className="flex flex-wrap items-center gap-2">
@@ -162,17 +172,44 @@ export default function CrmAttendance() {
               </div>
             )}
           </div>
-          <Calendar cal={cal} today={today} onPickDay={isManager ? setPickDay : null} />
-          {isManager && pickDay && (
-            <div className="border border-gray-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold">{person.name} · {shortDay(pickDay.day)}:</span>
-              {pickDay.work && <span className="w-full text-[13px] text-gray-700">{workLine(person.role, pickDay.work, rule)}{pickDay.work.quiet_min ? ` · quiet ${minutesLabel(pickDay.work.quiet_min)}` : ''}{pickDay.work.longest_gap_min > rule.gap_min ? ` · longest gap ${istTime(pickDay.work.gap_from)} – ${istTime(pickDay.work.gap_to)}` : ''}{person.role === 'field' && fieldGapLine(pickDay.work, rule) ? ` · ${fieldGapLine(pickDay.work, rule)}` : ''}</span>}
-              {['present', 'late', 'half', 'absent', 'leave'].map((k) => (
-                <button key={k} type="button" className={btn.small} onClick={() => run(async () => { await setAttendanceOverride(person.user_id, pickDay.day, k); setPickDay(null); })}>{DAY_STATUS[k].label}</button>
-              ))}
-              <button type="button" className={btn.small} onClick={() => run(async () => { await setAttendanceOverride(person.user_id, pickDay.day, null); setPickDay(null); })}>Automatic</button>
-            </div>
-          )}
+          <Calendar cal={cal} today={today} onPickDay={isManager ? (c) => { setPickDay(c); setWhy(''); } : null} />
+          {isManager && pickDay && (() => {
+            const marked = rows.find((r) => r.staff_id === person.user_id && r.day === pickDay.day)?.status_override || null;
+            const log = changes.filter((x) => x.staff_id === person.user_id && x.day === pickDay.day);
+            const own = person.user_id === me.user_id;
+            const future = pickDay.day > today;
+            const mark = (k) => run(async () => { await setDay(person.user_id, pickDay.day, k, why.trim()); setPickDay(null); setWhy(''); });
+            return (
+              <div className="border border-gray-200 rounded-xl p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold">{person.name} · {shortDay(pickDay.day)}:</span>
+                  <span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${DAY_STATUS[pickDay.status]?.cls || ''}`}>{DAY_STATUS[pickDay.status]?.label || 'To come'}</span>
+                  {marked && <span className="text-[12px] text-gray-600">marked by hand</span>}
+                  <span className="flex-1" />
+                  <button type="button" aria-label="Close" className={btn.small} onClick={() => setPickDay(null)}>Close</button>
+                </div>
+                {pickDay.work && <div className="text-[13px] text-gray-700">{workLine(person.role, pickDay.work, rule)}{pickDay.work.quiet_min ? ` · quiet ${minutesLabel(pickDay.work.quiet_min)}` : ''}{pickDay.work.longest_gap_min > rule.gap_min ? ` · longest gap ${istTime(pickDay.work.gap_from)} – ${istTime(pickDay.work.gap_to)}` : ''}{person.role === 'field' && fieldGapLine(pickDay.work, rule) ? ` · ${fieldGapLine(pickDay.work, rule)}` : ''}</div>}
+                {own ? <p className="m-0 text-[13px] text-gray-600">Your own days are changed by another manager.</p>
+                  : future ? <p className="m-0 text-[13px] text-gray-600">This day has not come yet. Leave is asked for and approved under Leave.</p> : (
+                    <>
+                      <Field label="Why are you changing it? (kept, and the person sees it)" htmlFor="day-why">
+                        <input id="day-why" className={input} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Made calls from his own phone, I checked" />
+                      </Field>
+                      <div className="flex flex-wrap gap-2">
+                        {MARKS.map((k) => <button key={k} type="button" className={btn.small} disabled={why.trim().length < 3} onClick={() => mark(k)}>{DAY_STATUS[k].label}</button>)}
+                        {marked && <button type="button" className={btn.small} disabled={why.trim().length < 3} onClick={() => mark(null)}>Automatic</button>}
+                      </div>
+                      <p className="m-0 text-[12px] text-gray-500">For leave, the person asks under Leave and you approve it. A month whose salary is approved cannot change.</p>
+                    </>
+                  )}
+                {log.length > 0 && (
+                  <ul className="m-0 p-0 list-none text-[12.5px] text-gray-700 border-t border-gray-100 pt-2 space-y-1">
+                    {log.map((x) => <li key={x.id}><b>{staff.find((s) => s.user_id === x.changed_by)?.name || 'A manager'}</b> · {shortDay(istDate(Date.parse(x.changed_at)))}, {istTime(x.changed_at)}: {x.old_status ? DAY_STATUS[x.old_status]?.label : 'Automatic'} → {x.new_status ? DAY_STATUS[x.new_status]?.label : 'Automatic'} · “{x.note}”</li>)}
+                  </ul>
+                )}
+              </div>
+            );
+          })()}
         </section>
 
         <aside className="w-full xl:w-[380px] shrink-0 space-y-4">
@@ -188,34 +225,7 @@ export default function CrmAttendance() {
             </div>
           </section>
 
-          <section aria-label="Leave" className={`${card} p-4 space-y-3`}>
-            <h2 className="font-extrabold">{isManager ? 'Leave requests' : 'Ask for leave'}</h2>
-            {!isManager && (
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="From" htmlFor="lf"><input id="lf" type="date" className={input} value={ask.from} onChange={(e) => setAsk({ ...ask, from: e.target.value, to: ask.to || e.target.value })} /></Field>
-                <Field label="To" htmlFor="lt"><input id="lt" type="date" className={input} value={ask.to} onChange={(e) => setAsk({ ...ask, to: e.target.value })} /></Field>
-                <div className="col-span-2"><Field label="Reason" htmlFor="lr"><input id="lr" className={input} value={ask.reason} onChange={(e) => setAsk({ ...ask, reason: e.target.value })} /></Field></div>
-                <button type="button" className={`${btn.primary} col-span-2`} disabled={!ask.from || !ask.to || ask.to < ask.from}
-                  onClick={() => run(async () => { await askLeave(me.user_id, ask.from, ask.to, ask.reason.trim() || null); setAsk({ from: '', to: '', reason: '' }); })}>Ask for leave</button>
-              </div>
-            )}
-            {!leave.length ? <Empty>No leave requests.</Empty> : (
-              <ul className="divide-y divide-gray-100">
-                {leave.slice(0, 15).map((l) => (
-                  <li key={l.id} className="py-2.5">
-                    <div className="text-sm font-bold">{isManager ? `${staff.find((s) => s.user_id === l.staff_id)?.name || ''} · ` : ''}{shortDay(l.from_day)}{l.to_day !== l.from_day ? ` – ${shortDay(l.to_day)}` : ''}</div>
-                    {l.reason && <div className="text-[13px] text-gray-700">{l.reason}</div>}
-                    {l.status === 'pending' && isManager ? (
-                      <div className="flex gap-2 mt-1.5">
-                        <button type="button" className={btn.smallGreen} onClick={() => run(() => decideLeave(l.id, 'approved', me.user_id))}>Approve</button>
-                        <button type="button" className={btn.small} onClick={() => run(() => decideLeave(l.id, 'rejected', me.user_id))}>Reject</button>
-                      </div>
-                    ) : <div className={`text-[12.5px] font-bold mt-0.5 ${l.status === 'approved' ? 'text-green-700' : l.status === 'rejected' ? 'text-red-700' : 'text-amber-700'}`}>{l.status === 'pending' ? 'Waiting for the manager' : l.status === 'approved' ? 'Approved' : 'Not approved'}</div>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {!isManager && <MyLeave leave={leave} holidays={holidays} data={book} base={base} onChanged={load} />}
 
           <section aria-label="Holidays" className={`${card} p-4 space-y-2`}>
             <h2 className="font-extrabold">Holidays</h2>

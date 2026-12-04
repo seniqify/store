@@ -235,6 +235,8 @@ export const DAY_STATUS = Object.freeze({
   nowork: { label: 'Logged in, no work', cls: 'bg-amber-200 text-amber-950' },
   absent: { label: 'Absent', cls: 'bg-red-100 text-red-900' },
   leave: { label: 'Leave', cls: 'bg-blue-100 text-blue-900' },
+  leave_half: { label: 'Half-day leave', cls: 'bg-blue-50 text-blue-900 border border-blue-200' },
+  off_worked: { label: 'Worked on a day off', cls: 'bg-teal-100 text-teal-900' },
   holiday: { label: 'Holiday', cls: 'bg-violet-100 text-violet-900' },
   off: { label: 'Weekly off', cls: 'bg-gray-100 text-gray-700' },
   future: { label: '', cls: 'bg-white text-gray-500 border border-dashed border-gray-300' },
@@ -256,7 +258,18 @@ const minutesOf = (time) => {
  * work: their sales_work_days row for that day. Once the work rule applies to
  * the day (work.level set), a past day is judged by work: 'none' = logged in,
  * no work; 'half' = half day; 'full' = present or late.
+ * Late: once the work rule applies to the day, callers and ads staff are late
+ * by their first real work (a call, a lead checked), not by opening the CRM
+ * (Settings > work > late_from 'open' keeps the old way). Field staff are
+ * judged by Start day, which records where they are.
  */
+export function lateAt({ row, staff, rules, work }) {
+  const inAt = row?.day_start_at || row?.first_seen_at || null;
+  const byWork = rules?.late_from !== 'open' && work?.level && work?.first_work_at
+    && staff?.role !== 'field' && staff?.role !== 'manager';
+  return byWork ? work.first_work_at : inAt;
+}
+
 export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, work }) {
   if (row?.status_override) return row.status_override;
   const start = staff?.created_at ? istDate(Date.parse(staff.created_at)) : '';
@@ -267,7 +280,7 @@ export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, 
   if (day > today) return 'future';
   const inAt = row?.day_start_at || row?.first_seen_at;
   if (!inAt) return day === today ? 'today' : 'absent';
-  const loginMin = Math.round((Date.parse(inAt) - istInstant(day)) / 60000);
+  const loginMin = Math.round((Date.parse(lateAt({ row, staff, rules, work })) - istInstant(day)) / 60000);
   const grace = Number.isFinite(Number(rules?.grace_min)) ? Number(rules.grace_min) : LATE_GRACE_MIN;
   const halfH = Number(rules?.half_day_hours) > 0 ? Number(rules.half_day_hours) : HALF_DAY_HOURS;
   const late = loginMin > minutesOf(staff?.shift_start) + grace;
@@ -282,15 +295,34 @@ export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, 
   return late ? 'late' : 'present';
 }
 
-/** Every India date from..to with an approved leave, as a Set. */
+/** Every India date from..to with an approved full-day leave, as a Set. */
 export function leaveDaySet(leaves, staffId) {
   const s = new Set();
   for (const l of leaves || []) {
-    if (l.status !== 'approved' || (staffId && l.staff_id !== staffId)) continue;
+    if (l.status !== 'approved' || l.half || (staffId && l.staff_id !== staffId)) continue;
     for (let d = l.from_day; d <= l.to_day; d = addDays(d, 1)) s.add(d);
   }
   return s;
 }
+
+/** Approved half-day leave: day -> 'first' | 'second'. */
+export function halfLeaveMap(leaves, staffId) {
+  const m = new Map();
+  for (const l of leaves || []) {
+    if (l.status !== 'approved' || !l.half || (staffId && l.staff_id !== staffId)) continue;
+    m.set(l.from_day, l.half);
+  }
+  return m;
+}
+
+/** A leave request's days: 'Fri 22 Jan – Mon 25 Jan', 'Tue 12 Jan · first half'. */
+export function leaveDates(l) {
+  const range = `${shortDay(l.from_day)}${l.to_day !== l.from_day ? ` – ${shortDay(l.to_day)}` : ''}`;
+  return l.half ? `${range} · ${l.half === 'first' ? 'first' : 'second'} half` : range;
+}
+
+/** A day that is worked (all or half), as statuses go. */
+export const WORKED = Object.freeze(['present', 'late', 'half']);
 
 /**
  * A month's calendar for one person, Monday first.
@@ -303,33 +335,45 @@ export function monthCalendar({ year, month, today, staff, rows, holidays, leave
   const workByDay = new Map((works || []).filter((w) => w.staff_id === staff?.user_id).map((w) => [w.day, w]));
   const holidaySet = holidays instanceof Set ? holidays : new Set((holidays || []).map((h) => h.day || h));
   const leaveDays = leaveDaySet(leaves, staff?.user_id);
+  const halves = halfLeaveMap(leaves, staff?.user_id);
   const lead = (weekday(first) + 6) % 7;
   const cells = Array.from({ length: lead }, () => null);
-  const counts = { present: 0, late: 0, half: 0, nowork: 0, absent: 0, leave: 0, holiday: 0, off: 0 };
+  const counts = { present: 0, late: 0, half: 0, nowork: 0, absent: 0, leave: 0, leave_half: 0, half_worked: 0, holiday: 0, off: 0, off_worked: 0 };
   let workingDays = 0, workedSoFar = 0, leaveSoFar = 0;
   for (let n = 1; n <= days; n++) {
     const day = `${year}-${String(month).padStart(2, '0')}-${String(n).padStart(2, '0')}`;
     const row = byDay.get(day) || null;
     const work = workByDay.get(day) || null;
-    const status = dayStatus({ day, today, staff, row, holidays: holidaySet, leaveDays, rules, work });
+    let status = dayStatus({ day, today, staff, row, holidays: holidaySet, leaveDays, rules, work });
+    let under = null;
+    let dayOff = null;
+    if (!row?.status_override) {
+      // Real work on a weekly off or a holiday (a day that is over).
+      if ((status === 'off' || status === 'holiday') && day < today && (work?.level === 'full' || work?.level === 'half')) { dayOff = status; status = 'off_worked'; }
+      // Half-day leave: the other half is judged as usual.
+      else if (halves.has(day) && !['off', 'holiday', 'before', 'leave'].includes(status)) { under = status; status = 'leave_half'; }
+    }
     if (counts[status] !== undefined) counts[status]++;
-    const isWorking = status !== 'off' && status !== 'holiday' && status !== 'before';
+    if (status === 'leave_half' && WORKED.includes(under)) counts.half_worked++;
+    const isWorking = !['off', 'holiday', 'before', 'off_worked'].includes(status);
     if (isWorking) workingDays++;
-    if (isWorking && day <= today && status !== 'today') workedSoFar++;
+    if (isWorking && day <= today && status !== 'today' && !(status === 'leave_half' && (under === 'today' || under === 'future'))) workedSoFar++;
     if (status === 'leave' && day <= today) leaveSoFar++;
-    cells.push({ day, n, status, inAt: row?.day_start_at || row?.first_seen_at || null, active: work ? work.active_min : null, work });
+    if (status === 'leave_half' && day <= today && under !== 'today') leaveSoFar += 0.5;
+    cells.push({ day, n, status, under, half: halves.get(day) || null, dayOff, inAt: row?.day_start_at || row?.first_seen_at || null, active: work ? work.active_min : null, work });
   }
   return { cells, counts, workingDays, workedSoFar, leaveSoFar };
 }
 
 /**
- * Attendance so far as a whole percent: present + late + half/2, over the
- * working days that have passed minus approved leave (leave is not absence).
+ * Attendance so far as a whole percent: present + late + half/2 (and the
+ * worked half of a half-day leave), over the working days that have passed
+ * minus approved leave (leave is not absence).
  */
 export function attendancePercent(c, workedSoFar, leaveSoFar = 0) {
   const base = workedSoFar - leaveSoFar;
   if (base <= 0) return null;
-  return Math.round(((c.present + c.late + c.half / 2) / base) * 100);
+  return Math.round(((c.present + c.late + c.half / 2 + (c.half_worked || 0) / 2) / base) * 100);
 }
 
 /** Hours between two instants as '7 h 40 m'. */

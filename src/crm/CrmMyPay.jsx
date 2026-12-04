@@ -13,6 +13,8 @@ import {
   monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, orderedLines, PAID_BY, payFromJoining, payoutOf,
 } from '../utils/payroll.js';
 import { openPayslip } from '../utils/payslipPdf.js';
+import { leaveBook, halfDays, dayWord } from '../utils/leaveBook.js';
+import { PaidLeaveHistory } from './CrmLeave.jsx';
 import { Spinner, Notice, Empty } from './ui.jsx';
 import { btn, card } from './crmStyles.js';
 
@@ -55,7 +57,7 @@ function Payslip({ slip, pay, me }) {
           <span className="text-[13px] text-green-200 font-bold">{paid ? `${dayLabel(slip.paid_on)} · ${PAID_BY[slip.paid_method] || ''}${slip.paid_ref ? ` · ref ${String(slip.paid_ref).slice(-4).padStart(6, '•')}` : ''}` : `To be paid on ${dayLabel(payDay(slip.month, pay.settings))}`}</span></div>
         <h1 className="m-0 text-[15px] font-bold text-gray-300">{monthLabel(slip.month)} payslip</h1>
         <div className="text-[32px] font-extrabold tracking-tight">{rupees(slip.net)}</div>
-        <div className="text-[12.5px] text-gray-300">{days(d.paid)} paid days of {d.in_month} · present {days((d.present || 0) + (d.late || 0) + (d.precrm || 0))} · half day {days(d.half)} · paid leave {days(d.leave_paid)}</div>
+        <div className="text-[12.5px] text-gray-300">{days(d.paid)} paid days of {d.in_month} · present {days((d.present || 0) + (d.late || 0) + (d.precrm || 0))} · half day {days(d.half)} · paid leave {days(d.leave_used ?? d.leave_paid)}</div>
       </section>
       <section aria-label="How your pay is made" className={`${card} overflow-hidden`}>
         <div className="px-4 pt-3 pb-2"><h2 className="m-0 text-[15px] font-extrabold">How your pay is made</h2><div className="text-[12.5px] text-gray-600">Tap a line to see why.</div></div>
@@ -90,16 +92,18 @@ const DAY_STYLE = {
   late: 'bg-amber-300 text-amber-950', half: 'bg-green-200 text-green-900',
   nowork: 'bg-red-100 text-red-800', absent: 'bg-red-100 text-red-800', leave_unpaid: 'bg-red-100 text-red-800',
   leave_paid: 'bg-violet-100 text-violet-800', holiday: 'bg-blue-100 text-blue-800', off: 'bg-blue-100 text-blue-800',
+  leave_halfpaid: 'bg-[linear-gradient(90deg,#ede9fe_50%,#fee2e2_50%)] text-violet-900', leave_half: 'bg-violet-50 text-violet-900 border border-violet-200',
+  off_worked: 'bg-teal-100 text-teal-900', left: 'bg-[repeating-linear-gradient(135deg,#e5e7eb_0_3px,#f9fafb_3px_6px)] text-gray-400',
   future: 'bg-white text-gray-400 border border-gray-100', today: 'bg-white text-gray-900 border-2 border-gray-900',
 };
 const LEGEND = [
   ['not_joined', 'Before you joined'], ['present', 'Present'], ['late', 'Late'], ['off', 'Weekly off or holiday (paid)'],
-  ['leave_paid', 'Paid leave'], ['absent', 'Not paid'],
+  ['leave_paid', 'Paid leave'], ['leave_half', 'Half-day leave'], ['off_worked', 'Worked on a day off (a day back)'], ['absent', 'Not paid'], ['left', 'After your last day'],
 ];
 function MonthDays({ cells, month, joinedOn }) {
   // Days still to come before the joining day are "before you joined" too.
   const shown = (cells || []).map((c) => (c && c.status === 'future' && joinedOn && c.day < joinedOn ? { ...c, status: 'not_joined' } : c));
-  const used = new Set(shown.filter(Boolean).map((c) => (c.status === 'holiday' ? 'off' : ['nowork', 'leave_unpaid'].includes(c.status) ? 'absent' : c.status)));
+  const used = new Set(shown.filter(Boolean).map((c) => (c.status === 'holiday' ? 'off' : c.status === 'leave_halfpaid' ? 'leave_paid' : ['nowork', 'leave_unpaid'].includes(c.status) ? 'absent' : c.status)));
   return (
     <section aria-label={`${monthLabel(month)}, day by day`} className={`${card} p-4 space-y-2`}>
       <h2 className="m-0 text-[15px] font-extrabold">{monthLabel(month).split(' ')[0]}</h2>
@@ -118,7 +122,8 @@ function MonthDays({ cells, month, joinedOn }) {
 const PAY_TITLE = {
   not_joined: 'Before you joined', present: 'Present', precrm: 'Before the CRM: paid', late: 'Late, paid in full', half: 'Half day',
   nowork_paid: 'Logged in, no work (paid in the trial)', nowork: 'Logged in, no work', absent: 'Absent', leave_paid: 'Paid leave',
-  leave_unpaid: 'Leave without pay', holiday: 'Holiday', off: 'Weekly off', future: '', today: 'Today',
+  leave_unpaid: 'Leave without pay', leave_halfpaid: 'Leave, half paid', leave_half: 'Half-day leave', off_worked: 'Worked on a day off: paid, and a day off back',
+  left: 'After your last working day', holiday: 'Holiday', off: 'Weekly off', future: '', today: 'Today',
 };
 
 export default function CrmMyPay() {
@@ -128,10 +133,13 @@ export default function CrmMyPay() {
   const [open, setOpen] = useState(-1);
 
   const est = usePayEstimate(d, me, settings);
+  const bp = d?.book?.people?.find((p) => p.user_id === me.user_id);
+  const leftNow = bp ? leaveBook({ person: bp, rules: d.book.rules, slips: bp.slips, leaves: d.book.leaves, holidays: d.book.holidays, comp: d.book.comp, today: d.today }).now : null;
 
   if (err) return <div className="max-w-xl mx-auto px-4 py-5"><Notice>{err}</Notice></div>;
   if (!d) return <Spinner />;
   const { pay } = d;
+  if (mParam === 'leave') return <PaidLeaveHistory data={d.book} base={pay.person?.base_monthly || 0} holidays={d.holidays} weeklyOff={me.weekly_off} leave={d.leave} />;
   if (mParam) {
     const slip = (pay.slips || []).find((s) => s.month.slice(0, 7) === mParam);
     return slip ? <Payslip slip={slip} pay={pay} me={me} /> : <div className="max-w-xl mx-auto px-4 py-5 space-y-3"><Link to={path('pay')} className="text-sm font-bold">‹ My pay</Link><Empty>No payslip for this month yet.</Empty></div>;
@@ -178,6 +186,12 @@ export default function CrmMyPay() {
           </section>
 
           <MonthDays cells={est.cells} month={d.month} joinedOn={pay.person.joined_on} />
+          {leftNow != null && (
+            <Link to={path('pay/leave')} className={`${card} flex items-center gap-3 px-4 py-3 no-underline text-gray-900`}>
+              <span className="flex-1 min-w-0"><span className="block text-[12.5px] text-gray-600 font-semibold">Paid leave left</span><span className="block text-[16px] font-extrabold">{halfDays(leftNow)} {dayWord(leftNow)}</span></span>
+              <span className="text-[13px] font-extrabold text-green-700">Where they came from ›</span>
+            </Link>
+          )}
         </>
       )}
 
