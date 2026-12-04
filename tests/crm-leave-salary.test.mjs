@@ -184,3 +184,21 @@ test('Admin Salary setup: the bank account field keeps the digits typed', () => 
   assert.match(s, /acc1: e\.target\.value\.replace\(\/\[\^\\d\\s\]\/g, ''\)/);
   assert.match(s, /f\.acc1\.replace\(\/\\s\/g, ''\)/);
 });
+
+test('no salary for a month the person had not joined yet (founder, 2026-12-04)', () => {
+  const d = { month: '2026-11-01', today: '2026-12-04', settings: {}, work_rules: {}, staff: [sneha, { ...sneha, user_id: 'u2', name: 'Roshan' }],
+    people: [{ ...person, joined_on: '2026-12-08' }, { ...person, user_id: 'u2', joined_on: '2026-11-15' }],
+    attendance: [], holidays: [], leaves: [], works: [], visits: [], incentives: [], advances: [], leave_left: {} };
+  const pays = monthPays(d);
+  assert.deepEqual(pays.map((p) => p.user_id), ['u2'], 'joins in December: nothing for November; joined mid-November: paid from then');
+  assert.equal(monthPays({ ...d, month: '2026-12-01', today: '2027-01-04' }).length, 2, 'December includes both');
+});
+
+test('Admin Salary: tick who to include; drafts and approval act only on them', () => {
+  const s = read('src/admin/AdminSalary.jsx');
+  assert.match(s, /const toMake = pays\.filter\(\(p\) => \{ const s = slips\.find\(\(x\) => x\.user_id === p\.user_id\); return \(!s \|\| s\.status === 'draft'\) && picked\(p\.user_id\); \}\);/);
+  assert.match(s, /payrollApprove\(month, drafts\.map\(\(s\) => s\.id\), null\)/, 'approve sends only the ticked drafts');
+  assert.doesNotMatch(s, /payrollApprove\(month, null, null\)/, 'never "approve everyone" behind the ticks');
+  assert.match(s, /aria-label=\{`Include \$\{r\.name\}`\}/);
+  assert.match(s, /await payrollUnapprove\(s\.id, why\);\n    await payrollDraftRemove\(s\.id, why\);/, 'a salary made before someone joined can be removed, with the reason logged');
+});

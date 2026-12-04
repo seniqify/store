@@ -15,7 +15,7 @@ import { leaveBooks } from '../utils/leaveBook.js';
 import { canDo, toCsv, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
 import { istDate } from '../crm/crmLogic.js';
 import {
-  monthPays, draftOf, monthOf, addMonths, monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, linesOf,
+  monthPays, draftOf, monthOf, monthEnd, addMonths, monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, linesOf,
   isManualLine, orderedLines, PAY_DAY, PAID_BY, payoutOf } from '../utils/payroll.js';
 import { openPayslip } from '../utils/payslipPdf.js';
 import { Chip, Icon, Kpi, Panel, Spinner, Notice, Empty } from './ui.jsx';
@@ -176,6 +176,8 @@ export default function AdminSalary() {
   const { d, err, load, pays } = useMonth(month);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
+  // Who this month's drafts and approval are for (founder, 2026-12-04): null = everyone who can be picked.
+  const [pick, setPick] = useState(null);
   const can = canDo(me.role, 'salary');
   const canApprove = canDo(me.role, 'salary_approve');
   const rows = useMemo(() => rowsOf(d, pays), [d, pays]);
@@ -184,10 +186,24 @@ export default function AdminSalary() {
   if (err) return <Notice>{err}</Notice>;
   if (!d) return <Spinner />;
 
-  const run = async (key, fn) => { setBusy(key); setMsg(null); try { const t = await fn(); setMsg({ kind: 'ok', text: t }); await load(); } catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setBusy(''); } };
+  const run = async (key, fn) => { setBusy(key); setMsg(null); try { const t = await fn(); setMsg({ kind: 'ok', text: t }); setPick(null); await load(); } catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setBusy(''); } };
   const slips = d.slips || [];
-  const drafts = slips.filter((s) => s.status === 'draft');
-  const toMake = pays.filter((p) => { const s = slips.find((x) => x.user_id === p.user_id); return !s || s.status === 'draft'; });
+  const nameOf = (id) => (d.staff || []).find((s) => s.user_id === id)?.name || 'Someone';
+  // A salary for a month the person had not joined yet (made before this check existed).
+  const joinedAfter = (id) => { const p = (d.people || []).find((x) => x.user_id === id); return p?.joined_on && p.joined_on > monthEnd(month) ? p.joined_on : null; };
+  const pickable = rows.filter((r) => (r.status === 'preview' || r.status === 'draft') && !joinedAfter(r.id)).map((r) => r.id);
+  const picked = (id) => (pick ? pick.has(id) : pickable.includes(id));
+  const toggle = (id) => setPick((cur) => { const s = new Set(cur || pickable); if (s.has(id)) s.delete(id); else s.add(id); return s; });
+  const allPicked = pickable.length > 0 && pickable.every(picked);
+  const drafts = slips.filter((s) => s.status === 'draft' && picked(s.user_id));
+  const toMake = pays.filter((p) => { const s = slips.find((x) => x.user_id === p.user_id); return (!s || s.status === 'draft') && picked(p.user_id); });
+  const early = slips.filter((s) => joinedAfter(s.user_id) && s.status !== 'paid');
+  const removeEarly = (s) => run(`rm-${s.id}`, async () => {
+    const why = `Joined on ${dateLabel(joinedAfter(s.user_id))}, after ${monthLabel(month)}: no salary for this month`;
+    if (s.status === 'approved') await payrollUnapprove(s.id, why);
+    await payrollDraftRemove(s.id, why);
+    return `${nameOf(s.user_id)}'s ${monthLabel(month)} salary is removed.`;
+  });
   const total = (k) => rows.reduce((a, r) => a + linesOf(r.lines, k), 0);
   const net = rows.reduce((a, r) => a + r.net, 0);
   const missing = (d.staff || []).filter((s) => s.active && !(d.people || []).some((p) => p.user_id === s.user_id && p.active));
@@ -203,8 +219,8 @@ export default function AdminSalary() {
     return `Drafts saved for ${r.saved} ${r.saved === 1 ? 'person' : 'people'}: ${rupees(r.total)}.${r.skipped?.length ? ` Already approved, left as they are: ${r.skipped.join(', ')}.` : ''}`;
   });
   const approveAll = () => {
-    if (!window.confirm(`Approve ${drafts.length} salaries, ${rupees(drafts.reduce((a, s) => a + s.net, 0))} in all?`)) return;
-    run('approve', async () => { const n = await payrollApprove(month, null, null); return `Approved ${n}. Now pay each one and mark it paid.`; });
+    if (!window.confirm(`Approve ${drafts.length === 1 ? `${nameOf(drafts[0].user_id)}'s salary` : `${drafts.length} salaries`}, ${rupees(drafts.reduce((a, s) => a + s.net, 0))} in all?`)) return;
+    run('approve', async () => { const n = await payrollApprove(month, drafts.map((s) => s.id), null); return `Approved ${n}. Now pay each one and mark it paid.`; });
   };
   const exportCsv = () => {
     const head = ['Name', 'Role', 'Salary a month', 'Paid days', 'Days in month', 'Base earned', 'Incentive', 'Travel', 'Bonus', 'Advance', 'Deduction', 'Professional Tax', 'Net pay', 'Status', 'Paid on', 'Paid by', 'Reference'];
@@ -217,13 +233,17 @@ export default function AdminSalary() {
   let action = null;
   if (!d.locked && rows.length) action = <span className={`text-[13px] ${muted}`}>Drafts after {dayLabel(d.lock_on)}</span>;
   else if (d.locked && toMake.length && (!slips.length || stale.length || toMake.some((p) => !slips.find((s) => s.user_id === p.user_id)))) {
-    action = <button type="button" className={btn.primary} disabled={!!busy} onClick={make}>{busy === 'make' ? 'Saving…' : slips.length ? 'Make drafts again' : `Make drafts · ${rupees(toMake.reduce((a, p) => a + p.net, 0))}`}</button>;
+    action = <button type="button" className={btn.primary} disabled={!!busy} onClick={make}>{busy === 'make' ? 'Saving…' : `${slips.length ? 'Make again' : 'Make'} ${toMake.length === 1 ? `a draft for ${nameOf(toMake[0].user_id).split(' ')[0]}` : `${toMake.length} drafts`} · ${rupees(toMake.reduce((a, p) => a + p.net, 0))}`}</button>;
   }
   const approveBtn = canApprove && drafts.length > 0
-    ? <button type="button" className={btn.primary} disabled={!!busy || stale.length > 0} onClick={approveAll}>{busy === 'approve' ? 'Approving…' : `Approve ${drafts.length} · ${rupees(drafts.reduce((a, s) => a + s.net, 0))}`}</button> : null;
+    ? <button type="button" className={btn.primary} disabled={!!busy || drafts.some((s) => stale.some((r) => r.id === s.user_id))} onClick={approveAll}>{busy === 'approve' ? 'Approving…' : `Approve ${drafts.length} · ${rupees(drafts.reduce((a, s) => a + s.net, 0))}`}</button> : null;
 
   const checks = [];
   if (!d.locked) checks.push(['warn', `Preview. ${monthLabel(month)} locks on ${dayLabel(d.lock_on)}; until then attendance can still change. Drafts can be made after that.`]);
+  for (const s of early) {
+    checks.push(['warn', `${nameOf(s.user_id)} joined on ${dateLabel(joinedAfter(s.user_id))}, after ${monthLabel(month)}, so there is no salary for this month. This one was made before that check.`,
+      canApprove ? <button type="button" className={`${btn.small} ml-auto flex-none`} disabled={!!busy} onClick={() => removeEarly(s)}>{busy === `rm-${s.id}` ? 'Removing…' : 'Remove it'}</button> : null]);
+  }
   for (const s of missing) checks.push(['warn', `${s.name} has no salary in Salary setup, so no draft is made.`]);
   for (const p of noPayTo) checks.push(['warn', `No UPI or bank details for ${(d.staff || []).find((s) => s.user_id === p.user_id)?.name || 'someone'}.`]);
   if (stale.length) checks.push(['warn', `Attendance or incentives changed after the draft for ${stale.map((r) => r.name).join(', ')}. Make drafts again before approving.`]);
@@ -258,11 +278,12 @@ export default function AdminSalary() {
       <Panel title="Everyone's salary" className="overflow-hidden" right={<span className={`text-[12.5px] ${muted}`}>One day's pay = salary ÷ {d.settings.day_rate === '30' ? '30' : d.settings.day_rate === 'working' ? 'working days' : 'days in the month'}</span>}>
         {!rows.length ? <Empty>No salaries yet. Set each person's salary in <Link to={path('salary/setup')}>Salary setup</Link>.</Empty> : (
           <div className="overflow-x-auto"><table className="w-full border-collapse text-[13.5px]">
-            <thead><tr>{['Person', 'A month', 'Paid days', 'Base earned', 'Incentive', 'Travel', 'Advance', 'Prof. tax', 'Net pay', 'Status', ''].map((h, i) => <th key={h || i} scope="col" className={`${th} ${i && i < 9 ? 'text-right' : ''}`}>{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
+            <thead><tr>{pickable.length > 0 && <th scope="col" className={`${th} w-10`}><input type="checkbox" aria-label="Everyone" className="w-4 h-4 accent-emerald-500" checked={allPicked} onChange={() => setPick(allPicked ? new Set() : null)} /></th>}{['Person', 'A month', 'Paid days', 'Base earned', 'Incentive', 'Travel', 'Advance', 'Prof. tax', 'Net pay', 'Status', ''].map((h, i) => <th key={h || i} scope="col" className={`${th} ${i && i < 9 ? 'text-right' : ''}`}>{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
             <tbody>{rows.map((r) => {
               const [st, tone] = STATUS[r.status];
               return (
-                <tr key={r.id}>
+                <tr key={r.id} className={pickable.length > 0 && pickable.includes(r.id) && !picked(r.id) ? 'opacity-50' : ''}>
+                  {pickable.length > 0 && <td className={`${td} w-10`}>{pickable.includes(r.id) && <input type="checkbox" aria-label={`Include ${r.name}`} className="w-4 h-4 accent-emerald-500" checked={picked(r.id)} onChange={() => toggle(r.id)} />}</td>}
                   <td className={td}><Link to={path(`salary/${ym(month)}/${r.id}`)} className="text-[#e7efe9] font-bold no-underline hover:underline">{r.name}</Link><div className={`text-[12px] ${muted}`}>{ROLE_NAME[r.role] || r.role}</div></td>
                   <td className={`${td} text-right`}>{rupees(r.base)}</td>
                   <td className={`${td} text-right`}>{daysText(r.days)}{r.days.nowork_paid ? <div className="mt-1"><Chip tone="warn">Trial: {r.days.nowork_paid} no-work</Chip></div> : null}</td>
@@ -272,20 +293,21 @@ export default function AdminSalary() {
                   <td className={`${td} text-right`}>{linesOf(r.lines, 'advance') ? rupees(linesOf(r.lines, 'advance')) : '—'}</td>
                   <td className={`${td} text-right`}>{rupees(linesOf(r.lines, 'tax'))}</td>
                   <td className={`${td} text-right font-extrabold text-[14.5px]`}>{rupees(r.net)}</td>
-                  <td className={td}><Chip tone={tone}>{r.status === 'paid' ? `Paid · ${PAID_BY[r.slip.paid_method] || ''}` : st}</Chip>{r.stale && <div className="mt-1"><Chip tone="warn">Changed: make drafts again</Chip></div>}</td>
+                  <td className={td}><Chip tone={tone}>{r.status === 'paid' ? `Paid · ${PAID_BY[r.slip.paid_method] || ''}` : st}</Chip>{r.stale && <div className="mt-1"><Chip tone="warn">Changed: make drafts again</Chip></div>}{joinedAfter(r.id) && <div className="mt-1"><Chip tone="warn">Joins {dateLabel(joinedAfter(r.id))}</Chip></div>}</td>
                   <td className={`${td} text-right`}><Link to={path(`salary/${ym(month)}/${r.id}`)} className={btn.small}>{r.status === 'approved' ? 'Pay' : 'Open'}</Link></td>
                 </tr>
               );
             })}</tbody>
           </table></div>
         )}
+        {pickable.length > 0 && <p className={`m-0 px-4 py-3 text-[12.5px] ${muted}`}>Tick who to include. Making drafts and approving act only on the people ticked; untick someone to leave them for later. Paying is one person at a time (Pay).</p>}
       </Panel>
 
       <div className="flex flex-wrap gap-5 items-start">
         <Panel title="Checked before you approve" className="flex-[3_1_420px] min-w-0">
-          <ul className="list-none m-0 p-0">{checks.map(([k, t], i) => (
+          <ul className="list-none m-0 p-0">{checks.map(([k, t, act], i) => (
             <li key={i} className="flex gap-2.5 items-start px-4 py-3 border-b border-[#18231d] text-[13.5px] leading-snug">
-              <span aria-hidden="true" className={`flex-none w-[22px] h-[22px] rounded-full grid place-items-center text-[12px] font-extrabold ${k === 'ok' ? 'bg-[#0f2e22] text-[#6ee7b7]' : 'bg-[#3a2a0c] text-[#fcd34d]'}`}>{k === 'ok' ? '✓' : '!'}</span>{t}
+              <span aria-hidden="true" className={`flex-none w-[22px] h-[22px] rounded-full grid place-items-center text-[12px] font-extrabold ${k === 'ok' ? 'bg-[#0f2e22] text-[#6ee7b7]' : 'bg-[#3a2a0c] text-[#fcd34d]'}`}>{k === 'ok' ? '✓' : '!'}</span><span className="flex-1">{t}</span>{act}
             </li>
           ))}</ul>
         </Panel>
