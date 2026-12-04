@@ -135,6 +135,10 @@ export const systemPing = () => fn('admin-system', { action: 'ping' });
 // ── Salary: worked out in the browser (utils/payroll.js), checked and kept by
 //    the database (supabase/salary-forward.sql). Nothing here moves money. ──
 export const payrollInputs = (month) => rpc('admin_payroll_inputs', { p_month: month });
+/** Paid leave for everyone (utils/leaveBook.js), so drafts carry leave over even across a month not run. Null if not ready. */
+export const leaveBookData = async () => { try { return await rpc('sales_leave_book', { p_user: null }); } catch { return null; } };
+/** The last working day (Owner, logged); null clears it. */
+export const payrollLeftSave = (userId, leftOn, reason) => rpc('admin_payroll_left_save', { p_user: userId, p_left: leftOn || null, p_reason: reason || null });
 export const payrollSaveDrafts = (month, slips, reason) => rpc('admin_payroll_save_drafts', { p_month: month, p_slips: slips, p_reason: reason || null });
 export const payrollDraftRemove = (id, reason) => rpc('admin_payroll_draft_remove', { p_slip: id, p_reason: reason });
 export const payrollLineAdd = (id, kind, amount, reason) => rpc('admin_payroll_line_add', { p_slip: id, p_kind: kind, p_amount: amount, p_reason: reason });

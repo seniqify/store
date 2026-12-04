@@ -11,14 +11,20 @@
 //   half day                                  half paid
 //   "Logged in, no work"                      paid only until the trial ends
 //   approved leave                            paid up to the leave allowance
+//                                             (in halves: a day can be half paid)
+//   half-day leave                            the leave half from the allowance,
+//                                             the other half as worked (or not)
+//   real work on a weekly off or holiday      paid, and a paid day off back
+//                                             (off_comp; half for half a day's work)
 //   absent, leave over the allowance          not paid
-//   before joining                            not paid
-import { monthCalendar, istDate } from '../crm/crmLogic.js';
+//   before joining, after the last day        not paid
+import { monthCalendar, istDate, WORKED } from '../crm/crmLogic.js';
 
 export const PAYROLL_DEFAULTS = Object.freeze({
   pay_day: 6, sunday_before: true, lock_day: 2, day_rate: 'month_days', paid_leave: 1, leave_carry_max: 6,
   late_cut: false, nowork_paid_until: '2026-12-31', travel_per_km: 3, travel_cap: 150, road_factor: 1.3,
   travel_visit_days_only: true, company_name: '', company_address: '', whatsapp_on: true,
+  leave_back_days: 7, half_day_leave: true, off_comp: true,
 });
 
 export const DAY_RATES = Object.freeze([
@@ -56,7 +62,22 @@ export function payrollRules(v) {
     company_name: String(s.company_name || ''),
     company_address: String(s.company_address || ''),
     whatsapp_on: bool(s.whatsapp_on, D.whatsapp_on),
+    leave_back_days: Math.min(31, Math.max(0, Math.round(num(s.leave_back_days, D.leave_back_days)))),
+    half_day_leave: bool(s.half_day_leave, D.half_day_leave),
+    off_comp: bool(s.off_comp, D.off_comp),
   };
+}
+
+/**
+ * How much of a leave of `want` days (1 or ½) the allowance still covers:
+ * all of it, half a day, or nothing. Computed the same way for payslips and
+ * for the CRM's leave balance (utils/leaveBook.js).
+ */
+export function leavePart(avail, used, want) {
+  const room = avail - used;
+  if (room >= want) return want;
+  if (want === 1 && room >= 0.5) return 0.5;
+  return 0;
 }
 
 // ── Dates ───────────────────────────────────────────────────────────────────
@@ -180,11 +201,15 @@ export const PAY_DAY = Object.freeze({
   nowork: { label: 'Logged in, no work', paid: 0 },
   absent: { label: 'Absent', paid: 0 },
   leave_paid: { label: 'Paid leave', paid: 1 },
+  leave_halfpaid: { label: 'Leave, half paid', paid: 0.5 },
   leave_unpaid: { label: 'Leave without pay', paid: 0 },
+  leave_half: { label: 'Half-day leave', paid: null },
   holiday: { label: 'Holiday', paid: 1 },
   off: { label: 'Weekly off', paid: 1 },
+  off_worked: { label: 'Worked on a day off (paid, a day off back)', paid: 1 },
   precrm: { label: 'Before the CRM: paid', paid: 1 },
   not_joined: { label: 'Before joining', paid: 0 },
+  left: { label: 'After the last working day', paid: 0 },
   future: { label: '', paid: 0 },
   today: { label: 'Today', paid: 0 },
 });
@@ -199,7 +224,9 @@ export const PAY_DAY = Object.freeze({
  *   attendance, holidays, leaves, works, visits: as the CRM has them (any people; filtered here)
  *   incentives   earned and not yet paid (any people; filtered here)
  *   advances     { id, user_id, amount, given_on, per_month, left }
- *   leaveLeft    paid leave carried from last month (null: none)
+ *   leaveLeft    paid leave carried from last month (null: none); leaveBook's
+ *                carryInto() gives it even when a month's salary was not run
+ * person.left_on, the last working day: days after it are not paid.
  * Returns the draft the database expects, plus the calendar and travel days for screens.
  */
 export function computePay({
@@ -211,13 +238,20 @@ export function computePay({
   const end = monthEnd(m);
   const base = Math.max(0, Math.round(Number(person?.base_monthly) || 0));
   const joined = person?.joined_on || null;
+  const leftOn = person?.left_on || null;
   const cal = monthCalendar({ year: y, month: mo, today, staff, rows: attendance, holidays, leaves, rules: workRules, works });
   const holidaySet = new Set((holidays || []).map((h) => h.day || h));
   const isWorking = (day) => weekdayOf(day) !== Number(staff?.weekly_off ?? 0) && !holidaySet.has(day);
+  const trialDay = (day) => !!(r.nowork_paid_until && day <= r.nowork_paid_until);
 
-  let leaveAvail = Math.max(0, Number(leaveLeft) || 0) + r.paid_leave;
+  // Before joining there is no allowance for the month yet (the joining month has one).
+  let leaveAvail = Math.max(0, Number(leaveLeft) || 0) + (joined && joined > end ? 0 : r.paid_leave);
   let leaveUsed = 0;
-  const c = { present: 0, late: 0, half: 0, nowork: 0, nowork_paid: 0, absent: 0, leave_paid: 0, leave_unpaid: 0, holiday: 0, off: 0, precrm: 0, not_joined: 0 };
+  let compOff = 0;
+  const c = {
+    present: 0, late: 0, half: 0, nowork: 0, nowork_paid: 0, absent: 0, leave_paid: 0, leave_halfpaid: 0, leave_unpaid: 0, leave_half: 0,
+    holiday: 0, off: 0, off_worked: 0, precrm: 0, not_joined: 0, left: 0,
+  };
   const cells = [];
   let paid = 0, unpaid = 0, workingInMonth = 0, open = 0;
   for (const cell of cal.cells) {
@@ -225,21 +259,39 @@ export function computePay({
     const { day } = cell;
     const working = isWorking(day);
     if (working) workingInMonth++;
+    const counts = r.day_rate !== 'working' || working;
+    // After the last working day nothing is paid, and nothing is left to come.
+    if (leftOn && day > leftOn) {
+      c.left++;
+      if (counts) unpaid += 1;
+      cells.push({ day, n: cell.n, status: 'left', paid: 0 });
+      continue;
+    }
     // Days still to come (a weekly off or holiday too) are not paid yet.
-    if (day > today) { open++; cells.push({ day, n: cell.n, status: 'future', paid: 0 }); continue; }
+    if (day > today) { open++; cells.push({ day, n: cell.n, status: 'future', paid: 0, half: cell.half }); continue; }
     let st = cell.status;
+    let p = null;
     if (joined && day < joined) st = 'not_joined';
     else if (st === 'before') st = 'precrm';
-    else if (st === 'nowork') st = r.nowork_paid_until && day <= r.nowork_paid_until ? 'nowork_paid' : 'nowork';
+    else if (st === 'nowork') st = trialDay(day) ? 'nowork_paid' : 'nowork';
     else if (st === 'leave') {
-      if (leaveUsed + 1 <= leaveAvail) { st = 'leave_paid'; leaveUsed++; } else st = 'leave_unpaid';
+      const part = leavePart(leaveAvail, leaveUsed, 1);
+      leaveUsed += part;
+      st = part === 1 ? 'leave_paid' : part === 0.5 ? 'leave_halfpaid' : 'leave_unpaid';
+    } else if (st === 'off_worked') {
+      if (r.off_comp) { const g = cell.work?.level === 'half' ? 0.5 : 1; leaveAvail += g; compOff += g; }
+    } else if (st === 'leave_half') {
+      if (cell.under === 'future' || cell.under === 'today') { open++; cells.push({ day, n: cell.n, status: cell.under, paid: 0, half: cell.half }); continue; }
+      const part = leavePart(leaveAvail, leaveUsed, 0.5);
+      leaveUsed += part;
+      const workPart = WORKED.includes(cell.under) || (cell.under === 'nowork' && trialDay(day)) ? 0.5 : 0;
+      p = part + workPart;
     }
     if (st === 'future' || st === 'today') { open++; cells.push({ day, n: cell.n, status: st, paid: 0 }); continue; }
-    const p = PAY_DAY[st]?.paid ?? 0;
+    if (p === null) p = PAY_DAY[st]?.paid ?? 0;
     if (c[st] !== undefined) c[st]++;
-    const counts = r.day_rate !== 'working' || working;
     if (counts) { paid += p; unpaid += 1 - p; }
-    cells.push({ day, n: cell.n, status: st, paid: p });
+    cells.push({ day, n: cell.n, status: st, paid: p, half: cell.half || null, under: cell.under || null });
   }
   let lateCut = 0;
   if (r.late_cut && c.late >= 3) {
@@ -304,6 +356,7 @@ export function computePay({
     days: {
       in_month: inMonth, denom, rule: r.day_rate, paid, unpaid, ...c,
       late_cut_days: lateCut, leave_left: leaveLeftAfter, joined_on: joined,
+      leave_used: leaveUsed, comp_off: compOff, ...(leftOn ? { left_on: leftOn } : {}),
     },
     lines,
     incentive_keys: mine.map((i) => ({ lead_id: i.lead_id, staff_id: i.staff_id })),
@@ -412,16 +465,21 @@ export function rupeesInWords(n) {
 
 /**
  * Everyone's pay for a month from admin_payroll_inputs(): one computePay per
- * person with an active salary in Salary setup.
+ * person with an active salary in Salary setup, up to their last working day.
+ * leaveLeftFor(userId): paid leave carried into the month (utils/leaveBook.js),
+ * else the last approved payslip's "leave left".
  */
-export function monthPays(d) {
+export function monthPays(d, { leaveLeftFor } = {}) {
   if (!d) return [];
   const staffBy = new Map((d.staff || []).map((s) => [s.user_id, s]));
-  return (d.people || []).filter((p) => p.active && staffBy.has(p.user_id)).map((person) => computePay({
-    month: d.month, today: d.today, staff: staffBy.get(person.user_id), person, rules: d.settings, workRules: d.work_rules,
-    attendance: d.attendance, holidays: d.holidays, leaves: d.leaves, works: d.works, visits: d.visits,
-    incentives: d.incentives, advances: d.advances, leaveLeft: d.leave_left?.[person.user_id] ?? null,
-  })).sort((a, b) => a.name.localeCompare(b.name));
+  return (d.people || []).filter((p) => p.active && staffBy.has(p.user_id) && !(p.left_on && p.left_on < monthOf(d.month))).map((person) => {
+    const fromBook = leaveLeftFor ? leaveLeftFor(person.user_id) : null;
+    return computePay({
+      month: d.month, today: d.today, staff: staffBy.get(person.user_id), person, rules: d.settings, workRules: d.work_rules,
+      attendance: d.attendance, holidays: d.holidays, leaves: d.leaves, works: d.works, visits: d.visits,
+      incentives: d.incentives, advances: d.advances, leaveLeft: fromBook ?? d.leave_left?.[person.user_id] ?? null,
+    });
+  }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The sum of a slip's lines of one kind. */

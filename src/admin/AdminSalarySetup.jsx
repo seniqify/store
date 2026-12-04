@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdmin } from './adminContext.js';
-import { payrollInputs, payrollPersonSave, payrollBankSave, payrollSettingsSave } from './adminService.js';
+import { payrollInputs, payrollPersonSave, payrollBankSave, payrollSettingsSave, payrollLeftSave } from './adminService.js';
 import { canDo, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
 import { istDate } from '../crm/crmLogic.js';
 import { monthOf, payrollRules, rupees, dateLabel, DAY_RATES, PROF_TAX, payDay, lockDay, monthLabel, addMonths, payoutOf, maskPayTo } from '../utils/payroll.js';
@@ -27,7 +27,7 @@ function PersonRow({ s, p, owner, onSaved }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState(() => ({
     base: p ? String(p.base_monthly) : '', joined: p?.joined_on || '', employeeNo: p?.employee_no || '', payTo: p?.pay_to || '',
-    profTax: p?.prof_tax || 'none', active: p ? p.active : true, reason: '',
+    profTax: p?.prof_tax || 'none', active: p ? p.active : true, reason: '', left: p?.left_on || '',
     holder: p?.bank_holder || '', acc1: '', acc2: '', ifsc: p?.bank_ifsc || '', bankName: p?.bank_name || '', upi: p?.upi || '',
   }));
   const [changeAcc, setChangeAcc] = useState(!p?.bank_account);
@@ -40,13 +40,14 @@ function PersonRow({ s, p, owner, onSaved }) {
   const [err, setErr] = useState('');
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
-    const acc = f.acc1.replace(/s/g, '');
-    if (changeAcc && acc && acc !== f.acc2.replace(/s/g, '')) { setErr('The two account numbers are not the same.'); setBusy(false); return; }
+    const acc = f.acc1.replace(/\s/g, '');
+    if (changeAcc && acc && acc !== f.acc2.replace(/\s/g, '')) { setErr('The two account numbers are not the same.'); setBusy(false); return; }
     try {
       await payrollPersonSave(s.user_id, { ...f, base: Number(f.base) }, f.reason.trim() || null);
       if (f.holder || f.ifsc || f.bankName || f.upi || acc || p?.bank_account || p?.upi) {
         await payrollBankSave(s.user_id, { holder: f.holder, account: changeAcc ? acc : null, ifsc: f.ifsc, bankName: f.bankName, upi: f.upi }, f.reason.trim() || null);
       }
+      if ((f.left || null) !== (p?.left_on || null)) await payrollLeftSave(s.user_id, f.left || null, f.reason.trim() || null);
       setEdit(false); await onSaved();
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
@@ -59,7 +60,7 @@ function PersonRow({ s, p, owner, onSaved }) {
         <td className={td}>{p?.joined_on ? dateLabel(p.joined_on) : '—'}</td>
         <td className={td}>{payoutOf(p).has ? payoutOf(p).short : <span className={muted}>—</span>}</td>
         <td className={td}>{p ? <Chip tone={p.prof_tax === 'none' ? 'off' : 'info'}>{(PROF_TAX.find(([k]) => k === p.prof_tax) || PROF_TAX[0])[1]}</Chip> : '—'}</td>
-        <td className={td}>{p ? <Chip tone={p.active ? 'ok' : 'off'}>{p.active ? 'Paid each month' : 'Off'}</Chip> : ''}</td>
+        <td className={td}>{p ? <Chip tone={p.active ? 'ok' : 'off'}>{p.active ? 'Paid each month' : 'Off'}</Chip> : ''}{p?.left_on && <div className="mt-1"><Chip tone="warn">Last day {dateLabel(p.left_on)}</Chip></div>}</td>
         <td className={`${td} text-right`}>{owner && <button type="button" className={btn.small} aria-expanded={edit} onClick={() => setEdit(!edit)}>{edit ? 'Close' : p ? 'Edit' : 'Set salary'}</button>}</td>
       </tr>
       {edit && (
@@ -73,8 +74,8 @@ function PersonRow({ s, p, owner, onSaved }) {
               <div><label className={label} htmlFor={`a-${id}`}>Bank account</label><div className="flex gap-2"><input id={`a-${id}`} readOnly className={input} value={p?.bank_account || ''} title={maskPayTo(p?.bank_account)} /><button type="button" className={btn.small} onClick={() => setChangeAcc(true)}>Change</button></div></div>
             ) : (
               <>
-                <div><label className={label} htmlFor={`a1-${id}`}>Bank account number</label><input id={`a1-${id}`} inputMode="numeric" autoComplete="off" className={input} value={f.acc1} onChange={(e) => setF({ ...f, acc1: e.target.value.replace(/[^ds]/g, '') })} /></div>
-                <div><label className={label} htmlFor={`a2-${id}`}>Account number again</label><input id={`a2-${id}`} inputMode="numeric" autoComplete="off" className={input} value={f.acc2} onChange={(e) => setF({ ...f, acc2: e.target.value.replace(/[^ds]/g, '') })} onPaste={(e) => e.preventDefault()} /></div>
+                <div><label className={label} htmlFor={`a1-${id}`}>Bank account number</label><input id={`a1-${id}`} inputMode="numeric" autoComplete="off" className={input} value={f.acc1} onChange={(e) => setF({ ...f, acc1: e.target.value.replace(/[^\d\s]/g, '') })} /></div>
+                <div><label className={label} htmlFor={`a2-${id}`}>Account number again</label><input id={`a2-${id}`} inputMode="numeric" autoComplete="off" className={input} value={f.acc2} onChange={(e) => setF({ ...f, acc2: e.target.value.replace(/[^\d\s]/g, '') })} onPaste={(e) => e.preventDefault()} /></div>
               </>
             )}
             <div><label className={label} htmlFor={`i-${id}`}>IFSC</label><input id={`i-${id}`} className={`${input} uppercase`} maxLength={11} value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} onBlur={lookUp} placeholder="SBIN0001234" /></div>
@@ -83,6 +84,7 @@ function PersonRow({ s, p, owner, onSaved }) {
             {f.payTo && <div><label className={label} htmlFor={`u-${id}`}>Old "paid to" note</label><input id={`u-${id}`} className={input} maxLength={120} value={f.payTo} onChange={(e) => setF({ ...f, payTo: e.target.value })} /></div>}
             <div><label className={label} htmlFor={`t-${id}`}>Professional Tax</label><select id={`t-${id}`} className={input} value={f.profTax} onChange={(e) => setF({ ...f, profTax: e.target.value })}>{PROF_TAX.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
             <div className="flex items-end gap-2.5 pb-2"><Toggle on={f.active} label="Paid each month" onChange={() => setF({ ...f, active: !f.active })} /><span className="text-[13.5px]">Paid each month</span></div>
+            <div><label className={label} htmlFor={`l-${id}`}>Last working day (only if leaving)</label><input id={`l-${id}`} type="date" className={input} min={f.joined || undefined} value={f.left} onChange={(e) => setF({ ...f, left: e.target.value })} /><div className={`mt-1 text-[12px] ${muted}`}>Pay stops after it; their last month still gets its salary. Keep “Paid each month” on until that salary is made.</div></div>
             <div className="col-span-full"><label className={label} htmlFor={`r-${id}`}>Reason (goes in the log)</label><input id={`r-${id}`} className={input} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. New salary from December" /></div>
             <div className="col-span-full flex flex-wrap gap-2 items-center">
               <button type="submit" className={btn.primary} disabled={busy || f.base === '' || !f.joined}>{busy ? 'Saving…' : 'Save'}</button>
@@ -98,12 +100,14 @@ function PersonRow({ s, p, owner, onSaved }) {
 
 const NUM = [
   ['pay_day', 'Pay day (of the next month, 1 to 28)'], ['lock_day', 'Attendance locks on (day of the next month)'],
-  ['paid_leave', 'Paid leave a month (days)'], ['leave_carry_max', 'Unused leave carried over, at most (days)'],
+  ['paid_leave', 'Paid leave a month (days)'], ['leave_carry_max', 'Unused leave carried over, at most (days)'], ['leave_back_days', 'Leave can be asked up to (days back, for sick days)'],
   ['travel_per_km', 'Field travel: ₹ per km'], ['travel_cap', 'Field travel: most in a day (₹)'], ['road_factor', 'Road factor (roads are not straight)'],
 ];
 const SWITCH = [
   ['sunday_before', 'If pay day is a Sunday, pay the day before'],
   ['late_cut', 'Cut pay for late marks (every 3 late marks = half a day)'],
+  ['half_day_leave', 'Half-day leave can be asked'],
+  ['off_comp', 'Real work on a weekly off or holiday gives a paid day off back (half for half a day)'],
   ['travel_visit_days_only', 'Field travel only on days with at least 1 visit'],
   ['whatsapp_on', 'Send a WhatsApp message when a salary is marked paid'],
 ];
@@ -136,7 +140,7 @@ function Rules({ settings, owner, onSaved }) {
             {SWITCH.map(([k, t]) => <li key={k} className="flex items-center gap-3 py-2.5 border-b border-[#18231d]"><span className="flex-1 text-[13.5px]">{t}</span><Toggle on={!!f[k]} label={t} onChange={() => setF({ ...f, [k]: !f[k] })} /></li>)}
           </ul>
         </fieldset>
-        <p className={`m-0 text-[12.5px] ${muted}`}>With these rules, {monthLabel(month)} locks on {dateLabel(lockDay(month, f))} and is paid on {dateLabel(payDay(month, f))}. Paid each month: present, late, half day (half), weekly offs, holidays and paid leave. Not paid: absent, leave over the allowance, and "Logged in, no work" after the trial.</p>
+        <p className={`m-0 text-[12.5px] ${muted}`}>With these rules, {monthLabel(month)} locks on {dateLabel(lockDay(month, f))} and is paid on {dateLabel(payDay(month, f))}. Paid each month: present, late, half day (half), weekly offs, holidays and paid leave (half days too). Not paid: absent, leave over the allowance, days after the last working day, and "Logged in, no work" after the trial. With one day's pay "÷ days in that month", weekly offs and holidays are paid even to someone absent around them (absent all month still earns 4 to 5 days); "÷ working days" counts only working days, so absent all month is ₹0.</p>
         {owner ? (
           <div className="flex flex-wrap gap-2.5 items-end">
             <div className="flex-1 min-w-[240px]"><label className={label} htmlFor="s-why">Reason for the change (goes in the log)</label><input id="s-why" className={input} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Paid leave 2 days from January" /></div>
@@ -154,7 +158,7 @@ export default function AdminSalarySetup() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const load = useCallback(async () => { setErr(''); try { setD(await payrollInputs(monthOf(istDate()))); } catch (x) { setErr(x.message); } }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { Promise.resolve().then(load); }, [load]);
   const staff = useMemo(() => (d?.staff || []).filter((s) => s.active || (d.people || []).some((p) => p.user_id === s.user_id && p.active)), [d]);
   const owner = canDo(me.role, 'salary_approve');
 

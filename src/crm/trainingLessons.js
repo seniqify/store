@@ -134,16 +134,17 @@ export const LESSONS_V3 = Object.freeze([
       { h: 'What counts', list: [
         'Your login time is the first time you open the CRM each day.',
         'A day is present when you do real work: calls, visits or leads checked. Logging in alone shows as “Logged in, no work”.',
-        'Late and half days follow the rules your manager set.',
-        'Your weekly off and holidays are paid days.',
+        'Late is counted from your first real work of the day (a call, a lead checked), not from opening the CRM. Field executives: from Start my day.',
+        'Your weekly off and holidays are paid days. Real work on one of them gives you a paid day off back.',
       ] },
       { roles: ['field'], h: 'Field days', list: [
         'Start my day and End my day save your location.',
         'Your travel is worked out from the distance between your check-ins, at the rate in the salary rules, up to a daily limit.',
       ] },
       { h: 'Leave', how: [
-        'Open Attendance and ask for leave with the dates and a reason.',
-        'Your manager approves it there. Approved leave is never counted as absence.',
+        'Open Attendance and see your paid leave left. Ask for full days or a half day, with a reason: before you send it, you see which days are paid and which are without pay.',
+        'Your manager approves it there, or says no with a reason. Approved leave is never absence: it comes from your paid leave first, and past that it is approved without pay.',
+        'Sick? You can ask up to 7 days back. You can cancel while it waits, or before it starts.',
       ] },
       { h: 'Respect people’s time', p: 'Call shops only between 9:30 am and 8 pm. Your shift and weekly off are in My account.' },
     ],

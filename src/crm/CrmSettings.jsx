@@ -68,6 +68,7 @@ function SettingsForm() {
     grace_min: String(work.grace_min ?? LATE_GRACE_MIN), half_day_hours: String(work.half_day_hours ?? HALF_DAY_HOURS),
     caller_start: work.shift?.caller?.start || '09:30', caller_end: work.shift?.caller?.end || '18:30',
     field_start: work.shift?.field?.start || '10:00', field_end: work.shift?.field?.end || '19:00', weekly_off: String(work.weekly_off ?? 0),
+    late_from: work.late_from === 'open' ? 'open' : 'work',
   }));
   // Attendance counts work (part 6)
   const [wr, setWr] = useState(() => {
@@ -164,7 +165,7 @@ function SettingsForm() {
           <Field label="Late after the shift start by (min)" htmlFor="wk-g"><input id="wk-g" type="number" min="0" max="120" className={input} value={wk.grace_min} onChange={(e) => setWk({ ...wk, grace_min: e.target.value })} /></Field>
           <Field label="Half day under (hours)" htmlFor="wk-h"><input id="wk-h" type="number" min="1" max="12" step="0.5" className={input} value={wk.half_day_hours} onChange={(e) => setWk({ ...wk, half_day_hours: e.target.value })} /></Field>
           <Field label="Usual weekly off" htmlFor="wk-o"><select id="wk-o" className={input} value={wk.weekly_off} onChange={(e) => setWk({ ...wk, weekly_off: e.target.value })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></Field>
-          <span />
+          <Field label="Late is judged from" htmlFor="wk-lf" hint="Field: always Start day"><select id="wk-lf" className={input} value={wk.late_from} onChange={(e) => setWk({ ...wk, late_from: e.target.value })}><option value="work">First real work (call, lead checked)</option><option value="open">Opening the CRM</option></select></Field>
           <Field label="Callers start" htmlFor="wk-cs" hint="Also Ads & leads"><input id="wk-cs" type="time" className={input} value={wk.caller_start} onChange={(e) => setWk({ ...wk, caller_start: e.target.value })} /></Field>
           <Field label="Callers end" htmlFor="wk-ce"><input id="wk-ce" type="time" className={input} value={wk.caller_end} onChange={(e) => setWk({ ...wk, caller_end: e.target.value })} /></Field>
           <Field label="Field starts" htmlFor="wk-fs"><input id="wk-fs" type="time" className={input} value={wk.field_start} onChange={(e) => setWk({ ...wk, field_start: e.target.value })} /></Field>
@@ -193,7 +194,7 @@ function SettingsForm() {
             ...(settings?.work || {}),
             work_rule: workRuleFromForm(wr),
             grace_min: Math.max(0, Math.min(120, Number(wk.grace_min) || 0)), half_day_hours: Math.max(1, Math.min(12, Number(wk.half_day_hours) || HALF_DAY_HOURS)),
-            weekly_off: Number(wk.weekly_off), shift: { caller: { start: wk.caller_start, end: wk.caller_end }, field: { start: wk.field_start, end: wk.field_end } },
+            weekly_off: Number(wk.weekly_off), late_from: wk.late_from, shift: { caller: { start: wk.caller_start, end: wk.caller_end }, field: { start: wk.field_start, end: wk.field_end } },
           }))}>Save work rules</button>
           <button type="button" className={btn.ghost} onClick={() => {
             const next = { ...people };

@@ -9,8 +9,9 @@ import { Link, useParams } from 'react-router-dom';
 import { useAdmin } from './adminContext.js';
 import {
   payrollInputs, payrollSaveDrafts, payrollApprove, payrollAdvanceAdd, payrollAdvanceRemove, payrollUnapprove,
-  payrollMarkPaid, payrollUndoPaid, payrollLineAdd, payrollLineRemove, payrollDraftRemove, payrollNotify, downloadCsv,
+  payrollMarkPaid, payrollUndoPaid, payrollLineAdd, payrollLineRemove, payrollDraftRemove, payrollNotify, downloadCsv, leaveBookData,
 } from './adminService.js';
+import { leaveBooks } from '../utils/leaveBook.js';
 import { canDo, toCsv, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
 import { istDate } from '../crm/crmLogic.js';
 import {
@@ -25,16 +26,26 @@ const STATUS = {
 };
 const ym = (month) => month.slice(0, 7);
 
-/** The month's inputs and everyone's pay, worked out from them. */
+/** The month's inputs and everyone's pay, worked out from them. Paid leave carried
+ *  into the month comes from the same book the CRM shows (utils/leaveBook.js), so a
+ *  month whose salary was not run does not lose anyone their leave. */
 function useMonth(month) {
   const [d, setD] = useState(null);
+  const [book, setBook] = useState(null);
   const [err, setErr] = useState('');
   const load = useCallback(async () => {
     setErr('');
-    try { setD(await payrollInputs(month)); } catch (x) { setErr(x.message); }
+    try {
+      const [inputs, b] = await Promise.all([payrollInputs(month), leaveBookData()]);
+      setD(inputs); setBook(b);
+    } catch (x) { setErr(x.message); }
   }, [month]);
-  useEffect(() => { setD(null); load(); }, [load]);
-  const pays = useMemo(() => monthPays(d), [d]);
+  useEffect(() => { Promise.resolve().then(() => { setD(null); return load(); }); }, [load]);
+  const pays = useMemo(() => {
+    if (!d) return [];
+    const books = book ? leaveBooks(book, { today: d.today, target: d.month }) : null;
+    return monthPays(d, books ? { leaveLeftFor: (id) => (books.has(id) ? books.get(id).carryInto(d.month) : null) } : {});
+  }, [d, book]);
   return { d, err, load, pays };
 }
 
@@ -304,6 +315,8 @@ const CELL = {
   nowork_paid: 'bg-[#3a2a0c] text-[#fde68a]', nowork: 'bg-[#3b1414] text-[#fca5a5]', absent: 'bg-[#3b1414] text-[#fca5a5]',
   leave_paid: 'bg-[#0f2440] text-[#93c5fd]', leave_unpaid: 'bg-[#3b1414] text-[#fca5a5]', holiday: 'bg-[#2a1846] text-[#c4b5fd]',
   off: 'bg-[#1b2620] text-[#8fa69a]', precrm: 'bg-[#16211b] text-[#a9bdb2]', not_joined: 'bg-transparent text-[#5d7367]',
+  leave_halfpaid: 'bg-[linear-gradient(90deg,#0f2440_50%,#3b1414_50%)] text-[#c7d2fe]', leave_half: 'bg-[#0f2440] text-[#93c5fd] border border-[#2b4a7a]',
+  off_worked: 'bg-[#0b2e2b] text-[#5eead4]', left: 'bg-transparent text-[#5d7367] line-through',
   future: 'bg-transparent text-[#5d7367] border border-dashed border-[#2b3b32]', today: 'bg-transparent text-[#e7efe9] border border-[#2b3b32]',
 };
 
@@ -397,7 +410,7 @@ export function AdminSalaryPerson() {
               </div>
               <div className="flex-[1_1_240px] min-w-0 grid grid-cols-2 gap-2 content-start">
                 {[['Present', (days.present || 0) + (days.late || 0), days.late ? `${days.late} late, paid` : ''], ['Half day', days.half || 0, 'half paid'],
-                  ['Paid leave', days.leave_paid || 0, `${days.leave_left ?? 0} left after`], ['Not paid', days.unpaid || 0, [days.absent && `${days.absent} absent`, days.leave_unpaid && `${days.leave_unpaid} leave`, days.nowork && `${days.nowork} no work`, days.not_joined && `${days.not_joined} before joining`].filter(Boolean).join(', ')],
+                  ['Paid leave', days.leave_used ?? days.leave_paid ?? 0, `${days.leave_left ?? 0} left after${days.comp_off ? ` · ${days.comp_off} back for work on a day off` : ''}`], ['Not paid', days.unpaid || 0, [days.absent && `${days.absent} absent`, days.leave_unpaid && `${days.leave_unpaid} leave`, days.nowork && `${days.nowork} no work`, days.not_joined && `${days.not_joined} before joining`, days.left && `${days.left} after the last day`].filter(Boolean).join(', ')],
                   ['Weekly off', days.off || 0, 'paid'], ['Holidays', days.holiday || 0, 'paid'],
                   ...(days.precrm ? [['Before the CRM', days.precrm, 'no record: paid']] : []), ...(days.nowork_paid ? [['No work (trial)', days.nowork_paid, 'paid in the trial']] : [])].map(([t, v, s]) => (
                   <div key={t} className="rounded-xl bg-[#16211b] px-3 py-2.5"><div className="text-[20px] font-extrabold">{String(v).replace(/\.0$/, '')}</div><div className="text-[12px] font-bold text-[#c8d6ce]">{t}</div>{s && <div className={`text-[11.5px] ${muted}`}>{s}</div>}</div>

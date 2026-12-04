@@ -2,13 +2,14 @@
 // previews). Sign-in, the person's role, the menu for that role, the routes.
 // Shows NO shop, order or admin data: CRM logins are refused those by the
 // database (supabase/sales-crm-forward.sql), not just hidden here.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import {
   crmSession, onCrmAuthChange, crmSignIn, crmSignOut, crmResetPassword, crmSetPassword, markPasswordChanged,
   fetchMe, fetchStaff, touch, listLeave, listQuestions, fetchSettings,
   crmSessionAlive, crmDropSession, SESSION_ENDED,
 } from './crmService.js';
+import { leaveDates } from './crmLogic.js';
 import { Icon, Field, Notice, Spinner } from './ui.jsx';
 import { btn, input, MENUS, PHONE_TABS, AURORA } from './crmStyles.js';
 import CrmToday from './CrmToday.jsx';
@@ -168,29 +169,49 @@ function NotOnTeam() {
   );
 }
 
-// Things waiting for the manager: leave to approve, questions to answer.
-function useBadges(me) {
+// Things waiting for the manager: leave to approve, questions to answer. A new
+// leave request also shows as a phone or computer notification when alerts are
+// on (Today > Turn on alerts); the first look only learns what is there.
+function useBadges(me, staff) {
   const [b, setB] = useState({});
+  const seen = useRef(null);
+  const names = useRef(staff);
+  useEffect(() => { names.current = staff; }, [staff]);
   useEffect(() => {
     if (me.role !== 'manager') return undefined;
     let alive = true;
     const load = async () => {
       const [leave, qs] = await Promise.all([listLeave(), listQuestions()]);
-      if (alive) setB({ attendance: leave.filter((l) => l.status === 'pending').length, help: qs.filter((q) => !q.answer).length });
+      if (!alive) return;
+      const waiting = leave.filter((l) => l.status === 'pending' && l.staff_id !== me.user_id);
+      setB({ attendance: waiting.length, help: qs.filter((q) => !q.answer).length });
+      if (seen.current) {
+        const added = waiting.filter((l) => !seen.current.has(l.id));
+        try {
+          if (added.length && 'Notification' in window && Notification.permission === 'granted') {
+            const who = (names.current || []).find((s) => s.user_id === added[0].staff_id)?.name || 'Someone';
+            const more = added.length > 1 ? ` (+${added.length - 1} more)` : '';
+            new Notification(`New leave request: ${who}`, { body: `${leaveDates(added[0])}${more} · open Attendance to decide`, tag: `leave-${added[0].id}` });
+          }
+        } catch { /* not allowed */ }
+      }
+      seen.current = new Set(waiting.map((l) => l.id));
     };
     load();
-    const id = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5 * 60 * 1000);
-    return () => { alive = false; clearInterval(id); };
-  }, [me.role]);
+    const id = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 2 * 60 * 1000);
+    const vis = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', vis); };
+  }, [me.role, me.user_id]);
   return b;
 }
 
 const Badge = ({ n }) => (n ? <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-amber-950 text-[11px] font-extrabold grid place-items-center">{n}</span> : null);
 
 function Shell({ children }) {
-  const { me, base } = useCrm();
+  const { me, base, staff } = useCrm();
   const [more, setMore] = useState(false);
-  const badges = useBadges(me);
+  const badges = useBadges(me, staff);
   const { pathname } = useLocation();
   const [seenPath, setSeenPath] = useState(pathname);
   if (seenPath !== pathname) { setSeenPath(pathname); setMore(false); }
