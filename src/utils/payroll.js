@@ -465,14 +465,18 @@ export function rupeesInWords(n) {
 
 /**
  * Everyone's pay for a month from admin_payroll_inputs(): one computePay per
- * person with an active salary in Salary setup, up to their last working day.
+ * person with an active salary in Salary setup who had joined by the month's
+ * last day (founder, 2026-12-04: a December joiner got a ₹0 November draft),
+ * up to their last working day.
  * leaveLeftFor(userId): paid leave carried into the month (utils/leaveBook.js),
  * else the last approved payslip's "leave left".
  */
 export function monthPays(d, { leaveLeftFor } = {}) {
   if (!d) return [];
   const staffBy = new Map((d.staff || []).map((s) => [s.user_id, s]));
-  return (d.people || []).filter((p) => p.active && staffBy.has(p.user_id) && !(p.left_on && p.left_on < monthOf(d.month))).map((person) => {
+  const first = monthOf(d.month);
+  const last = monthEnd(first);
+  return (d.people || []).filter((p) => p.active && staffBy.has(p.user_id) && !(p.joined_on && p.joined_on > last) && !(p.left_on && p.left_on < first)).map((person) => {
     const fromBook = leaveLeftFor ? leaveLeftFor(person.user_id) : null;
     return computePay({
       month: d.month, today: d.today, staff: staffBy.get(person.user_id), person, rules: d.settings, workRules: d.work_rules,
