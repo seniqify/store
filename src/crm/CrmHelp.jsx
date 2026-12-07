@@ -48,7 +48,7 @@ function AnswerBox({ q, me, onDone }) {
 }
 
 export default function CrmHelp() {
-  const { me, staff, settings, refreshSettings, nameOf } = useCrm();
+  const { me, staff, settings, refreshSettings, nameOf, wideManager } = useCrm();
   const isManager = me.role === 'manager';
   const [tab, setTab] = useState('customer');
   const [cat, setCat] = useState('all');
@@ -63,9 +63,10 @@ export default function CrmHelp() {
   const loadQs = useCallback(async () => setQs(await listQuestions()), []);
   useEffect(() => { loadQs(); }, [loadQs]);
 
+  // The incentive answer comes from the rule set in Admin (2026-12-07); the
+  // others are the team's shared answers, written by a manager of every department.
   const savePolicy = async (k, text) => {
-    if (k === 'incentive') await saveSetting('incentive', { ...incentive, rule: text });
-    else await saveSetting('policies', { ...policies, [k]: text });
+    await saveSetting('policies', { ...policies, [k]: text });
     await refreshSettings();
   };
   const policyText = (k) => (k === 'incentive'
@@ -125,7 +126,8 @@ export default function CrmHelp() {
                           ? <p className="text-[13px] text-gray-600 mt-2">Set the amount per paid shop and the pay date in Team &amp; targets; the words here:</p>
                           : null
                       )}
-                      {isManager && policy && <PolicyEditor key={policy + (policy === 'incentive' ? incentive.rule : policies[policy])} k={policy} value={policy === 'incentive' ? incentive.rule : policies[policy]} onSaved={savePolicy} />}
+                      {wideManager && policy && policy !== 'incentive' && <PolicyEditor key={policy + policies[policy]} k={policy} value={policies[policy]} onSaved={savePolicy} />}
+                      {isManager && policy === 'incentive' && <p className="m-0 text-[12.5px] text-gray-500">Set by the Owner in Admin › Incentives.</p>}
                     </div>
                   )}
                 </li>

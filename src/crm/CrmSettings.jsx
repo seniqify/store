@@ -19,11 +19,14 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const SECTIONS = [['score', 'Score'], ['incentive', 'Incentive'], ['work', 'Work hours'], ['people', 'Shifts & weekly offs'], ['holidays', 'Holidays'], ['training', 'Training'], ['reports', 'Reports']];
 const TARGET_ROLES = [['caller', 'Calling executives'], ['field', 'Field executives'], ['ads', 'Ads & leads executives']];
 
-function Section({ id, title, sub, children }) {
+// locked: the team's shared rules, for a manager of one department (they see
+// them; a manager of every department changes them).
+function Section({ id, title, sub, locked = false, children }) {
   return (
     <section id={id} className={`${card} p-5 space-y-3 scroll-mt-4`}>
       <div><h2 className="text-lg font-extrabold">{title}</h2>{sub && <p className="text-[13px] text-gray-500 mt-0.5">{sub}</p>}</div>
-      {children}
+      {locked && <p className="m-0 text-[12.5px] font-bold text-amber-800">For the whole team: a manager of every department changes this.</p>}
+      <fieldset disabled={locked} className="m-0 p-0 border-0 min-w-0 space-y-3">{children}</fieldset>
     </section>
   );
 }
@@ -51,7 +54,8 @@ export default function CrmSettings() {
 }
 
 function SettingsForm() {
-  const { staff, settings, refreshSettings, refreshStaff } = useCrm();
+  const { staff, settings, refreshSettings, refreshStaff, wideManager, myDept } = useCrm();
+  const locked = !wideManager;
   const [msg, save] = useSaver(refreshSettings);
   const score = settings?.score || {};
   const work = settings?.work || {};
@@ -93,12 +97,14 @@ function SettingsForm() {
   return (
     <div className="px-4 lg:px-7 py-5 space-y-4 max-w-5xl">
       <header><h1 className="text-2xl font-extrabold">Settings</h1>
-        <p className="text-sm text-gray-500">The team’s rules in one place. Changes apply straight away.</p></header>
+        <p className="text-sm text-gray-500">{locked
+          ? `The team’s rules, for your information. You set the shifts and weekly offs of your ${({ calling: 'Calling', field: 'Field', ads: 'Ads & leads' })[myDept] || ''} team.`
+          : 'The team’s rules in one place. Changes apply straight away.'}</p></header>
       <nav aria-label="Settings sections" className="flex flex-wrap gap-1.5">
         {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} className="h-8 px-3 rounded-full border border-gray-200 bg-white text-[12.5px] font-bold text-gray-700 inline-flex items-center no-underline">{label}</a>)}
       </nav>
 
-      <Section id="score" title="Score: area weights and team targets" sub="Each person’s score is the weighted average of five areas. Targets here are for everyone in the role; a person’s own target in Team wins.">
+      <Section id="score" locked={locked} title="Score: area weights and team targets" sub="Each person’s score is the weighted average of five areas. Targets here are for everyone in the role; a person’s own target in Team wins.">
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {KPA.map((a) => (
             <Field key={a.key} label={`${a.label} (%)`} htmlFor={`w-${a.key}`}><input id={`w-${a.key}`} type="number" min="0" max="100" className={input} value={w[a.key]} onChange={(e) => setW({ ...w, [a.key]: e.target.value })} /></Field>
@@ -139,7 +145,7 @@ function SettingsForm() {
           <div className="mt-3"><IncentiveExplainer cfg={settings?.incentive} /></div></details>
       </Section>
 
-      <Section id="work" title="Work hours and attendance" sub="Late, half day and the usual shift for each role.">
+      <Section id="work" locked={locked} title="Work hours and attendance" sub="Late, half day and the usual shift for each role.">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <Field label="Late after the shift start by (min)" htmlFor="wk-g"><input id="wk-g" type="number" min="0" max="120" className={input} value={wk.grace_min} onChange={(e) => setWk({ ...wk, grace_min: e.target.value })} /></Field>
           <Field label="Half day under (hours)" htmlFor="wk-h"><input id="wk-h" type="number" min="1" max="12" step="0.5" className={input} value={wk.half_day_hours} onChange={(e) => setWk({ ...wk, half_day_hours: e.target.value })} /></Field>
@@ -212,7 +218,7 @@ function SettingsForm() {
         })}>Save shifts and weekly offs</button>
       </Section>
 
-      <Section id="holidays" title="Holidays" sub="Nobody is marked absent on a holiday.">
+      <Section id="holidays" locked={locked} title="Holidays" sub="Nobody is marked absent on a holiday.">
         {!hols.length ? <p className="text-sm text-gray-500">No holidays yet.</p> : (
           <ul className="divide-y divide-gray-100">
             {hols.map((h) => (
@@ -231,7 +237,7 @@ function SettingsForm() {
         {msg.holidays && <Notice kind={msg.holidays.kind}>{msg.holidays.text}</Notice>}
       </Section>
 
-      <Section id="training" title="Training" sub="New people read the modules for their role (with screenshots) and pass a 15-question exam on their role. Then you sign them off in Team.">
+      <Section id="training" locked={locked} title="Training" sub="New people read the modules for their role (with screenshots) and pass a 15-question exam on their role. Then you sign them off in Team.">
         <div className="grid sm:grid-cols-2 gap-3 items-end">
           <Field label="Pass mark (%)" htmlFor="tr-p"><input id="tr-p" type="number" min="50" max="100" className={input} value={tr.pass_pct} onChange={(e) => setTr({ ...tr, pass_pct: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-[14px] font-semibold text-gray-800 h-11">
@@ -242,7 +248,7 @@ function SettingsForm() {
         <button type="button" className={btn.primary} onClick={() => save('training', () => saveSetting('training', { pass_pct: Math.max(50, Math.min(100, Number(tr.pass_pct) || 80)), gate: tr.gate }))}>Save training settings</button>
       </Section>
 
-      <Section id="reports" title="WhatsApp reports" sub="A summary every day at 7 pm and a weekly report every Monday at 9 am, to the managers’ WhatsApp. Each one is also kept in Reports.">
+      <Section id="reports" locked={locked} title="WhatsApp reports" sub="A summary every day at 7 pm and a weekly report every Monday at 9 am, to the managers’ WhatsApp. Each one is also kept in Reports.">
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="flex items-center gap-2 text-[14px] font-semibold"><input type="checkbox" checked={rp.daily} onChange={(e) => setRp({ ...rp, daily: e.target.checked })} className="w-4 h-4 accent-green-700" />Daily at 7 pm</label>
           <label className="flex items-center gap-2 text-[14px] font-semibold"><input type="checkbox" checked={rp.weekly} onChange={(e) => setRp({ ...rp, weekly: e.target.checked })} className="w-4 h-4 accent-green-700" />Weekly, Monday 9 am</label>

@@ -99,6 +99,9 @@ const CHANGES_THE_DATABASE = [
   'supabase/admin-people-money-forward.sql',
   'supabase/admin-people-money-verify.sql',
   'supabase/admin-people-money-ROLLBACK.sql',
+  'supabase/crm-department-scope-forward.sql',
+  'supabase/crm-department-scope-verify.sql',
+  'supabase/crm-department-scope-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {

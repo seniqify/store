@@ -381,6 +381,11 @@ export const MODULES = Object.freeze([
     key: 'mgr_team', title: 'Your team’s day and coaching', minutes: 10,
     intro: 'Today shows the team now; Performance shows the month. Use both to coach one thing at a time.',
     sections: [
+      { h: 'Your team', list: [
+        'A manager of one department (Calling, Field or Ads & leads) sees and manages only that department: its people, their leads, leave, days and wins. Leads given to nobody yet are shared.',
+        'A manager of every department sees everyone and sets the team’s shared rules (Settings, holidays, auto-assign).',
+        'Which department you run is set in Admin.',
+      ] },
       { shot: 'mgr_today', h: 'Today', caption: 'Open it every morning and after lunch.', steps: [
         'The team’s numbers so far today.',
         'Each person: logged in, active time, calls, visits or leads checked, late follow-ups.',

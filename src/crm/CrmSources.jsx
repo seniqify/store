@@ -44,8 +44,10 @@ function Step({ n, children }) {
 }
 
 export default function CrmSources() {
-  const { me, settings, refreshSettings, nameOf, path } = useCrm();
+  const { me, settings, refreshSettings, nameOf, path, wideManager, myDept } = useCrm();
   const isAds = me.role === 'ads';
+  // Sources are set by a manager of every department or the Ads & leads manager (2026-12-07).
+  const canSet = wideManager || myDept === 'ads';
   const today = istDate();
   const monthKey = today.slice(0, 7);
   const monthStart = `${monthKey}-01`;
@@ -68,6 +70,7 @@ export default function CrmSources() {
 
   const save = async (patch, text) => {
     setMsg(null);
+    if (!canSet) { setMsg({ kind: 'error', text: 'Lead sources are set by a manager of every department or the Ads & leads manager.' }); return; }
     try { await saveSetting('lead_sources', { ...cfg, ...patch }); await refreshSettings(); if (text) setMsg({ kind: 'ok', text }); }
     catch (e) { setMsg({ kind: 'error', text: e.message }); }
   };

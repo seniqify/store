@@ -347,13 +347,22 @@ export default function CrmApp({ base = '' }) {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', vis); };
   }, [me]);
 
-  const value = useMemo(() => ({
-    me, staff, base, refreshStaff, settings, refreshSettings,
-    path: (p = '') => (p ? `${base}/${p}` : `${base}/`),
-    go: (p = '') => navigate(p ? `${base}/${p}` : `${base}/`),
-    nameOf: (id) => staff.find((s) => s.user_id === id)?.name || '',
-    refreshMe: async () => { if (session?.user) setMe(await fetchMe(session.user.id)); },
-  }), [me, staff, base, refreshStaff, settings, refreshSettings, navigate, session]);
+  // A manager with a department (set in Admin › Sales team) works with that
+  // department only (founder, 2026-12-07; the database enforces it:
+  // crm-department-scope-forward.sql). staff = the people they work with;
+  // allStaff = everyone, for names on shared history.
+  const value = useMemo(() => {
+    const myDept = me?.role === 'manager' ? me.department || null : null;
+    const scoped = myDept ? staff.filter((s) => s.department === myDept || s.user_id === me.user_id) : staff;
+    return {
+      me, staff: scoped, allStaff: staff, base, refreshStaff, settings, refreshSettings,
+      myDept, wideManager: me?.role === 'manager' && !myDept,
+      path: (p = '') => (p ? `${base}/${p}` : `${base}/`),
+      go: (p = '') => navigate(p ? `${base}/${p}` : `${base}/`),
+      nameOf: (id) => staff.find((s) => s.user_id === id)?.name || '',
+      refreshMe: async () => { if (session?.user) setMe(await fetchMe(session.user.id)); },
+    };
+  }, [me, staff, base, refreshStaff, settings, refreshSettings, navigate, session]);
 
   if (session === undefined) return <Spinner />;
   if (!session || recovery) return <Login key={ended ? 'ended' : 'in'} recovery={recovery} ended={ended} onDone={async () => { setRecovery(false); window.history.replaceState(null, '', base || '/'); await value.refreshMe(); }} />;
