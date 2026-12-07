@@ -13,7 +13,7 @@ import { Icon, Panel, Spinner, Notice } from './ui.jsx';
 import { btn, input, label, muted } from './adminStyles.js';
 
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const LEVELS = [['Executive', 'Does the daily work'], ['Team lead', 'Leads a few executives'], ['Manager', 'Runs a department']];
+const LEVELS = [['Executive', 'Does the daily work'], ['Team lead', 'Sees their people in My team'], ['Manager', 'Runs a department']];
 
 function Pick({ value, options, onChange, name }) {
   return (

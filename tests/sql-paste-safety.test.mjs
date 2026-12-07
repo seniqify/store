@@ -102,6 +102,9 @@ const CHANGES_THE_DATABASE = [
   'supabase/crm-department-scope-forward.sql',
   'supabase/crm-department-scope-verify.sql',
   'supabase/crm-department-scope-ROLLBACK.sql',
+  'supabase/crm-team-lead-forward.sql',
+  'supabase/crm-team-lead-verify.sql',
+  'supabase/crm-team-lead-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {
