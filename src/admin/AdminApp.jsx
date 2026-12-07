@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
-  adminSession, onAdminAuthChange, adminSignIn, adminSignOut, adminMe, twoStepState, twoStepEnroll, twoStepVerify,
+  adminSession, onAdminAuthChange, adminSignIn, adminSignOut, adminMe, twoStepState, twoStepEnroll, twoStepVerify, requestsList,
 } from './adminService.js';
 import { ROLE_LABEL, canDo } from './adminLogic.js';
 import { AdminCtx, useAdmin } from './adminContext.js';
@@ -23,6 +23,10 @@ import AdminCoins from './AdminCoins.jsx';
 import AdminSystem from './AdminSystem.jsx';
 import AdminSalary, { AdminSalaryPerson } from './AdminSalary.jsx';
 import AdminSalarySetup from './AdminSalarySetup.jsx';
+import AdminSalesTeam from './AdminSalesTeam.jsx';
+import AdminAddPerson from './AdminAddPerson.jsx';
+import AdminRequests from './AdminRequests.jsx';
+import AdminIncentives from './AdminIncentives.jsx';
 
 const BG = 'bg-[#0a0f0c] text-[#e7efe9]';
 
@@ -127,8 +131,14 @@ function NotAdmin() {
 
 const MENU = [
   ['', 'Home', 'home'], ['stores', 'Stores', 'store'], ['orders', 'Orders and delivery', 'box'], ['billing', 'Billing and plans', 'card'],
-  ['coins', 'Coins and WhatsApp', 'coin'], ['people', 'People and access', 'people'], ['salary', 'Salary', 'wallet'], ['system', 'System and switches', 'server'], ['log', 'Audit log', 'list'],
+  ['coins', 'Coins and WhatsApp', 'coin'], ['people', 'People and access', 'people'], ['team', 'Sales team', 'people'], ['requests', 'Requests', 'list'],
+  ['salary', 'Salary', 'wallet'], ['incentives', 'Incentives', 'coin'], ['system', 'System and switches', 'server'], ['log', 'Audit log', 'list'],
 ];
+// Who sees which menu item (the database checks again on every call).
+const SEES = {
+  team: (r) => canDo(r, 'people') || canDo(r, 'salary'), requests: (r) => canDo(r, 'people') || canDo(r, 'salary'),
+  salary: (r) => canDo(r, 'salary'), incentives: (r) => canDo(r, 'salary'),
+};
 
 function Shell({ children }) {
   const { me, path } = useAdmin();
@@ -136,6 +146,15 @@ function Shell({ children }) {
   const { pathname } = useLocation();
   const [seen, setSeen] = useState(pathname);
   if (seen !== pathname) { setSeen(pathname); setOpen(false); }
+  // Requests waiting for a decision: a number next to Requests in the menu.
+  const [waiting, setWaiting] = useState(0);
+  const seesRequests = SEES.requests(me.role);
+  useEffect(() => {
+    if (!seesRequests) return undefined;
+    let alive = true;
+    requestsList(false).then((l) => { if (alive) setWaiting(l.filter((r) => r.status === 'pending').length); }).catch(() => {});
+    return () => { alive = false; };
+  }, [pathname, seesRequests]);
   const link = ({ isActive }) => `flex items-center gap-2.5 min-h-10 px-3 rounded-xl text-[14px] no-underline ${isActive ? 'bg-[#173a2b] text-[#ecfdf5] font-bold' : 'text-[#a9bdb2] font-medium hover:bg-[#16211b] hover:text-[#e7efe9]'}`;
   const nav = (
     <nav aria-label="Admin" className="flex flex-col gap-4">
@@ -144,7 +163,11 @@ function Shell({ children }) {
         <div><div className="font-extrabold text-[15px]">PocketLink Admin</div><div className="text-[12px] text-[#8fa69a]">admin.pocketlink.store</div></div>
       </div>
       <div className="flex flex-col gap-0.5">
-        {MENU.filter(([p]) => p !== 'salary' || canDo(me.role, 'salary')).map(([p, t, icon]) => <NavLink key={p || 'home'} to={path(p)} end={!p} className={link}><Icon name={icon} />{t}</NavLink>)}
+        {MENU.filter(([p]) => !SEES[p] || SEES[p](me.role)).map(([p, t, icon]) => (
+          <NavLink key={p || 'home'} to={path(p)} end={!p} className={link}><Icon name={icon} />{t}
+            {p === 'requests' && waiting > 0 && <span aria-label={`${waiting} waiting`} className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-amber-950 text-[12px] font-extrabold grid place-items-center">{waiting}</span>}
+          </NavLink>
+        ))}
         <a href="https://crm.pocketlink.store" target="_blank" rel="noreferrer" className={link({ isActive: false })}><Icon name="phone" />Sales CRM<Icon name="ext" size={14} className="ml-auto opacity-60" /></a>
       </div>
     </nav>
@@ -229,6 +252,10 @@ export default function AdminApp({ base = '' }) {
           <Route path="people" element={<AdminPeople />} />
           <Route path="coins" element={<AdminCoins />} />
           <Route path="system" element={<AdminSystem />} />
+          <Route path="team" element={<AdminSalesTeam />} />
+          <Route path="team/new" element={<AdminAddPerson />} />
+          <Route path="requests" element={<AdminRequests />} />
+          <Route path="incentives" element={<AdminIncentives />} />
           <Route path="salary" element={<AdminSalary />} />
           <Route path="salary/setup" element={<AdminSalarySetup />} />
           <Route path="salary/:month" element={<AdminSalary />} />

@@ -10,6 +10,7 @@ import { useAdmin } from './adminContext.js';
 import {
   payrollInputs, payrollSaveDrafts, payrollApprove, payrollAdvanceAdd, payrollAdvanceRemove, payrollUnapprove,
   payrollMarkPaid, payrollUndoPaid, payrollLineAdd, payrollLineRemove, payrollDraftRemove, payrollNotify, downloadCsv, leaveBookData,
+  payrollExpensesOpen,
 } from './adminService.js';
 import { leaveBooks } from '../utils/leaveBook.js';
 import { canDo, toCsv, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
@@ -32,20 +33,24 @@ const ym = (month) => month.slice(0, 7);
 function useMonth(month) {
   const [d, setD] = useState(null);
   const [book, setBook] = useState(null);
+  const [expenses, setExpenses] = useState([]);
   const [err, setErr] = useState('');
   const load = useCallback(async () => {
     setErr('');
     try {
-      const [inputs, b] = await Promise.all([payrollInputs(month), leaveBookData()]);
-      setD(inputs); setBook(b);
+      const [inputs, b, ex] = await Promise.all([payrollInputs(month), leaveBookData(), payrollExpensesOpen()]);
+      setD(inputs); setBook(b); setExpenses(ex);
     } catch (x) { setErr(x.message); }
   }, [month]);
   useEffect(() => { Promise.resolve().then(() => { setD(null); return load(); }); }, [load]);
   const pays = useMemo(() => {
     if (!d) return [];
     const books = book ? leaveBooks(book, { today: d.today, target: d.month }) : null;
-    return monthPays(d, books ? { leaveLeftFor: (id) => (books.has(id) ? books.get(id).carryInto(d.month) : null) } : {});
-  }, [d, book]);
+    // Approved expenses not paid back yet; one already in another month's draft stays there.
+    const first = monthOf(d.month);
+    const open = expenses.filter((e) => !e.draft_month || monthOf(e.draft_month) === first);
+    return monthPays(d, { ...(books ? { leaveLeftFor: (id) => (books.has(id) ? books.get(id).carryInto(d.month) : null) } : {}), expenses: open });
+  }, [d, book, expenses]);
   return { d, err, load, pays };
 }
 

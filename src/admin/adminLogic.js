@@ -23,6 +23,59 @@ export const canDo = (role, what) => Boolean(CAN[what]?.includes(role));
 /** Sales CRM roles in words. */
 export const SALES_ROLE = Object.freeze({ manager: 'Sales manager', caller: 'Calling executive', field: 'Field executive', ads: 'Ads & leads executive' });
 
+/** The three sales departments (founder, 2026-12-07) and the role each one works in. */
+export const DEPARTMENTS = Object.freeze([
+  Object.freeze({ key: 'calling', label: 'Calling', role: 'caller', color: '#60a5fa', sub: 'Calls shops, demos and sign-ups' }),
+  Object.freeze({ key: 'field', label: 'Field', role: 'field', color: '#fbbf24', sub: 'Visits shops, demos at the counter' }),
+  Object.freeze({ key: 'ads', label: 'Ads & leads', role: 'ads', color: '#c084fc', sub: 'Checks and adds leads, ad sources' }),
+]);
+export const deptOf = (key) => DEPARTMENTS.find((d) => d.key === key) || null;
+export const deptOfRole = (role) => DEPARTMENTS.find((d) => d.role === role)?.key || null;
+/** 'Manager' | 'Team lead' | 'Executive'. */
+export const levelOf = (p) => (p?.role === 'manager' ? 'Manager' : p?.team_lead ? 'Team lead' : 'Executive');
+
+/**
+ * The team as departments, each a tree of who reports to whom:
+ *   { depts: [{ ...department, people: [{ ...person, depth }] }], wide: [company-wide managers], loose: [no department] }
+ * Inside a department, people whose manager is outside it (or nobody) start a branch.
+ */
+export function teamTree(people = []) {
+  const live = people.filter((p) => !p.deleted_at);
+  const depts = DEPARTMENTS.map((d) => {
+    const inDept = live.filter((p) => p.department === d.key);
+    const ids = new Set(inDept.map((p) => p.user_id));
+    const kids = new Map();
+    for (const p of inDept) {
+      const up = ids.has(p.reports_to) ? p.reports_to : null;
+      if (!kids.has(up)) kids.set(up, []);
+      kids.get(up).push(p);
+    }
+    const rank = (p) => (p.role === 'manager' ? 0 : p.team_lead ? 1 : 2);
+    const out = [];
+    const walk = (up, depth, seen) => {
+      for (const p of (kids.get(up) || []).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))) {
+        if (seen.has(p.user_id)) continue;
+        seen.add(p.user_id);
+        out.push({ ...p, depth });
+        walk(p.user_id, depth + 1, seen);
+      }
+    };
+    walk(null, 0, new Set());
+    return { ...d, people: out };
+  });
+  return {
+    depts,
+    wide: live.filter((p) => p.role === 'manager' && !p.department).sort((a, b) => a.name.localeCompare(b.name)),
+    loose: live.filter((p) => p.role !== 'manager' && !p.department),
+  };
+}
+
+/** Who a person may report to: managers of their department (or company-wide) and its team leads. */
+export function bossesFor(people = [], department, selfId = null) {
+  return people.filter((m) => m.active && !m.deleted_at && m.user_id !== selfId && m.reports_to !== selfId
+    && ((m.role === 'manager' && (!m.department || !department || m.department === department)) || (m.team_lead && m.department === department)));
+}
+
 export const STATE = Object.freeze({
   active: { label: 'Active', tone: 'ok' },
   ending: { label: 'Ends soon', tone: 'warn' },

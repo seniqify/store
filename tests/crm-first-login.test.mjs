@@ -51,8 +51,11 @@ test('edge function: every password a manager gives must be replaced', () => {
   const fn = read('supabase/functions/sales-staff/index.ts');
   assert.match(fn, /import \{ removePerson, restorePerson, sharedLogin, requireNewPassword \} from '\.\/remove\.js';/);
   // create: only a NEW login (an existing login keeps its own password)
-  assert.match(fn, /if \(error\) return json\(\{ error: 'Could not add them\. Try again\.' \}, 500\);\n[\s\S]{0,200}if \(!existing\) await requireNewPassword\(admin, userId\);\n\s+return json\(\{ ok: true, user_id: userId, existing \}\);/);
-  // password: after the new password is saved
+  // (2026-12-07: from Admin, with a temporary password shown once)
+  assert.match(fn, /if \(error\) return json\(\{ error: 'Could not add them\. Try again\.' \}, 500\);\n\s+if \(!existing\) await requireNewPassword\(admin, userId\);/);
+  assert.match(fn, /return json\(\{ ok: true, user_id: userId, existing, restored, password: existing \? null : password,/);
+  // password: after the new password is saved (Admin's temporary one, and a CRM manager's)
+  assert.match(fn, /if \(error\) return json\(\{ error: 'Could not change the password\.' \}, 500\);\n\s+await requireNewPassword\(admin, userId\);\n[\s\S]{0,120}return json\(\{ ok: true, password,/);
   assert.match(fn, /if \(error\) return json\(\{ error: 'Could not change the password\.' \}, 500\);\n[\s\S]{0,120}await requireNewPassword\(admin, userId\);\n\s+return json\(\{ ok: true \}\);/);
   const rm = read('supabase/functions/sales-staff/remove.js');
   assert.match(rm, /if \(!shared\) \{[\s\S]*?updateUserById\(userId, \{ ban_duration: 'none', password \}\);[\s\S]*?await requireNewPassword\(admin, userId\);\n\s+\}/);
@@ -85,5 +88,5 @@ test('CRM: the welcome screen comes before everything, and the Team page shows w
 
   const team = read('src/crm/CrmTeam.jsx');
   assert.match(team, /s\.must_change_password && s\.active && <span[^>]*>Password not set yet<\/span>/);
-  assert.match(team, /They set their own password the first time they sign in\./);
+  assert.match(read('src/admin/AdminAddPerson.jsx'), /sees the welcome screen and sets their own password/);
 });

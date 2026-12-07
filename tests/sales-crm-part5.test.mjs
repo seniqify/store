@@ -100,11 +100,13 @@ test('their small incentive: Rs 50 / Rs 250 by default, from Settings, same 30-d
   assert.match(lines, /₹50 for each shop that pays for the monthly plan, ₹250 for the yearly plan, when it came from a lead you checked/);
   assert.match(lines, /still paying 30 days later/);
   assert.ok(!/own link or code/.test(lines), 'not the seller’s rule');
-  assert.match(read('src/crm/CrmSettings.jsx'), /id="i-vm"[\s\S]*verifier_monthly[\s\S]*id="i-vy"/);
+  // 2026-12-07: the rule is set by the Owner in Admin; Settings only shows it.
+  assert.match(read('src/crm/CrmSettings.jsx'), /incentiveRuleLines\(settings\?\.incentive, 'ads'\)/);
+  assert.match(read('src/admin/AdminIncentives.jsx'), /\['verifier_monthly', 'Lead checker: monthly plan shop \(₹\)'\], \['verifier_yearly', 'Lead checker: yearly plan shop \(₹\)'\]/);
   const inc = read('src/crm/CrmIncentives.jsx');
-  assert.match(inc, /setIncentive\(r\.lead_id, status, null, r\.staff_id\)/, 'one person’s row at a time');
+  assert.ok(!/setIncentive|Mark paid/.test(inc), 'the CRM only shows incentives');
   assert.match(inc, /key=\{`\$\{r\.lead_id\}:\$\{r\.staff_id\}`\}/);
-  assert.match(read('src/crm/crmService.js'), /if \(staffId\) args\.p_staff = staffId;/);
+  assert.match(read('src/admin/adminService.js'), /incentiveDecide = \(leadId, staffId, status, note\) => rpc\('admin_incentive_decide', \{ p_lead: leadId, p_staff: staffId,/, 'one person’s row at a time');
 });
 
 test('training by role: each track, only its sections, every picture exists', () => {

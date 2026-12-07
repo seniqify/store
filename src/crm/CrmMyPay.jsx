@@ -15,6 +15,7 @@ import {
 import { openPayslip } from '../utils/payslipPdf.js';
 import { leaveBook, halfDays, dayWord } from '../utils/leaveBook.js';
 import { PaidLeaveHistory } from './CrmLeave.jsx';
+import CrmRequests from './CrmRequests.jsx';
 import { Spinner, Notice, Empty } from './ui.jsx';
 import { btn, card } from './crmStyles.js';
 
@@ -129,7 +130,7 @@ const PAY_TITLE = {
 export default function CrmMyPay() {
   const { me, settings, path } = useCrm();
   const { month: mParam } = useParams();
-  const { d, err } = useMyPay(me);
+  const { d, err, load } = useMyPay(me);
   const [open, setOpen] = useState(-1);
 
   const est = usePayEstimate(d, me, settings);
@@ -156,7 +157,7 @@ export default function CrmMyPay() {
     <div className="max-w-xl mx-auto px-4 py-5 space-y-3">
       <h1 className="m-0 text-xl font-extrabold">My pay</h1>
       {!pay.person ? (
-        <Notice kind="warn">Your salary is not set up here yet. Ask your manager; until then your incentives are under <Link to={path('incentives')}>My incentive</Link>.</Notice>
+        <Notice kind="warn">Your salary is not set up here yet. Admin sets it; until then your incentives are under <Link to={path('incentives')}>My incentive</Link>.</Notice>
       ) : (
         <>
           <section className="rounded-2xl bg-[#0f1f18] text-white p-4 space-y-1.5">
@@ -205,6 +206,8 @@ export default function CrmMyPay() {
         ))}
         <div className="px-4 py-2.5 border-t border-gray-100"><Link to={path('incentives')} className="text-sm font-bold">All my incentives</Link></div>
       </section>
+
+      <CrmRequests me={me} reqs={d.reqs} reload={load} />
 
       {trialOn && <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[12.5px] text-amber-900 leading-snug"><b>Trial until {dateLabel(pay.settings.nowork_paid_until)}:</b> a day with a login but no real work is still paid. After that it is not.{est?.days.nowork_paid ? ` This month so far: ${est.days.nowork_paid}.` : ' You have none this month.'}</div>}
 

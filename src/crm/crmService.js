@@ -89,21 +89,8 @@ export async function updateStaff(userId, patch) {
   const { error } = await supabase.from('sales_staff').update(patch).eq('user_id', userId);
   if (error) fail(error);
 }
-/** Manager only: create a login and a staff row (edge function, service role). */
-export async function addStaff(person) {
-  const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'create', ...person } });
-  if (error) await fnFail(error);
-  if (data?.error) throw new Error(data.error);
-  return data;
-}
-/** Delete a person (manager). Their open leads go to moveTo, or back to Assign when null.
- *  -> { mode: 'erased' | 'removed', moved, name, warning? } */
-export async function deleteStaff(userId, moveTo) {
-  const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'delete', user_id: userId, move_to: moveTo || null } });
-  if (error) await fnFail(error);
-  if (data?.error) throw new Error(data.error);
-  return data;
-}
+// Adding, moving and removing people happen in Admin (founder, 2026-12-07);
+// a manager asks Admin for a new person (askPerson below).
 export async function resetStaffPassword(userId, password) {
   const { data, error } = await supabase.functions.invoke('sales-staff', { body: { action: 'password', user_id: userId, password } });
   if (error) await fnFail(error);
@@ -495,40 +482,48 @@ export async function docUrl(path, seconds = 600) {
   return data?.signedUrl || '';
 }
 
-// Pay & bank inside the CRM: only an Owner or Finance login, and only after
-// their 2-step code (the same rule as Admin; the database checks it).
-/** { role, mfa } when this login is on the Admin team, else null. */
-export async function adminRole() {
-  try { const { data } = await supabase.rpc('admin_me'); return data || null; } catch { return null; }
+// ── Requests to Admin: a new person, an advance, an expense ─────────────────
+/** My own requests, newest first. */
+export async function myRequests() {
+  const { data, error } = await supabase.from('sales_requests').select('*').order('created_at', { ascending: false }).limit(200);
+  return error ? [] : data || [];
 }
-export async function crmTwoStepVerify(code) {
-  const { data: f } = await supabase.auth.mfa.listFactors();
-  const totp = (f?.totp || []).find((x) => x.status === 'verified');
-  if (!totp) throw new Error('This login has no 2-step app yet. Sign in to Admin once to set it up.');
-  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: totp.id, code: String(code).replace(/\D/g, '') });
-  if (error) throw new Error(/invalid|expired/i.test(error.message) ? 'That code is not right. Use the newest code in your app.' : error.message);
-}
-export async function payrollPersonGet(userId) {
-  const { data, error } = await supabase.rpc('admin_payroll_person_get', { p_user: userId });
-  if (error) fail(error);
-  return data || null;
-}
-/** Owner: salary, joining date, employee no. and PT (the Admin Salary setup call). */
-export async function payrollPersonSave(userId, f, payTo) {
-  const { error } = await supabase.rpc('admin_payroll_person_save', {
-    p_user: userId, p_base: Number(f.base), p_joined: f.joined, p_employee_no: f.employeeNo || null, p_pay_to: payTo || null,
-    p_prof_tax: f.profTax, p_active: f.active ?? true, p_reason: 'set in the CRM',
+/** Manager: ask Admin for a new person in their department. */
+export async function askPerson(p) {
+  const { data, error } = await supabase.rpc('sales_request_person', {
+    p_name: p.name, p_phone: p.phone, p_email: p.email, p_level: p.level || 'executive', p_department: p.department || null,
+    p_reports_to: p.reportsTo || null, p_start: p.start || null, p_why: p.why,
   });
-  if (error) fail(error);
+  if (error) sentence(error);
+  return data;
 }
-/** Owner: bank and UPI. account null keeps the saved number. */
-export async function payrollBankSave(userId, f) {
-  const { error } = await supabase.rpc('admin_payroll_bank_save', {
-    p_user: userId, p_holder: f.holder || null, p_account: f.account === null ? null : f.account, p_ifsc: f.ifsc || null,
-    p_bank: f.bankName || null, p_upi: f.upi || null, p_reason: 'set in the CRM',
-  });
-  if (error) fail(error);
+export async function askAdvance(amount, months, why) {
+  const { data, error } = await supabase.rpc('sales_request_advance', { p_amount: amount, p_months: months, p_why: why });
+  if (error) sentence(error);
+  return data;
 }
+/** Claim an expense: the bill photo goes into my private folder first. */
+export async function claimExpense(userId, { category, amount, day, note, file }) {
+  if (!file) throw new Error('Add a photo of the bill.');
+  const blob = await shrinkPhoto(file, 1600);
+  const path = `${userId}/bill-${crypto.randomUUID()}.jpg`;
+  const { error: upErr } = await supabase.storage.from('sales-bills').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (upErr) fail(upErr);
+  const { data, error } = await supabase.rpc('sales_request_expense', { p_category: category, p_amount: amount, p_day: day, p_note: note || null, p_bill: path });
+  if (error) { await supabase.storage.from('sales-bills').remove([path]); sentence(error); }
+  return data;
+}
+export async function cancelRequest(id) {
+  const { error } = await supabase.rpc('sales_request_cancel', { p_id: id });
+  if (error) sentence(error);
+}
+export async function billUrl(path) {
+  if (!path) return '';
+  const { data } = await supabase.storage.from('sales-bills').createSignedUrl(path, 600);
+  return data?.signedUrl || '';
+}
+
+// Pay and bank are set in Admin only (founder, 2026-12-07).
 /** My own salary, payslips and advances (the database gives only mine). */
 export async function myPay() {
   const { data, error } = await supabase.rpc('sales_my_pay');
@@ -539,13 +534,7 @@ export async function listIncentives() {
   const { data, error } = await supabase.from('sales_incentives').select('*, sales_leads(shop_name)').order('won_at', { ascending: false }).limit(1000);
   return error ? [] : data || [];
 }
-/** One person's incentive on a lead (staffId), or every row on it (no staffId). */
-export async function setIncentive(leadId, status, note, staffId) {
-  const args = { p_lead: leadId, p_status: status, p_note: note ?? null };
-  if (staffId) args.p_staff = staffId;
-  const { error } = await supabase.rpc('sales_incentive_set', args);
-  if (error) fail(error);
-}
+// Confirming, cancelling and paying incentives happen in Admin (founder, 2026-12-07).
 /** Manager: sign a person off after their exam (or undo it). */
 export async function signOff(userId, on) {
   const { error } = await supabase.rpc('sales_signoff', { p_staff: userId, p_on: on });

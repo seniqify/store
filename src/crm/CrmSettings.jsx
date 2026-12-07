@@ -1,11 +1,13 @@
 // Manager: one place for the team's rules. Score weights and team targets,
-// the incentive rule, work hours and attendance rules, each person's shift
-// and weekly off, holidays, training and the WhatsApp reports.
+// work hours and attendance rules, each person's shift and weekly off,
+// holidays, training and the WhatsApp reports. The incentive rule is shown
+// here but set by the Owner in Admin › Incentives (founder, 2026-12-07; the
+// database refuses it from the CRM).
 import { useEffect, useState } from 'react';
 import { useCrm } from './crmContext.js';
 import { saveSetting, updateStaff, listHolidays, addHoliday, removeHoliday, sendTestReport } from './crmService.js';
 import {
-  KPA, KPI_DEFS, weightsFrom, DEFAULT_WEIGHTS, incentiveRule, incentiveRuleLines, RECOMMENDED_INCENTIVE,
+  KPA, KPI_DEFS, weightsFrom, DEFAULT_WEIGHTS, incentiveRuleLines,
   LATE_GRACE_MIN, HALF_DAY_HOURS, shortDay, workRule, workRuleFromForm, istDate, addDays,
 } from './crmLogic.js';
 import { DAILY_TEMPLATE, WEEKLY_TEMPLATE } from '../../shared/sales-report-text.mjs';
@@ -15,7 +17,6 @@ import { btn, card, input } from './crmStyles.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SECTIONS = [['score', 'Score'], ['incentive', 'Incentive'], ['work', 'Work hours'], ['people', 'Shifts & weekly offs'], ['holidays', 'Holidays'], ['training', 'Training'], ['reports', 'Reports']];
-const num = (v) => (v === '' || v == null ? null : Number(v));
 const TARGET_ROLES = [['caller', 'Calling executives'], ['field', 'Field executives'], ['ads', 'Ads & leads executives']];
 
 function Section({ id, title, sub, children }) {
@@ -61,8 +62,6 @@ function SettingsForm() {
   const [w, setW] = useState(() => Object.fromEntries(KPA.map((a) => [a.key, String(weightsFrom(score)[a.key])])));
   const [tt, setTt] = useState(() => Object.fromEntries(TARGET_ROLES.map(([r]) => [r, { ...(score.targets?.[r] || {}) }])));
   const wTotal = KPA.reduce((s, a) => s + (Number(w[a.key]) || 0), 0);
-  // Incentive
-  const [inc, setInc] = useState(() => { const r = incentiveRule(settings?.incentive); return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v)])); });
   // Work
   const [wk, setWk] = useState(() => ({
     grace_min: String(work.grace_min ?? LATE_GRACE_MIN), half_day_hours: String(work.half_day_hours ?? HALF_DAY_HOURS),
@@ -129,35 +128,15 @@ function SettingsForm() {
         </div>
       </Section>
 
-      <Section id="incentive" title="Incentive rule" sub="Recommended: a fixed amount per paid shop, more for yearly plans, a higher rate for the best months, and paid only if the shop keeps paying.">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <Field label="Monthly plan shop (₹)" htmlFor="i-m"><input id="i-m" type="number" min="0" className={input} value={inc.monthly} onChange={(e) => setInc({ ...inc, monthly: e.target.value })} /></Field>
-          <Field label="Yearly plan shop (₹)" htmlFor="i-y"><input id="i-y" type="number" min="0" className={input} value={inc.yearly} onChange={(e) => setInc({ ...inc, yearly: e.target.value })} /></Field>
-          <Field label="Higher rate after this many shops a month" htmlFor="i-s" hint="0 = no higher rate"><input id="i-s" type="number" min="0" className={input} value={inc.slab_after} onChange={(e) => setInc({ ...inc, slab_after: e.target.value })} /></Field>
-          <Field label="Higher rate, monthly (₹)" htmlFor="i-sm"><input id="i-sm" type="number" min="0" className={input} value={inc.slab_monthly} onChange={(e) => setInc({ ...inc, slab_monthly: e.target.value })} /></Field>
-          <Field label="Higher rate, yearly (₹)" htmlFor="i-sy"><input id="i-sy" type="number" min="0" className={input} value={inc.slab_yearly} onChange={(e) => setInc({ ...inc, slab_yearly: e.target.value })} /></Field>
-          <Field label="Shop must still pay after (days)" htmlFor="i-h" hint="Checked 4 days later, after the renewal"><input id="i-h" type="number" min="0" max="120" className={input} value={inc.hold_days} onChange={(e) => setInc({ ...inc, hold_days: e.target.value })} /></Field>
-          <Field label="Lead checker: monthly plan shop (₹)" htmlFor="i-vm" hint="Ads & leads, for a lead they checked"><input id="i-vm" type="number" min="0" className={input} value={inc.verifier_monthly} onChange={(e) => setInc({ ...inc, verifier_monthly: e.target.value })} /></Field>
-          <Field label="Lead checker: yearly plan shop (₹)" htmlFor="i-vy"><input id="i-vy" type="number" min="0" className={input} value={inc.verifier_yearly} onChange={(e) => setInc({ ...inc, verifier_yearly: e.target.value })} /></Field>
-          <span className="hidden sm:block" />
-          <div className="col-span-2 sm:col-span-3"><Field label="When it is paid" htmlFor="i-p"><input id="i-p" className={input} value={inc.pay_day} onChange={(e) => setInc({ ...inc, pay_day: e.target.value })} /></Field></div>
-        </div>
+      <Section id="incentive" title="Incentive rule" sub="Set by the Owner in Admin › Incentives. Admin also confirms each incentive after the 30-day check; it is paid with the salary.">
         <div className="rounded-xl bg-gray-50 border border-gray-200 p-3">
           <p className="text-[12px] font-extrabold uppercase tracking-wide text-gray-500">What the team sees</p>
-          <ul className="mt-1 space-y-0.5 text-[13.5px] list-disc pl-5">{incentiveRuleLines(inc).map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul className="mt-1 space-y-0.5 text-[13.5px] list-disc pl-5">{incentiveRuleLines(settings?.incentive).map((x) => <li key={x}>{x}</li>)}</ul>
           <p className="mt-2 text-[12px] font-extrabold uppercase tracking-wide text-gray-500">What the Ads & leads team sees</p>
-          <ul className="mt-1 space-y-0.5 text-[13.5px] list-disc pl-5">{incentiveRuleLines(inc, 'ads').map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul className="mt-1 space-y-0.5 text-[13.5px] list-disc pl-5">{incentiveRuleLines(settings?.incentive, 'ads').map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
         <details className="rounded-xl border border-gray-200 p-3"><summary className="text-[13px] font-bold text-green-700 cursor-pointer">See the pictures the team sees</summary>
-          <div className="mt-3"><IncentiveExplainer cfg={Object.fromEntries(Object.entries(inc).map(([k, v]) => [k, k === 'pay_day' ? v : num(v)]))} /></div></details>
-        {msg.incentive && <Notice kind={msg.incentive.kind}>{msg.incentive.text}</Notice>}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={btn.primary} onClick={() => save('incentive', () => {
-            const r = incentiveRule(Object.fromEntries(Object.entries(inc).map(([k, v]) => [k, k === 'pay_day' ? v : num(v)])));
-            return saveSetting('incentive', { ...(settings?.incentive || {}), ...r, per_paid: r.monthly, pay_day: String(inc.pay_day || '').slice(0, 80) });
-          }, 'Saved. New paid shops use this rule; earlier ones keep their amount.')}>Save the rule</button>
-          <button type="button" className={btn.ghost} onClick={() => setInc(Object.fromEntries(Object.entries(RECOMMENDED_INCENTIVE).map(([k, v]) => [k, String(v)])))}>Use the recommended rule</button>
-        </div>
+          <div className="mt-3"><IncentiveExplainer cfg={settings?.incentive} /></div></details>
       </Section>
 
       <Section id="work" title="Work hours and attendance" sub="Late, half day and the usual shift for each role.">

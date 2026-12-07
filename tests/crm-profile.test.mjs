@@ -65,18 +65,17 @@ test('SQL: private details for managers and the person; bank for the Owner; mask
   assert.equal((read('supabase/crm-profile-verify.sql').match(/^select 'E\d+/gm) || []).length, 10);
 });
 
-test('screens: Team opens each person; pay and bank need the Owner and the 2-step code', () => {
+test('screens: Team opens each person; pay and bank are set in Admin only (2026-12-07)', () => {
   const app = read('src/crm/CrmApp.jsx');
   assert.match(app, /<Route path="team\/:userId" element=\{isManager \? <CrmTeamPerson \/> : <Navigate to=\{value\.path\(\)\} replace \/>\} \/>/);
   const team = read('src/crm/CrmTeam.jsx');
   assert.match(team, /<Link to=\{path\(`team\/\$\{s\.user_id\}`\)\}/);
   assert.match(team, /profileChecklist\(\{ staff: s, priv, pay \}\)/);
   const page = read('src/crm/CrmTeamPerson.jsx');
-  assert.match(page, /const payAccess = adm && \['owner', 'finance'\]\.includes\(adm\.role\);/);
-  assert.match(page, /: !adm\.mfa \? \(\n\s+<form onSubmit=\{unlock\}/, 'the code is asked before anything is shown');
-  assert.match(page, /await crmTwoStepVerify\(code\)/);
-  assert.match(page, /onPaste=\{\(e\) => e\.preventDefault\(\)\}/, 'the account number is typed twice, not pasted');
-  assert.match(page, /await payrollBankSave\(s\.user_id, \{ holder: f\.holder, account: changeAcc \? acc : null,/);
+  assert.ok(!/payrollBankSave|payrollPersonSave|crmTwoStepVerify|function PayBank/.test(page), 'no pay or bank form in the CRM');
+  assert.match(page, /Salary, bank account and joining day are set by the Owner in Admin › Salary setup\./);
+  assert.match(page, /payStat\?\.has_salary \? 'Salary set' : 'Salary not set yet'/, 'managers see only whether it is set');
+  assert.ok(!/payrollBankSave|payrollPersonGet|crmTwoStepVerify|adminRole/.test(read('src/crm/crmService.js')));
   assert.match(page, /savePrivate\(s\.user_id, \{ \[`\$\{kind\}_path`\]: newPath \}\)/);
   const acct = read('src/crm/CrmAccount.jsx');
   assert.match(acct, /await saveMyProfile\(/);

@@ -101,6 +101,35 @@ export const crmSetActive = (userId, active, reason) => rpc('admin_sales_set_act
 /** -> { mode: 'erased' | 'removed', moved, name, warning? } */
 export const crmDelete = (userId, moveTo, reason) => fn('sales-staff', { action: 'delete', from: 'admin', user_id: userId, move_to: moveTo || null, reason });
 
+// ── Sales team, requests, incentives: Admin only (admin-people-money-forward.sql) ──
+/** { can_change, people: [...], waiting } */
+export const salesTeam = () => rpc('admin_sales_team');
+export const salesPersonSet = (userId, p, reason) => rpc('admin_sales_person_set', {
+  p_user: userId, p_department: p.department || null, p_role: p.role, p_team_lead: !!p.teamLead, p_reports_to: p.reportsTo || null, p_reason: reason,
+});
+/** A new CRM login, made in Admin. -> { ok, user_id, existing, password (shown once, null for an existing login) } */
+export const crmAddPerson = (p, reason) => fn('sales-staff', {
+  from: 'admin', action: 'create', reason, email: p.email, name: p.name, role: p.role, department: p.department || null,
+  team_lead: !!p.teamLead, reports_to: p.reportsTo || null, phone: p.phone, area: p.area, shift_start: p.shiftStart, shift_end: p.shiftEnd,
+  weekly_off: Number(p.weeklyOff ?? 0), must_train: p.mustTrain !== false, request_id: p.requestId || null,
+});
+/** A new temporary password for a CRM person. -> { password } */
+export const crmNewPassword = (userId, reason) => fn('sales-staff', { from: 'admin', action: 'password', user_id: userId, reason });
+export const requestsList = async (done = false) => (await rpc('admin_requests', { p_done: done })) || [];
+export const requestDecide = (id, approve, note, amount = null, months = null) => rpc('admin_request_decide', {
+  p_id: id, p_approve: approve, p_note: note || null, p_amount: amount, p_months: months,
+});
+export async function billUrl(path) {
+  if (!path) return '';
+  const { data } = await supabase.storage.from('sales-bills').createSignedUrl(path, 600);
+  return data?.signedUrl || '';
+}
+export const incentivesList = () => rpc('admin_incentives');
+export const incentiveDecide = (leadId, staffId, status, note) => rpc('admin_incentive_decide', { p_lead: leadId, p_staff: staffId, p_status: status, p_note: note || null });
+export const incentiveRuleSave = (rule, reason) => rpc('admin_incentive_rule_save', { p_rule: rule, p_reason: reason });
+/** Approved expenses not yet paid back on a salary; [] before the database has them. */
+export const payrollExpensesOpen = async () => { try { return (await rpc('admin_payroll_expenses_open')) || []; } catch { return []; } };
+
 export const ordersList = async (days, status, slug) => (await rpc('admin_orders', { p_days: days, p_status: status || null, p_slug: slug || null })) || [];
 export const ordersSummary = () => rpc('admin_orders_summary');
 export const reviewReports = async () => (await rpc('admin_review_reports')) || [];
