@@ -134,7 +134,7 @@ function CrmPerson({ s, meId, owners, canPeople, onChanged, onDone }) {
       {(open || msg) && (
         <tr>
           <td colSpan={4} className="px-4 pb-4 pt-1 border-b border-[#18231d]">
-            {open === 'delete' && s.role === 'manager' && <Notice kind="warn">A manager cannot be deleted. Change their role in the CRM (Team) first, then delete them here.</Notice>}
+            {open === 'delete' && s.role === 'manager' && <Notice kind="warn">A manager cannot be deleted. Change their role in Sales team first, then delete them here.</Notice>}
             {open && !(open === 'delete' && s.role === 'manager') && (
               <div className={`rounded-xl border p-3 space-y-3 ${open === 'delete' ? 'border-red-400/40 bg-red-500/5' : 'border-[#2a3a31]'}`}>
                 <p className="m-0 text-[13.5px]">{open === 'delete'

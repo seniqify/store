@@ -27,21 +27,25 @@ test('SQL: the CRM list hides deleted people; switching is Owner/Admin with 2-st
   assert.equal((read('supabase/admin-crm-people-verify.sql').match(/^select 'C\d/gm) || []).length, 5);
 });
 
-test('sales-staff: from Admin only delete, checked by the database, with a reason, logged', () => {
+test('sales-staff: from Admin add, new password and delete, checked by the database, with a reason, logged', () => {
   const fn = read('supabase/functions/sales-staff/index.ts');
   const adminAt = fn.indexOf("if (body.from === 'admin') {");
   const managerAt = fn.indexOf("if (!me || !me.active || me.role !== 'manager')");
   assert.ok(adminAt > 0 && adminAt < managerAt, 'the Admin path is decided before the manager check');
   const path = fn.slice(adminAt, managerAt);
-  assert.match(path, /if \(body\.action !== 'delete'\) return json/);
   assert.match(path, /asUser\.rpc\('admin_can', \{ p_what: 'people' \}\);\n\s+if \(can !== true\) return json\(\{ error: [^}]+\}, 403\);/);
   assert.match(path, /Authorization: `Bearer \$\{jwt\}`/, 'asked as the signed-in person (2-step = aal2 in their token)');
   assert.match(path, /if \(reason\.length < 3\) return json/);
   assert.match(path, /if \(userId === who\.user\.id\) return json\(\{ error: 'You cannot delete yourself\.' \}\);/);
   assert.match(path, /removePerson\(admin, inCrm \? who\.user\.id : null, \{ user_id: userId, move_to: body\.move_to \}\)/);
-  assert.match(path, /p_action: 'crm_person_deleted'/);
-  // The CRM's own path is unchanged.
-  assert.match(fn, /if \(body\.action === 'delete'\) \{\n\s+const r = await removePerson\(admin, who\.user\.id, \{ user_id: body\.user_id, move_to: body\.move_to \}\);/);
+  for (const a of ['crm_person_deleted', 'crm_person_password', 'crm_person_added']) assert.ok(path.includes(`'${a}'`), a);
+  assert.ok(path.indexOf("body.action === 'delete'") < path.indexOf("body.action === 'create'"));
+  assert.match(path, /return json\(\{ error: 'Unknown action' \}, 400\);\n  \}/, 'nothing else from Admin');
+  // 2026-12-07: from the CRM, adding and deleting are refused; a manager asks Admin.
+  const crm = fn.slice(managerAt);
+  assert.match(crm, /if \(body\.action === 'create'\) return json\(\{ error: 'People are added in Admin now\.[^']*' \}, 403\);/);
+  assert.match(crm, /if \(body\.action === 'delete'\) return json\(\{ error: 'People are removed in Admin now\.[^']*' \}, 403\);/);
+  assert.ok(!crm.includes('removePerson(') && !crm.includes('createUser('), 'the CRM path cannot add or remove anyone');
 });
 
 test('Admin screen: buttons say what is missing; the CRM list can switch off and delete', () => {
@@ -55,7 +59,7 @@ test('Admin screen: buttons say what is missing; the CRM list can switch off and
   assert.match(ui, /await crmSetActive\(s\.user_id, !s\.active,/);
   assert.match(ui, /await crmDelete\(s\.user_id, moveTo \|\| null, reason\.trim\(\)\)/);
   assert.match(ui, /<option value="">Nobody: back to Assign<\/option>/);
-  assert.match(ui, /A manager cannot be deleted\. Change their role in the CRM \(Team\) first/);
+  assert.match(ui, /A manager cannot be deleted\. Change their role in Sales team first/);
   assert.match(ui, /owners=\{d\.sales\.filter\(\(o\) => o\.active && o\.role !== 'ads'\)\}/);
   assert.match(ui, /\{!self && \(/, 'never your own row');
   assert.match(ui, /d\.sales_deleted > 0/);

@@ -742,7 +742,7 @@ export const INCENTIVE_STATUS = Object.freeze({
   waiting: { label: 'Waiting for the 30-day check', cls: 'bg-amber-100 text-amber-900' },
   earned: { label: 'Earned', cls: 'bg-green-100 text-green-800' },
   cancelled: { label: 'Shop stopped paying', cls: 'bg-red-100 text-red-800' },
-  check: { label: 'Manager to confirm', cls: 'bg-blue-100 text-blue-800' },
+  check: { label: 'Admin to confirm', cls: 'bg-blue-100 text-blue-800' },
   paid: { label: 'Paid out', cls: 'bg-green-700 text-white' },
 });
 // ── Checking leads (Ads & leads executive) ──────────────────────────────────
@@ -889,6 +889,9 @@ export function passwordProblem(message) {
  *   pay    { joined_on, has_salary, has_bank } (sales_team_pay_status, or My pay)
  * -> { total, filled, missing: [label], missingMine: [label] }
  */
+/** The three sales departments (set in Admin › Sales team). */
+export const DEPT_LABEL = Object.freeze({ calling: 'Calling', field: 'Field', ads: 'Ads & leads' });
+
 export function profileChecklist({ staff, priv, pay }) {
   const p = priv || {};
   const items = [

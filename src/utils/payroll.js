@@ -230,7 +230,7 @@ export const PAY_DAY = Object.freeze({
  * Returns the draft the database expects, plus the calendar and travel days for screens.
  */
 export function computePay({
-  month, today, staff, person, rules, workRules, attendance, holidays, leaves, works, visits, incentives, advances, leaveLeft = null,
+  month, today, staff, person, rules, workRules, attendance, holidays, leaves, works, visits, incentives, advances, leaveLeft = null, expenses = [],
 }) {
   const r = payrollRules(rules);
   const m = monthOf(month);
@@ -330,6 +330,14 @@ export function computePay({
     if (tSum > 0) {
       lines.push({ kind: 'travel', label: 'Field travel', how: `${tKm} km on ${plural(travel.length, 'day')} × ${rupees(r.travel_per_km)}, at most ${rupees(r.travel_cap)} a day`, amount: tSum });
     }
+  }
+
+  // Approved expense claims are paid back (admin-people-money-forward.sql): any
+  // not yet on an approved salary, for a day up to the month's end.
+  for (const x of (expenses || []).filter((e) => e.user_id === staff?.user_id && e.day <= end).sort((a, b) => (a.day < b.day ? -1 : 1))) {
+    const what = EXPENSE_WORD[x.category] || 'Expense';
+    const note = x.note ? ` · ${String(x.note).slice(0, 80)}` : '';
+    lines.push({ kind: 'expense', label: 'Expense paid back', how: `${what} · ${dayLabel(x.day)}${note}`, amount: Math.round(Number(x.amount) || 0), expense_id: x.id });
   }
 
   const tax = profTax(person?.prof_tax, m);
@@ -471,7 +479,7 @@ export function rupeesInWords(n) {
  * leaveLeftFor(userId): paid leave carried into the month (utils/leaveBook.js),
  * else the last approved payslip's "leave left".
  */
-export function monthPays(d, { leaveLeftFor } = {}) {
+export function monthPays(d, { leaveLeftFor, expenses = [] } = {}) {
   if (!d) return [];
   const staffBy = new Map((d.staff || []).map((s) => [s.user_id, s]));
   const first = monthOf(d.month);
@@ -481,7 +489,7 @@ export function monthPays(d, { leaveLeftFor } = {}) {
     return computePay({
       month: d.month, today: d.today, staff: staffBy.get(person.user_id), person, rules: d.settings, workRules: d.work_rules,
       attendance: d.attendance, holidays: d.holidays, leaves: d.leaves, works: d.works, visits: d.visits,
-      incentives: d.incentives, advances: d.advances, leaveLeft: fromBook ?? d.leave_left?.[person.user_id] ?? null,
+      incentives: d.incentives, advances: d.advances, leaveLeft: fromBook ?? d.leave_left?.[person.user_id] ?? null, expenses,
     });
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -491,7 +499,9 @@ export const linesOf = (lines, kind) => (lines || []).filter((l) => l.kind === k
 /** A bonus or deduction added by hand. */
 export const isManualLine = (l) => l.kind === 'bonus' || l.kind === 'deduction';
 
-const LINE_ORDER = ['base', 'incentive', 'travel', 'bonus', 'advance', 'deduction', 'tax'];
+const LINE_ORDER = ['base', 'incentive', 'travel', 'expense', 'bonus', 'advance', 'deduction', 'tax'];
+/** What an expense claim was for (CRM › My pay › Claim an expense). */
+export const EXPENSE_WORD = Object.freeze({ fuel: 'Fuel', phone: 'Phone recharge', printing: 'Printing', travel: 'Bus or auto', other: 'Other' });
 /** A slip's lines in reading order (money in, then out), each with its index in the saved list. */
 export const orderedLines = (lines) => (lines || []).map((l, i) => ({ ...l, i }))
   .sort((a, b) => (LINE_ORDER.indexOf(a.kind) - LINE_ORDER.indexOf(b.kind)) || a.i - b.i);

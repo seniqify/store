@@ -96,6 +96,9 @@ const CHANGES_THE_DATABASE = [
   'supabase/crm-training-v3-ROLLBACK.sql',
   'supabase/crm-leave-salary-forward.sql',
   'supabase/crm-leave-salary-ROLLBACK.sql',
+  'supabase/admin-people-money-forward.sql',
+  'supabase/admin-people-money-verify.sql',
+  'supabase/admin-people-money-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {

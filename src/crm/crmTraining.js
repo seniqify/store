@@ -460,43 +460,43 @@ export const MODULES = Object.freeze([
       ] },
       { shot: 'mgr_incentives', h: 'Incentives', caption: 'Everyone’s paid shops and what is owed.', steps: [
         'By person: waiting, earned and paid.',
-        'Mark what is earned as paid on pay day.',
-        'Approved wins need your check after 30 days: still paying, or stopped.',
+        'Admin confirms each one after the 30-day check; earned incentives are paid with the salary.',
+        'You see them all here; confirming, cancelling and paying are done in Admin.',
       ] },
       { h: 'The rule', list: [
-        'Set in Settings: the amount per monthly and yearly shop, a higher rate for the best months, the days a shop must keep paying, the pay day.',
+        'Set by the Owner in Admin: the amount per monthly and yearly shop, a higher rate for the best months, the days a shop must keep paying, the pay day. Settings shows it.',
         'The Ads & leads team gets a small amount for each paid shop from a lead they checked, with the same 30-day rule.',
         'Each shop is checked automatically 4 days after the hold, after its renewal.',
       ] },
     ],
     mistakes: ['Approving a win without seeing the payment.', 'Paying before the 30-day check.'],
     check: { q: 'When is an incentive earned?', options: ['The day the shop pays', 'When the shop is still paying at the check after the hold', 'At the end of the year', 'When the caller asks'], answer: 1, why: 'So nobody sells to shops that cancel.' },
-    points: ['Approve only real payments', 'Earned after the 30-day check', 'Mark paid on pay day'],
+    points: ['Approve only real payments', 'Earned after the 30-day check', 'Admin pays it with the salary'],
   },
   {
     key: 'mgr_people', title: 'People: hiring, training and sign-off', minutes: 10,
-    intro: 'Add people, set their targets, see their training and sign them off when they are ready.',
+    intro: 'Ask Admin for new people, set their targets, see their training and sign them off when they are ready.',
     sections: [
       { shot: 'mgr_team', h: 'Team', caption: 'Everyone in the CRM.', steps: [
-        'Their role: calling, field, Ads & leads or manager.',
+        'Their role and department (Calling, Field, Ads & leads): set in Admin.',
         'Targets for this person; empty means the team target from Settings.',
         'Passed the exam: listen, then Sign off.',
-        'Add a person: they sign in with their email and the password you set.',
+        'Need someone new? Ask Admin for a new person at the bottom of Team. Admin adds them and gives them their login.',
       ] },
       { h: 'A new person’s first week', how: [
-        'Day 1: add them in Team (Must pass training: yes). They read their role’s modules.',
+        'Day 1: Admin adds them (training first: yes). They read their role’s modules.',
         'Day 2: role-play with you (the Practice module). They take the exam (three tries a day).',
         'Day 3 to 5: listen to their calls, join their visits, or watch them check leads.',
         'Sign them off in Team when they can work on their own.',
       ] },
       { h: 'When someone leaves', list: [
-        'Team → Can sign in: No. Their history stays.',
+        'Ask Admin to switch them off. Their history stays.',
         'Assign → their leads → give them to someone else, or follow the rules.',
       ] },
     ],
     mistakes: ['Signing off without listening to a single call.', 'Leaving the leads of someone who left with nobody.'],
     check: { q: 'A new hire passed the exam. What is next?', options: ['Nothing', 'Listen to their calls or join their visits, then sign them off in Team', 'Give them all the leads', 'Change their password'], answer: 1, why: 'The exam checks knowledge; the sign-off checks the work.' },
-    points: ['Role, targets and training in Team', 'Sign off after watching real work', 'Move leads when someone leaves'],
+    points: ['Targets and training in Team; new people from Admin', 'Sign off after watching real work', 'Move leads when someone leaves'],
   },
   {
     key: 'mgr_settings', title: 'Settings and reports', minutes: 8,
@@ -504,7 +504,7 @@ export const MODULES = Object.freeze([
     sections: [
       { shot: 'mgr_settings', h: 'Settings', caption: 'Changes apply straight away. The chips at the top jump to each part.', steps: [
         'Score: area weights (adding up to 100) and team targets for each role.',
-        'The incentive rule, with the pictures the team sees.',
+        'The incentive rule (the Owner sets it in Admin), with the pictures the team sees.',
         'Work hours, shifts and weekly offs, holidays, the training pass mark, reports.',
       ] },
       { h: 'Before each month', list: [
@@ -518,7 +518,7 @@ export const MODULES = Object.freeze([
       ] },
     ],
     mistakes: ['Changing targets in the middle of the month without telling the team.', 'Forgetting holidays: people are marked absent on them.'],
-    check: { q: 'Where do you change targets, area weights and the incentive rule?', options: ['Team', 'Settings', 'Reports', 'FAQ & help'], answer: 1, why: 'Settings holds the team’s rules; a person’s own target is in Team.' },
+    check: { q: 'Where do you change team targets and area weights?', options: ['Team', 'Settings', 'Reports', 'FAQ & help'], answer: 1, why: 'Settings holds the team’s rules; a person’s own target is in Team.' },
     points: ['Team rules in Settings; personal targets in Team', 'The 7 pm report every day'],
   },
 

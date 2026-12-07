@@ -187,17 +187,17 @@ test('adding a deleted person again brings them back', async () => {
 test('wiring: the edge function, the Team page, the service, the SQL', () => {
   const fn = read('supabase/functions/sales-staff/index.ts');
   assert.match(fn, /import \{ removePerson, restorePerson, sharedLogin(, requireNewPassword)? \} from '\.\/remove\.js';/);
-  assert.match(fn, /if \(body\.action === 'delete'\) \{\n\s+const r = await removePerson\(admin, who\.user\.id, \{ user_id: body\.user_id, move_to: body\.move_to \}\);/);
-  assert.ok(fn.indexOf("me.role !== 'manager'") < fn.indexOf("body.action === 'delete'"), 'only an active manager reaches delete');
+  // 2026-12-07: deleting is Admin's only (from: 'admin'); the CRM is refused.
+  assert.match(fn, /const r = await removePerson\(admin, inCrm \? who\.user\.id : null, \{ user_id: userId, move_to: body\.move_to \}\);/);
+  assert.ok(fn.indexOf("body.from === 'admin'") < fn.indexOf('removePerson(admin'), 'only the Admin path removes');
   assert.match(fn, /if \(already && !already\.deleted_at\) return json\(\{ error: 'This email is already in the CRM\.' \}\);/);
   const teamPage = read('src/crm/CrmTeam.jsx');
   assert.match(teamPage, /const onTeam = staff\.filter\(\(s\) => !s\.deleted_at\);/);
-  // 2026-12-03: editing and Delete moved to the person's own page (CrmTeamPerson).
   const personPage = read('src/crm/CrmTeamPerson.jsx');
-  assert.match(personPage, /const leadOwners = onTeam\.filter\(\(x\) => x\.active && x\.role !== 'ads' && x\.user_id !== s\.user_id\);/);
-  assert.match(personPage, /\{!self && s\.role !== 'manager' && !deleting && \(/);
-  assert.match(personPage, /Delete \{s\.name\} from the CRM\?/);
-  assert.match(read('src/crm/crmService.js'), /action: 'delete', user_id: userId, move_to: moveTo \|\| null/);
+  assert.ok(!/deleteStaff|Delete \{s\.name\} from the CRM\?/.test(personPage), 'no Delete in the CRM');
+  assert.match(personPage, /Moving, switching off or deleting a person is done in Admin\./);
+  assert.ok(!/action: 'delete'/.test(read('src/crm/crmService.js')));
+  assert.match(read('src/admin/adminService.js'), /fn\('sales-staff', \{ action: 'delete', from: 'admin', user_id: userId, move_to: moveTo \|\| null, reason \}\)/);
   const sql = read('supabase/crm-delete-person-forward.sql');
   assert.match(sql, /add column if not exists deleted_at timestamptz/);
   assert.match(sql, /check \(deleted_at is null or not active\)/);
@@ -206,7 +206,7 @@ test('wiring: the edge function, the Team page, the service, the SQL', () => {
 test('a sign-in the server ended: the CRM asks to sign in again; sign-out is this device only', () => {
   const svc = read('src/crm/crmService.js');
   assert.match(svc, /if \(res\.status === 401\) \{ sessionEnded\(\); throw new Error\(ENDED_TEXT\); \}/);
-  assert.equal((svc.match(/if \(error\) await fnFail\(error\);/g) || []).length, 4, 'every CRM function call');
+  assert.equal((svc.match(/if \(error\) await fnFail\(error\);/g) || []).length, 2, 'every CRM function call (new password, bot test)');
   assert.ok(!/functions\.invoke\([^\n]*\n  if \(error\) fail\(error\);/.test(svc), 'no function call left on the vague error');
   assert.match(svc, /export async function crmSignOut\(\) \{ await supabase\.auth\.signOut\(\{ scope: 'local' \}\); \}/);
   assert.match(svc, /const \{ error \} = await supabase\.auth\.getUser\(\);/);
