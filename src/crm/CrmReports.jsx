@@ -37,7 +37,7 @@ function People({ d }) {
 }
 
 export default function CrmReports() {
-  const { path } = useCrm();
+  const { path, wideManager, myDept } = useCrm();
   const [list, setList] = useState(null);
   const [today, setToday] = useState(null);
   const [err, setErr] = useState('');
@@ -65,7 +65,8 @@ export default function CrmReports() {
         </section>
       )}
 
-      {!list.length ? <Empty>No reports yet. The first daily report is made at 7 pm.</Empty> : list.map((r) => {
+      {!wideManager && <Notice kind="warn">Today’s numbers are for your {({ calling: 'Calling', field: 'Field', ads: 'Ads & leads' })[myDept] || ''} team. The saved WhatsApp reports are for the whole team, so a manager of every department sees them.</Notice>}
+      {!wideManager ? null : !list.length ? <Empty>No reports yet. The first daily report is made at 7 pm.</Empty> : list.map((r) => {
         const text = fillTemplate(r.kind === 'weekly' ? WEEKLY_TEMPLATE : DAILY_TEMPLATE, r.kind === 'weekly' ? weeklyValues(r.data) : dailyValues(r.data)).replace(/ Details: .*$/, '');
         const s = r.sent || {};
         return (

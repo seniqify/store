@@ -10,7 +10,7 @@ import { Field, Notice, Icon } from './ui.jsx';
 import { btn, card, input } from './crmStyles.js';
 
 export default function CrmRules({ unassignedIds, onAssigned }) {
-  const { staff, settings, refreshSettings, nameOf } = useCrm();
+  const { staff, settings, refreshSettings, nameOf, wideManager } = useCrm();
   const cur = settings?.auto_assign || {};
   const people = staff.filter((s) => s.active && s.role !== 'manager' && s.role !== 'ads');
   const [on, setOn] = useState(!!cur.on);
@@ -101,8 +101,9 @@ export default function CrmRules({ unassignedIds, onAssigned }) {
       </div>
 
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {!wideManager && <p className="m-0 text-[12.5px] font-bold text-amber-800">The rules are for the whole team: a manager of every department changes them. “Give out now” gives leads only to your own team.</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btn.primary} disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save rules'}</button>
+        <button type="button" className={btn.primary} disabled={busy || !wideManager} onClick={save}>{busy ? 'Saving…' : 'Save rules'}</button>
         {cur.on && unassignedIds.length > 0 && (
           <button type="button" className={btn.ghost} disabled={busy} onClick={runNow}>Give out the {unassignedIds.length} not assigned now</button>
         )}

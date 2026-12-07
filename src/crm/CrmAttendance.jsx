@@ -56,7 +56,7 @@ function downloadCsv(name, rows) {
 }
 
 export default function CrmAttendance() {
-  const { me, staff, settings } = useCrm();
+  const { me, staff, settings, wideManager } = useCrm();
   const rules = settings?.work;
   const today = istDate();
   const [ym, setYm] = useState({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) });
@@ -234,12 +234,12 @@ export default function CrmAttendance() {
                 {holidays.filter((h) => h.day >= `${ym.y}-01-01`).slice(0, 20).map((h) => (
                   <li key={h.day} className="py-2 flex items-center gap-3 text-sm">
                     <span className="w-28 font-bold text-violet-900">{shortDay(h.day)}</span><span className="flex-1">{h.name}</span>
-                    {isManager && <button type="button" className="text-[12.5px] font-bold text-red-700" onClick={() => run(() => removeHoliday(h.day))}>Remove</button>}
+                    {wideManager && <button type="button" className="text-[12.5px] font-bold text-red-700" onClick={() => run(() => removeHoliday(h.day))}>Remove</button>}
                   </li>
                 ))}
               </ul>
             )}
-            {isManager && (
+            {wideManager && (
               <div className="flex gap-2 pt-1">
                 <input aria-label="Holiday date" type="date" className={`${input} w-40`} value={hol.day} onChange={(e) => setHol({ ...hol, day: e.target.value })} />
                 <input aria-label="Holiday name" className={input} placeholder="e.g. Diwali" value={hol.name} onChange={(e) => setHol({ ...hol, name: e.target.value })} />
