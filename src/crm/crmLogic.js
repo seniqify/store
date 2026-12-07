@@ -889,6 +889,20 @@ export function passwordProblem(message) {
  *   pay    { joined_on, has_salary, has_bank } (sales_team_pay_status, or My pay)
  * -> { total, filled, missing: [label], missingMine: [label] }
  */
+/** A team lead's people: everyone whose line of managers reaches me (up to six steps), as the database counts it. */
+export function myPeople(allStaff, meId) {
+  const byId = new Map(allStaff.map((s) => [s.user_id, s]));
+  return allStaff.filter((s) => {
+    if (s.user_id === meId || s.deleted_at || !s.active) return false;
+    let up = s.reports_to;
+    for (let i = 0; i < 6 && up; i++) {
+      if (up === meId) return true;
+      up = byId.get(up)?.reports_to;
+    }
+    return false;
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** The three sales departments (set in Admin › Sales team). */
 export const DEPT_LABEL = Object.freeze({ calling: 'Calling', field: 'Field', ads: 'Ads & leads' });
 

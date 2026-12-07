@@ -178,7 +178,7 @@ export default function AdminSalesTeam() {
           <ul className="list-none m-0 p-0">{tree.loose.map((p) => <Row key={p.user_id} p={{ ...p, depth: 0 }} people={people} canChange={canChange} onDone={done} color="#fbbf24" />)}</ul>
         </Panel>
       )}
-      <p className={`m-0 text-[12.5px] ${muted}`}>A manager with a department sees and manages only that department in the CRM; a manager for every department sees everyone and sets the team’s shared rules. Team leads show who leads whom. Every change asks for a reason and goes in the audit log.</p>
+      <p className={`m-0 text-[12.5px] ${muted}`}>A manager with a department sees and manages only that department in the CRM; a manager for every department sees everyone and sets the team’s shared rules. A team lead sees their people’s day, attendance, leave, score and training in the CRM (My team); managers decide. Every change asks for a reason and goes in the audit log.</p>
     </div>
   );
 }

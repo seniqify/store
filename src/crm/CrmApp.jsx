@@ -21,6 +21,7 @@ import CrmFollowups from './CrmFollowups.jsx';
 import CrmCheckin from './CrmCheckin.jsx';
 import CrmAttendance from './CrmAttendance.jsx';
 import CrmTeam from './CrmTeam.jsx';
+import CrmMyTeam from './CrmMyTeam.jsx';
 import CrmTeamPerson from './CrmTeamPerson.jsx';
 import CrmPerformance from './CrmPerformance.jsx';
 import CrmScripts from './CrmScripts.jsx';
@@ -215,7 +216,11 @@ function Shell({ children }) {
   const { pathname } = useLocation();
   const [seenPath, setSeenPath] = useState(pathname);
   if (seenPath !== pathname) { setSeenPath(pathname); setMore(false); }
-  const items = MENUS[me.role] || MENUS.caller;
+  // A team lead also gets My team, right after their score (part 3, 2026-12-07).
+  const roleItems = MENUS[me.role] || MENUS.caller;
+  const items = me.team_lead && me.role !== 'manager'
+    ? roleItems.flatMap((x) => (x[0] === 'performance' ? [x, ['my-team', 'My team', 'team']] : [x]))
+    : roleItems;
   const tabs = items.slice(0, PHONE_TABS);
   const rest = items.slice(PHONE_TABS);
   const restBadge = rest.reduce((n, [p]) => n + (badges[p] || 0), 0);
@@ -404,6 +409,7 @@ export default function CrmApp({ base = '' }) {
           <Route path="settings" element={isManager ? <CrmSettings /> : <Navigate to={value.path()} replace />} />
           <Route path="reports" element={isManager ? <CrmReports /> : <Navigate to={value.path()} replace />} />
           <Route path="incentives" element={<CrmIncentives />} />
+          <Route path="my-team" element={me.team_lead && me.role !== 'manager' ? <CrmMyTeam /> : home} />
           <Route path="pay" element={<CrmMyPay />} />
           <Route path="pay/:month" element={<CrmMyPay />} />
           <Route path="training" element={<CrmTraining />} />
