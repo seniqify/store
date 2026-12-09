@@ -179,10 +179,11 @@ const open = (l) => l && l.stage !== 'won' && l.stage !== 'lost';
  *   later   later today
  *   fresh   new, never touched, nothing scheduled (newest first)
  *   ahead   scheduled after today
+ *   nostep  worked, but no next time set (most recently worked first)
  */
 export function buildQueue(leads, now = Date.now()) {
   const todayEnd = istInstant(addDays(istDate(now), 1));
-  const g = { now: [], later: [], fresh: [], ahead: [] };
+  const g = { now: [], later: [], fresh: [], ahead: [], nostep: [] };
   for (const l of leads || []) {
     if (!open(l)) continue;
     const t = l.next_action_at ? Date.parse(l.next_action_at) : null;
@@ -190,21 +191,24 @@ export function buildQueue(leads, now = Date.now()) {
     else if (t !== null && t < todayEnd) g.later.push(l);
     else if (t === null && !l.last_activity_at) g.fresh.push(l);
     else if (t !== null) g.ahead.push(l);
+    else g.nostep.push(l);
   }
   const by = (a, b) => Date.parse(a.next_action_at) - Date.parse(b.next_action_at);
   g.now.sort(by); g.later.sort(by); g.ahead.sort(by);
   g.fresh.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  g.nostep.sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at));
   return g;
 }
 
-/** Follow-ups by day: late, today, tomorrow, rest of the week. */
+/** Follow-ups by day: late, today, tomorrow, rest of the week; and worked leads with no next time. */
 export function followupColumns(leads, now = Date.now()) {
   const today = istDate(now);
   const tomorrow = addDays(today, 1);
   const weekEnd = addDays(today, 7);
-  const c = { late: [], today: [], tomorrow: [], week: [] };
+  const c = { late: [], today: [], tomorrow: [], week: [], none: [] };
   for (const l of leads || []) {
-    if (!open(l) || !l.next_action_at) continue;
+    if (!open(l)) continue;
+    if (!l.next_action_at) { if (l.last_activity_at && l.assigned_to) c.none.push(l); continue; }
     const d = istDate(Date.parse(l.next_action_at));
     if (d < today) c.late.push(l);
     else if (d === today) c.today.push(l);
@@ -212,7 +216,8 @@ export function followupColumns(leads, now = Date.now()) {
     else if (d <= weekEnd) c.week.push(l);
   }
   const by = (a, b) => Date.parse(a.next_action_at) - Date.parse(b.next_action_at);
-  Object.values(c).forEach((xs) => xs.sort(by));
+  [c.late, c.today, c.tomorrow, c.week].forEach((xs) => xs.sort(by));
+  c.none.sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at));
   return c;
 }
 
@@ -778,6 +783,8 @@ export const signupLink = (code) => `https://www.pocketlink.store/start?ref=${en
 // them and spot someone quiet right now. Same defaults as sales_work_rule().
 export const WORK_DEFAULTS = Object.freeze({
   on: true, from: null, gap_min: 30, idle_alert_min: 60, field_gap_min: 180,
+  // Breaks (part 7): one lunch and short breaks a day; their minutes, up to these, are not quiet time.
+  breaks: Object.freeze({ lunch_min: 30, short_min: 15, short_count: 2 }),
   min: Object.freeze({
     caller: Object.freeze({ calls: 20, hours: 4.5 }),
     ads: Object.freeze({ checks: 15, hours: 4.5 }),
@@ -789,7 +796,7 @@ export const WORK_DEFAULTS = Object.freeze({
 /** The rule in Settings (work.work_rule) over the defaults. */
 export function workRule(work) {
   const r = work?.work_rule && typeof work.work_rule === 'object' ? work.work_rule : {};
-  return { ...WORK_DEFAULTS, ...r, min: { ...WORK_DEFAULTS.min, ...(r.min || {}) } };
+  return { ...WORK_DEFAULTS, ...r, min: { ...WORK_DEFAULTS.min, ...(r.min || {}) }, breaks: { ...WORK_DEFAULTS.breaks, ...(r.breaks || {}) } };
 }
 
 /** 340 → '5 h 40 m'; 25 → '25 m'; nothing → ''. */
@@ -821,12 +828,51 @@ export function workLine(role, work, rule) {
 
 const hm = (time) => String(time || '').split(':').map(Number);
 
+// ── Breaks (part 7) ───────────────────────────────────────────────────────
+export const BREAK_LABEL = Object.freeze({ lunch: 'Lunch', short: 'Short break' });
+
+/**
+ * The break someone is on right now, from their sales_break_days row:
+ * { kind, label, since, min, allow, left, over } (minutes), or null.
+ */
+export function breakNow(brk, now = Date.now()) {
+  if (!brk?.open_kind || !brk.open_since) return null;
+  const since = Date.parse(brk.open_since);
+  if (!Number.isFinite(since)) return null;
+  const min = Math.max(0, Math.floor((now - since) / 60000));
+  const allow = Number(brk.open_allow) || 0;
+  return { kind: brk.open_kind, label: BREAK_LABEL[brk.open_kind] || 'Break', since, min, allow, left: Math.max(0, allow - min), over: Math.max(0, min - allow) };
+}
+
+/** Breaks still allowed today: { lunch: true|false, short: n, lunchMin, shortMin }. */
+export function breaksLeft(brk, rule) {
+  const b = rule?.breaks || WORK_DEFAULTS.breaks;
+  const lunchMin = Math.max(0, Number(b.lunch_min) || 0);
+  const shortMin = Math.max(0, Number(b.short_min) || 0);
+  const shortCount = shortMin > 0 ? Math.max(0, Number(b.short_count) || 0) : 0;
+  return {
+    lunch: lunchMin > 0 && !(Number(brk?.lunch_n) > 0),
+    short: Math.max(0, shortCount - (Number(brk?.short_n) || 0)),
+    lunchMin, shortMin, shortCount,
+  };
+}
+
+/** A day's breaks in one line: '45 m (lunch 30 m, 1 short) · 5 m over'. */
+export function breakLine(brk) {
+  if (!brk || !(Number(brk.breaks) > 0)) return '';
+  const parts = [];
+  if (Number(brk.lunch_n) > 0) parts.push(`lunch ${minutesLabel(brk.lunch_min)}`);
+  if (Number(brk.short_n) > 0) parts.push(`${brk.short_n} short`);
+  return `${minutesLabel(brk.total_min)}${parts.length ? ` (${parts.join(', ')})` : ''}${Number(brk.over_min) > 0 ? ` · ${minutesLabel(brk.over_min)} over` : ''}`;
+}
+
 /**
  * Someone quiet right now: in today, day not ended, inside their shift, and
  * nothing done for idle_alert_min (field: no visit for field_gap_min).
+ * Not while on a break, and counted from the end of their last break.
  * Returns { min, what, since } or null. Managers are never flagged.
  */
-export function quietNow({ staff, row, work, rule, today, now = Date.now() }) {
+export function quietNow({ staff, row, work, rule, today, brk = null, now = Date.now() }) {
   if (!staff?.active || staff.role === 'manager') return null;
   const inAt = Date.parse(row?.day_start_at || row?.first_seen_at || '');
   if (!Number.isFinite(inAt) || row?.day_end_at) return null;
@@ -836,8 +882,9 @@ export function quietNow({ staff, row, work, rule, today, now = Date.now() }) {
   const to = istInstant(today, eh || 0, em || 0);
   if (now < from || now > to) return null;
   const field = staff.role === 'field';
+  if (breakNow(brk, now)) return null;
   const last = Date.parse((field ? work?.last_visit_at : work?.last_work_at) || '') || 0;
-  const since = Math.max(inAt, from, last);
+  const since = Math.max(inAt, from, last, Date.parse(brk?.last_end || '') || 0);
   const min = Math.floor((now - since) / 60000);
   const limit = Number(field ? rule?.field_gap_min : rule?.idle_alert_min) || (field ? 180 : 60);
   if (min < limit) return null;
@@ -863,6 +910,11 @@ export function workRuleFromForm(f) {
     gap_min: Math.round(n(f?.gap_min, 5, 240, d.gap_min)),
     idle_alert_min: Math.round(n(f?.idle_alert_min, 15, 480, d.idle_alert_min)),
     field_gap_min: Math.round(n(f?.field_gap_min, 30, 600, d.field_gap_min)),
+    breaks: {
+      lunch_min: Math.round(n(f?.lunch_min, 0, 180, d.breaks.lunch_min)),
+      short_min: Math.round(n(f?.short_min, 0, 60, d.breaks.short_min)),
+      short_count: Math.round(n(f?.short_count, 0, 6, d.breaks.short_count)),
+    },
     min: {
       caller: { calls: Math.round(n(f?.caller_calls, 0, 500, 20)), hours: half(n(f?.caller_hours, 0, 12, 4.5)) },
       ads: { checks: Math.round(n(f?.ads_checks, 0, 500, 15)), hours: half(n(f?.ads_hours, 0, 12, 4.5)) },

@@ -8,7 +8,7 @@ import {
   listLeads, getLead, updateLead, listActivities, logActivity, assignLeads, photoUrl,
 } from './crmService.js';
 import {
-  STAGES, sourceLabel, SOURCES, prettyPhone, telHref, waHref, mapHref, dueLabel, istTime, shortDay, istDate,
+  STAGES, sourceLabel, SOURCES, prettyPhone, telHref, waHref, mapHref, dueLabel, istTime, shortDay, istDate, whenPresets,
 } from './crmLogic.js';
 import { Icon, Field, StagePill, Spinner, Empty, Notice, OutcomePanel } from './ui.jsx';
 import { startCallTimer, useCallTimer } from './crmCallTimer.js';
@@ -70,6 +70,10 @@ export function LeadDetail({ leadId, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
+  // With a note comes the next follow-up (part 7), so a worked lead moves on.
+  const [noteWhen, setNoteWhen] = useState('tomorrow');
+  const [notePick, setNotePick] = useState('');
+  const [loadedAt, setLoadedAt] = useState(0);
   const [nextAt, setNextAt] = useState('');
   const [callSecs, clearCall] = useCallTimer(leadId);
   const [nextText, setNextText] = useState('');
@@ -83,6 +87,9 @@ export function LeadDetail({ leadId, onChanged }) {
       setLead(l);
       setNextAt(l?.next_action_at ? toLocalInput(Date.parse(l.next_action_at)) : '');
       setNextText(l?.next_action || '');
+      const at = Date.now();
+      setLoadedAt(at);
+      setNoteWhen(l?.next_action_at && Date.parse(l.next_action_at) > at ? 'keep' : 'tomorrow');
       setHist(await listActivities(leadId));
     } catch (e) { setErr(e.message); }
   }, [leadId]);
@@ -95,6 +102,23 @@ export function LeadDetail({ leadId, onChanged }) {
 
   if (!lead) return err ? <Notice>{err}</Notice> : <Spinner />;
   const canWork = isManager || lead.assigned_to === me.user_id;
+  const isOpen = lead.stage !== 'won' && lead.stage !== 'lost';
+  const hasFuture = !!lead.next_action_at && Date.parse(lead.next_action_at) > loadedAt;
+  const NOTE_WHEN = [
+    ...(hasFuture ? [['keep', `Keep · ${dueLabel(lead.next_action_at)}`]] : []),
+    ['in2h', 'In 2 hours'], ['tomorrow', 'Tomorrow'], ['in3days', 'In 3 days'], ['nextweek', 'Next week'], ['pick', 'Pick a time'], ['none', 'No follow-up'],
+  ];
+  const addNote = () => run(async () => {
+    const p = whenPresets();
+    const at = !isOpen ? null
+      : noteWhen === 'in2h' ? Date.now() + 2 * 3600000
+      : noteWhen === 'pick' ? (notePick ? Date.parse(toInstantLocal(notePick)) : null)
+      : ['tomorrow', 'in3days', 'nextweek'].includes(noteWhen) ? p[noteWhen] : null;
+    if (isOpen && noteWhen === 'pick' && !at) throw new Error('Pick the day and time for the follow-up.');
+    await logActivity({ leadId: lead.id, kind: 'note', note, nextAt: at ? new Date(at).toISOString() : null, next: at ? 'Follow up' : null });
+    if (isOpen && noteWhen === 'none' && hasFuture) await updateLead(lead.id, { next_action_at: null, next_action: null });
+    setNote(''); setNotePick('');
+  });
 
   return (
     <div className="space-y-4">
@@ -180,9 +204,21 @@ export function LeadDetail({ leadId, onChanged }) {
       {lead.next_action_at && <p className="text-[13px] font-semibold text-gray-700">Next: {lead.next_action || 'follow up'} · {dueLabel(lead.next_action_at)}</p>}
 
       {canWork && (
-        <div className="flex gap-2">
-          <textarea aria-label="Add a note" rows={2} className={`${input} h-auto py-2`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note: what did they say?" />
-          <button type="button" className={btn.dark} disabled={busy || !note.trim()} onClick={() => run(async () => { await logActivity({ leadId: lead.id, kind: 'note', note }); setNote(''); })}>Add</button>
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <textarea aria-label="Add a note" rows={2} className={`${input} h-auto py-2`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note: what did they say?" />
+            <button type="button" className={btn.dark} disabled={busy || !note.trim()} onClick={addNote}>Add</button>
+          </div>
+          {isOpen && (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Next follow-up">
+              <span className="text-[12.5px] font-bold text-gray-600 mr-0.5">Next follow-up:</span>
+              {NOTE_WHEN.map(([k, label]) => (
+                <button key={k} type="button" aria-pressed={noteWhen === k} onClick={() => setNoteWhen(k)}
+                  className={`h-8 px-2.5 rounded-full border text-[12.5px] font-bold ${noteWhen === k ? 'border-green-700 bg-green-50 text-green-900' : 'border-gray-200 bg-white text-gray-700'}`}>{label}</button>
+              ))}
+              {noteWhen === 'pick' && <input type="datetime-local" aria-label="Follow up at" className={`${input} h-9 w-auto`} value={notePick} onChange={(e) => setNotePick(e.target.value)} />}
+            </div>
+          )}
         </div>
       )}
 

@@ -8,9 +8,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCrm, initials } from './crmContext.js';
 import {
-  attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, setDay, dayChanges, workDays, leaveBookData, myPay,
+  attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, setDay, dayChanges, workDays, leaveBookData, myPay, breakDays,
 } from './crmService.js';
-import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine } from './crmLogic.js';
+import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine, breakLine, breakNow } from './crmLogic.js';
 import { MyLeave, TeamLeave } from './CrmLeave.jsx';
 import { DayCard } from './CrmToday.jsx';
 import { Field, Spinner, Notice } from './ui.jsx';
@@ -62,6 +62,7 @@ export default function CrmAttendance() {
   const [ym, setYm] = useState({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) });
   const [rows, setRows] = useState(null);
   const [works, setWorks] = useState([]);
+  const [brks, setBrks] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [leave, setLeave] = useState([]);
   const [who, setWho] = useState(me.user_id);
@@ -80,9 +81,9 @@ export default function CrmAttendance() {
   const load = useCallback(async () => {
     const lo = first < today ? first : today;
     const hi = last > today ? last : today;
-    const [r, h, l, w, b, p, ch] = await Promise.all([attendanceBetween(lo, hi), listHolidays(), listLeave(), workDays(lo, hi), leaveBookData(),
-      isManager ? Promise.resolve(null) : myPay().catch(() => null), dayChanges(first, last)]);
-    setRows(r); setHolidays(h); setLeave(l); setWorks(w); setBook(b); setBase(p?.person?.base_monthly || 0); setChanges(ch);
+    const [r, h, l, w, b, p, ch, bk] = await Promise.all([attendanceBetween(lo, hi), listHolidays(), listLeave(), workDays(lo, hi), leaveBookData(),
+      isManager ? Promise.resolve(null) : myPay().catch(() => null), dayChanges(first, last), breakDays(lo, hi)]);
+    setRows(r); setHolidays(h); setLeave(l); setWorks(w); setBook(b); setBase(p?.person?.base_monthly || 0); setChanges(ch); setBrks(bk);
   }, [first, last, today, isManager]);
   useEffect(() => { Promise.resolve().then(load); }, [load]);
 
@@ -92,6 +93,7 @@ export default function CrmAttendance() {
     [rows, ym, today, person, holidays, leave, rules, works]);
   const rule = useMemo(() => workRule(rules), [rules]);
   const workOf = (id, day) => works.find((w) => w.staff_id === id && w.day === day) || null;
+  const brkOf = (id, day) => brks.find((x) => x.staff_id === id && x.day === day) || null;
   const holidaySet = useMemo(() => new Set(holidays.map((h) => h.day)), [holidays]);
   const shiftMonth = (d) => setYm(({ y, m }) => { const n = m + d; return n < 1 ? { y: y - 1, m: 12 } : n > 12 ? { y: y + 1, m: 1 } : { y, m: n }; });
 
@@ -100,11 +102,16 @@ export default function CrmAttendance() {
   const myRow = rows.find((r) => r.staff_id === me.user_id && r.day === today);
 
   const exportMonth = () => {
-    const header = ['Name', 'Role', ...cal.cells.filter(Boolean).map((c) => c.day), 'Working days', 'Present', 'Late', 'Half day', 'No work', 'Absent', 'Leave'];
+    const header = ['Name', 'Role', ...cal.cells.filter(Boolean).map((c) => c.day), 'Working days', 'Present', 'Late', 'Half day', 'No work', 'Absent', 'Leave', 'Days over break', 'Break minutes over'];
     const lines = staff.filter((s) => s.active).map((s) => {
       const c = monthCalendar({ year: ym.y, month: ym.m, today, staff: s, rows, holidays, leaves: leave, rules, works });
-      return [s.name, s.role, ...c.cells.filter(Boolean).map((x) => `${DAY_STATUS[x.status]?.label || ''}${x.inAt ? ` ${istTime(x.inAt)}` : ''}${x.active != null && x.inAt ? ` (${minutesLabel(x.active)} work)` : ''}`),
-        c.workingDays, c.counts.present, c.counts.late, c.counts.half, c.counts.nowork, c.counts.absent, c.counts.leave];
+      const overDays = brks.filter((x) => x.staff_id === s.user_id && x.day >= first && x.day <= last && Number(x.over_min) > 0);
+      return [s.name, s.role, ...c.cells.filter(Boolean).map((x) => {
+        const bk = brkOf(s.user_id, x.day);
+        return `${DAY_STATUS[x.status]?.label || ''}${x.inAt ? ` ${istTime(x.inAt)}` : ''}${x.active != null && x.inAt ? ` (${minutesLabel(x.active)} work)` : ''}${bk ? ` · break ${minutesLabel(bk.total_min)}${Number(bk.over_min) > 0 ? ` (${minutesLabel(bk.over_min)} over)` : ''}` : ''}`;
+      }),
+        c.workingDays, c.counts.present, c.counts.late, c.counts.half, c.counts.nowork, c.counts.absent, c.counts.leave,
+        overDays.length, overDays.reduce((a, x) => a + Number(x.over_min || 0), 0)];
     });
     downloadCsv(`attendance-${first.slice(0, 7)}.csv`, [header, ...lines]);
   };
@@ -118,16 +125,16 @@ export default function CrmAttendance() {
       </header>
       {err && <Notice>{err}</Notice>}
 
-      {!isManager && <DayCard me={me} row={myRow} onChanged={load} work={workOf(me.user_id, today)} rule={rule} />}
+      {!isManager && <DayCard me={me} row={myRow} onChanged={load} work={workOf(me.user_id, today)} rule={rule} brk={brkOf(me.user_id, today)} />}
 
       {isManager && (
         <section aria-label="Today" className={`${card} overflow-hidden`}>
           <h2 className="px-4 pt-3 pb-2 font-extrabold">Today · {shortDay(today)}</h2>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[900px]">
+            <table className="w-full text-sm min-w-[1000px]">
               <thead><tr className="text-left text-[12px] uppercase tracking-wide text-gray-500">
                 <th className="px-4 py-2 font-bold">Person</th><th className="px-2 py-2 font-bold">Today</th><th className="px-2 py-2 font-bold">Logged in</th>
-                <th className="px-2 py-2 font-bold">Day started / ended</th><th className="px-2 py-2 font-bold">Last active</th><th className="px-2 py-2 font-bold">Work today</th><th className="px-4 py-2 font-bold">Shift · weekly off</th>
+                <th className="px-2 py-2 font-bold">Day started / ended</th><th className="px-2 py-2 font-bold">Last active</th><th className="px-2 py-2 font-bold">Work today</th><th className="px-2 py-2 font-bold">Breaks</th><th className="px-4 py-2 font-bold">Shift · weekly off</th>
               </tr></thead>
               <tbody>
                 {staff.filter((s) => s.active).map((s) => {
@@ -144,6 +151,15 @@ export default function CrmAttendance() {
                       <td className="px-2 py-3 text-gray-700">{istTime(r?.last_seen_at) || '—'}</td>
                       <td className="px-2 py-3 text-[13px]">{workOf(s.user_id, today) ? workLine(s.role, workOf(s.user_id, today), rule) : '—'}
                         {s.role === 'field' && fieldGapLine(workOf(s.user_id, today), rule) && <div className="text-[12px] text-amber-800">{fieldGapLine(workOf(s.user_id, today), rule)}</div>}</td>
+                      <td className="px-2 py-3 text-[13px]">{(() => {
+                        const bk = brkOf(s.user_id, today);
+                        const on = breakNow(bk);
+                        if (!bk) return '—';
+                        return <>
+                          {on && <div className={`font-bold ${on.over ? 'text-red-700' : 'text-blue-800'}`}>On {on.label.toLowerCase()} · {minutesLabel(on.min)}{on.over ? ` (${minutesLabel(on.over)} over)` : ''}</div>}
+                          <div className={Number(bk.over_min) > 0 ? 'text-red-700 font-semibold' : 'text-gray-700'}>{breakLine(bk)}</div>
+                        </>;
+                      })()}</td>
                       <td className="px-4 py-3 text-[13px] text-gray-700">{String(s.shift_start).slice(0, 5)} – {String(s.shift_end).slice(0, 5)} · {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][s.weekly_off]}</td>
                     </tr>
                   );
@@ -188,6 +204,7 @@ export default function CrmAttendance() {
                   <span className="flex-1" />
                   <button type="button" aria-label="Close" className={btn.small} onClick={() => setPickDay(null)}>Close</button>
                 </div>
+                {brkOf(person.user_id, pickDay.day) && <div className={`text-[13px] ${Number(brkOf(person.user_id, pickDay.day).over_min) > 0 ? 'text-red-700 font-semibold' : 'text-gray-700'}`}>Breaks: {breakLine(brkOf(person.user_id, pickDay.day))}</div>}
                 {pickDay.work && <div className="text-[13px] text-gray-700">{workLine(person.role, pickDay.work, rule)}{pickDay.work.quiet_min ? ` · quiet ${minutesLabel(pickDay.work.quiet_min)}` : ''}{pickDay.work.longest_gap_min > rule.gap_min ? ` · longest gap ${istTime(pickDay.work.gap_from)} – ${istTime(pickDay.work.gap_to)}` : ''}{person.role === 'field' && fieldGapLine(pickDay.work, rule) ? ` · ${fieldGapLine(pickDay.work, rule)}` : ''}</div>}
                 {own ? <p className="m-0 text-[13px] text-gray-600">Your own days are changed by another manager.</p>
                   : future ? <p className="m-0 text-[13px] text-gray-600">This day has not come yet. Leave is asked for and approved under Leave.</p> : (

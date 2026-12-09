@@ -21,7 +21,7 @@ const DEFAULT_HOOK = 'One shop link with every product and price. Orders come to
 
 const GROUPS = [
   ['now', 'Call now', 'text-amber-700'], ['later', 'Later today', 'text-gray-700'],
-  ['fresh', 'New for you', 'text-blue-700'], ['ahead', 'Coming up', 'text-gray-500'],
+  ['fresh', 'New for you', 'text-blue-700'], ['nostep', 'Needs a next step', 'text-rose-700'], ['ahead', 'Coming up', 'text-gray-500'],
 ];
 
 export default function CrmQueue() {
@@ -47,8 +47,8 @@ export default function CrmQueue() {
   useEffect(() => { load(); }, [load]);
 
   const q = useMemo(() => buildQueue(leads || []), [leads]);
-  const order = useMemo(() => [...q.now, ...q.later, ...q.fresh, ...q.ahead], [q]);
-  const current = useMemo(() => order.find((l) => l.id === cur) || q.now[0] || q.fresh[0] || q.later[0] || q.ahead[0] || null, [order, cur, q]);
+  const order = useMemo(() => [...q.now, ...q.later, ...q.fresh, ...q.nostep, ...q.ahead], [q]);
+  const current = useMemo(() => order.find((l) => l.id === cur) || q.now[0] || q.fresh[0] || q.later[0] || q.nostep[0] || q.ahead[0] || null, [order, cur, q]);
   const [callSecs, clearCall] = useCallTimer(current?.id);
 
   useEffect(() => {
@@ -100,7 +100,7 @@ export default function CrmQueue() {
                     className={`w-full text-left px-4 py-2.5 border-t border-gray-100 flex gap-2 items-center ${current?.id === l.id ? 'bg-green-50' : 'bg-white'}`}>
                     <span className="flex-1 min-w-0"><span className="block font-bold text-[14px] truncate">{l.shop_name}</span>
                       <span className="block text-[12.5px] text-gray-500 truncate">{l.next_action || sourceLabel(l.source)}</span></span>
-                    <span className={`text-[12px] font-bold shrink-0 ${key === 'now' ? 'text-amber-700' : 'text-gray-500'}`}>{l.next_action_at ? dueLabel(l.next_action_at) : 'New'}</span>
+                    <span className={`text-[12px] font-bold shrink-0 ${key === 'now' ? 'text-amber-700' : key === 'nostep' ? 'text-rose-700' : 'text-gray-500'}`}>{l.next_action_at ? dueLabel(l.next_action_at) : key === 'nostep' ? 'No time' : 'New'}</span>
                   </button>
                 ))}
               </div>
@@ -112,7 +112,7 @@ export default function CrmQueue() {
               <div className={`${card} p-5 space-y-3`}>
                 <div className="flex flex-wrap gap-3 items-start">
                   <div className="flex-1 min-w-[220px]">
-                    <div className="text-[12px] font-extrabold uppercase tracking-wide text-amber-700">{current.next_action_at ? `${current.next_action || 'Follow up'} · ${dueLabel(current.next_action_at)}` : 'New lead'}</div>
+                    <div className="text-[12px] font-extrabold uppercase tracking-wide text-amber-700">{current.next_action_at ? `${current.next_action || 'Follow up'} · ${dueLabel(current.next_action_at)}` : current.last_activity_at ? 'Needs a next step' : 'New lead'}</div>
                     <h2 className="text-2xl font-extrabold mt-1">{current.shop_name}</h2>
                     <p className="text-sm text-gray-600">{[current.owner_name, current.business_type, current.city, sourceLabel(current.source)].filter(Boolean).join(' · ')}</p>
                   </div>

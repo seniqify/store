@@ -234,6 +234,23 @@ export async function startOrEndDay(action, loc) {
   const { error } = await supabase.rpc('sales_day', { p_action: action, p_lat: loc.lat, p_lng: loc.lng, p_acc: loc.acc ?? null });
   if (error) fail(error);
 }
+/** Start my break ('start', 'lunch' | 'short') or end it ('end'): sales_break. */
+export async function breakAction(action, kind = null) {
+  const { data, error } = await supabase.rpc('sales_break', { p_action: action, p_kind: kind });
+  if (error) sentence(error);
+  return data;
+}
+/**
+ * Breaks per person per India day (sales_break_days): how many, minutes of
+ * lunch / short breaks, minutes over the allowance, the one open now and when
+ * the last ended. A manager gets their people; anyone else only themselves.
+ * If the database does not have it yet (part 7 not run), an empty list.
+ */
+export async function breakDays(from, to) {
+  const { data, error } = await supabase.rpc('sales_break_days', { p_from: from, p_to: to });
+  if (error) return [];
+  return data || [];
+}
 export async function attendanceBetween(from, to) {
   return readAllRowsOrEmpty((c) => supabase.from('sales_attendance').select('*', c ? { count: 'exact' } : undefined)
     .gte('day', from).lte('day', to), { order: [['day', true], ['staff_id', true]] });
