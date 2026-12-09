@@ -4,11 +4,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCrm, initials } from './crmContext.js';
-import { listLeads, activitiesSince, attendanceBetween, getLocation, startOrEndDay, listLeave, listQuestions, workDays } from './crmService.js';
+import { listLeads, activitiesSince, attendanceBetween, getLocation, startOrEndDay, listLeave, listQuestions, workDays, breakAction, breakDays } from './crmService.js';
 import { pendingWins } from './crmService.js';
 import MyLinkCard from './CrmMyLink.jsx';
 import { AdsToday } from './CrmCheckLeads.jsx';
-import { istDate, istInstant, istTime, buildQueue, dueLabel, followupColumns, shortDay, leaveDates, hoursLabel, dayStatus, DAY_STATUS, workRule, workLine, quietNow, minutesLabel, fieldGapLine, roleNeed } from './crmLogic.js';
+import { istDate, istInstant, istTime, buildQueue, dueLabel, followupColumns, shortDay, leaveDates, hoursLabel, dayStatus, DAY_STATUS, workRule, workLine, quietNow, minutesLabel, fieldGapLine, roleNeed, breakNow, breaksLeft, breakLine } from './crmLogic.js';
 import { Icon, Spinner, Notice } from './ui.jsx';
 import { btn, card } from './crmStyles.js';
 
@@ -22,15 +22,29 @@ function Stat({ label, value, sub }) {
   );
 }
 
-export function DayCard({ me, row, onChanged, work, rule }) {
+export function DayCard({ me, row, onChanged, work, rule, brk = null }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  // The break clock moves on its own.
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
+  const onBreak = breakNow(brk, now);
   const act = async (action) => {
     setBusy(true); setErr('');
-    try { await startOrEndDay(action, await getLocation()); await onChanged(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    try {
+      // Ending the day ends a break that is still running.
+      if (action === 'end' && onBreak) await breakAction('end');
+      await startOrEndDay(action, await getLocation()); await onChanged();
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const takeBreak = async (action, kind) => {
+    setBusy(true); setErr('');
+    try { await breakAction(action, kind); setNow(Date.now()); await onChanged(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const started = row?.day_start_at;
   const ended = row?.day_end_at;
+  const left = breaksLeft(brk, rule);
+  const canBreak = me.role !== 'manager' && !!(started || row?.first_seen_at) && !ended && (left.lunchMin > 0 || left.shortCount > 0);
   return (
     <div className="bg-[#0f1f18] text-white rounded-2xl p-4 space-y-2">
       <div className="text-[13px] text-green-200 font-bold">{shortDay(istDate())}</div>
@@ -48,6 +62,26 @@ export function DayCard({ me, row, onChanged, work, rule }) {
         </button>
       )}
       {me.role === 'field' && !started && <p className="text-[12.5px] text-gray-300">Your location is saved when you start and end the day.</p>}
+      {onBreak ? (
+        <div className={`rounded-xl p-3 space-y-2 ${onBreak.over ? 'bg-red-500/20 ring-1 ring-red-300' : 'bg-white/10'}`}>
+          <div className="text-[14px] font-extrabold">On {onBreak.label.toLowerCase()} since {istTime(new Date(onBreak.since).toISOString())}</div>
+          <div className={`text-[13px] font-semibold ${onBreak.over ? 'text-red-200' : 'text-green-100'}`}>
+            {onBreak.over ? `${minutesLabel(onBreak.over)} over your ${onBreak.allow} minutes` : `${minutesLabel(onBreak.left)} left of ${onBreak.allow} minutes`}
+          </div>
+          <button type="button" disabled={busy} onClick={() => takeBreak('end')}
+            className="inline-flex items-center justify-center w-full h-11 rounded-xl text-sm font-bold bg-white text-gray-900 disabled:opacity-60">I'm back</button>
+        </div>
+      ) : canBreak && (
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={busy || !left.lunch} onClick={() => takeBreak('start', 'lunch')}
+              className="h-11 rounded-xl text-[13px] font-bold border border-white/25 bg-white/10 disabled:opacity-40">{left.lunch ? `Lunch · ${left.lunchMin} m` : 'Lunch taken'}</button>
+            <button type="button" disabled={busy || !left.short} onClick={() => takeBreak('start', 'short')}
+              className="h-11 rounded-xl text-[13px] font-bold border border-white/25 bg-white/10 disabled:opacity-40">{left.short ? `Short break · ${left.shortMin} m (${left.short} left)` : 'No short break left'}</button>
+          </div>
+          <p className="text-[12px] text-gray-300">Breaks today: {breakLine(brk) || 'none yet'}. Break time is not counted as quiet time.</p>
+        </div>
+      )}
       {err && <Notice>{err}</Notice>}
     </div>
   );
@@ -63,16 +97,17 @@ export default function CrmToday() {
   const [loadedAt, setLoadedAt] = useState(0);
   const [wins, setWins] = useState([]);
   const [works, setWorks] = useState([]);
+  const [brks, setBrks] = useState([]);
   const [notify, setNotify] = useState(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
   const today = istDate();
   const isManager = me.role === 'manager';
 
   const load = useCallback(async () => {
     const monthStart = `${today.slice(0, 8)}01`;
-    const [ls, as, at, lv, q, wk] = await Promise.all([
-      listLeads(), activitiesSince(new Date(istInstant(monthStart)).toISOString()), attendanceBetween(today, today), listLeave(), listQuestions(), workDays(today, today),
+    const [ls, as, at, lv, q, wk, bk] = await Promise.all([
+      listLeads(), activitiesSince(new Date(istInstant(monthStart)).toISOString()), attendanceBetween(today, today), listLeave(), listQuestions(), workDays(today, today), breakDays(today, today),
     ]);
-    setLeads(ls); setActs(as); setAtt(at); setLeave(lv); setQs(q); setWorks(wk); setLoadedAt(Date.now());
+    setLeads(ls); setActs(as); setAtt(at); setLeave(lv); setQs(q); setWorks(wk); setBrks(bk); setLoadedAt(Date.now());
     if (me.role === 'manager') setWins(await pendingWins());
   }, [today, me.role]);
   useEffect(() => { Promise.resolve().then(load); }, [load]);
@@ -95,22 +130,24 @@ export default function CrmToday() {
     const won = acts.filter((a) => a.staff_id === s.user_id && a.kind === 'stage' && a.outcome === 'won').length;
     const status = dayStatus({ day: today, today, staff: s, row, holidays: new Set(), leaveDays: new Set(), rules: settings?.work });
     const work = works.find((w) => w.staff_id === s.user_id && w.day === today) || null;
-    const quiet = quietNow({ staff: s, row, work, rule, today, now: loadedAt });
+    const brk = brks.find((b) => b.staff_id === s.user_id && b.day === today) || null;
+    const quiet = quietNow({ staff: s, row, work, rule, today, brk, now: loadedAt });
+    const onBreak = breakNow(brk, loadedAt);
     return {
-      s, row, late, won, status, work, quiet,
+      s, row, late, won, status, work, quiet, brk, onBreak,
       calls: count(mine, (a) => a.kind === 'call'),
       picked: count(mine, (a) => a.kind === 'call' && !['no_answer', 'wrong_number'].includes(a.outcome)),
       visits: count(mine, (a) => a.kind === 'visit'),
       checked: count(mine, (a) => a.kind === 'system' && String(a.outcome || '').startsWith('checked_')),
     };
-  }), [staff, todayActs, att, leads, acts, dayStart, today, settings, works, rule, loadedAt]);
+  }), [staff, todayActs, att, leads, acts, dayStart, today, settings, works, rule, loadedAt, brks]);
 
   if (!leads) return <Spinner />;
 
   if (me.role === 'ads') {
     const row = att.find((r) => r.staff_id === me.user_id && r.day === today);
     return (
-      <AdsToday dayCard={<DayCard me={me} row={row} onChanged={load} work={works.find((w) => w.staff_id === me.user_id) || null} rule={rule} />} todayActs={todayActs}
+      <AdsToday dayCard={<DayCard me={me} row={row} onChanged={load} work={works.find((w) => w.staff_id === me.user_id) || null} rule={rule} brk={brks.find((b) => b.staff_id === me.user_id) || null} />} todayActs={todayActs}
         trainingNotice={me.must_train && !me.qualified_at && settings?.training?.gate !== false && (
           <Link to={path('training')} className="block no-underline"><Notice kind="warn"><b>Start here: your training.</b> Short modules for your role, with screenshots, and a short exam. Check leads opens when you pass.</Notice></Link>
         )} />
@@ -126,7 +163,7 @@ export default function CrmToday() {
     return (
       <div className="px-4 lg:px-7 py-5 max-w-3xl space-y-4">
         <h1 className="text-2xl font-extrabold">Hi {me.name.split(' ')[0]}</h1>
-        <DayCard me={me} row={row} onChanged={load} work={works.find((w) => w.staff_id === me.user_id) || null} rule={rule} />
+        <DayCard me={me} row={row} onChanged={load} work={works.find((w) => w.staff_id === me.user_id) || null} rule={rule} brk={brks.find((b) => b.staff_id === me.user_id) || null} />
         {me.must_train && !me.qualified_at && settings?.training?.gate !== false && (
           <Link to={path('training')} className="block no-underline"><Notice kind="warn"><b>Start here: your training.</b> Short modules for your role, with screenshots, and a short exam. {me.role === 'field' ? 'Check-ins open' : 'The call queue opens'} when you pass.</Notice></Link>
         )}
@@ -207,7 +244,7 @@ export default function CrmToday() {
                 <th className="px-2 py-2 font-bold">Calls / visits / checks</th><th className="px-2 py-2 font-bold">Late follow-ups</th><th className="px-4 py-2 font-bold">Won this month</th>
               </tr></thead>
               <tbody>
-                {perPerson.map(({ s, row, late: lt, won, calls, picked, visits, checked, status, work, quiet }) => (
+                {perPerson.map(({ s, row, late: lt, won, calls, picked, visits, checked, status, work, quiet, brk, onBreak }) => (
                   <tr key={s.user_id} className="border-t border-gray-100">
                     <td className="px-4 py-3"><div className="flex items-center gap-2.5">
                       <span aria-hidden="true" className="w-8 h-8 rounded-full bg-blue-100 text-blue-800 grid place-items-center text-[11px] font-extrabold">{initials(s.name)}</span>
@@ -217,6 +254,8 @@ export default function CrmToday() {
                       <div className="text-[12.5px] text-gray-600 mt-1">{row ? `In ${istTime(row.day_start_at || row.first_seen_at)} · last ${istTime(row.last_seen_at)}` : '—'}</div>
                       {work && <div className="text-[12.5px] text-gray-800 font-semibold mt-0.5">Active {minutesLabel(work.active_min)}{work.last_work_at ? ` · last work ${istTime(work.last_work_at)}` : ''}</div>}
                       {quiet && <div className="text-[12.5px] text-amber-800 font-bold mt-0.5">{quiet.what === 'no visit' ? 'No visit' : 'Quiet'} for {minutesLabel(quiet.min)}</div>}
+                      {onBreak && <div className={`text-[12.5px] font-bold mt-0.5 ${onBreak.over ? 'text-red-700' : 'text-blue-800'}`}>On {onBreak.label.toLowerCase()} · {minutesLabel(onBreak.min)}{onBreak.over ? ` (${minutesLabel(onBreak.over)} over)` : ''}</div>}
+                      {!onBreak && breakLine(brk) && <div className={`text-[12.5px] mt-0.5 ${Number(brk.over_min) > 0 ? 'text-red-700 font-semibold' : 'text-gray-600'}`}>Breaks {breakLine(brk)}</div>}
                       {s.role === 'field' && fieldGapLine(work, rule) && <div className="text-[12.5px] text-amber-800 mt-0.5">{fieldGapLine(work, rule)}</div>}
                     </td>
                     <td className="px-2 py-3 font-semibold">{s.role === 'field' ? `${visits} visits` : s.role === 'ads' ? `${checked} leads checked` : `${calls} calls · ${picked} picked up`}</td>
@@ -267,6 +306,11 @@ export default function CrmToday() {
               <Link to={path('followups')} className={btn.small}>See</Link>
             </div>
           ))}
+          {perPerson.filter((p) => p.onBreak?.over || (!p.onBreak && Number(p.brk?.over_min) > 0)).map((p) => (
+            <div key={`b-${p.s.user_id}`} className="border border-red-200 bg-red-50 rounded-xl p-3 text-sm">
+              <b>{p.s.name}</b>: {p.onBreak ? `on ${p.onBreak.label.toLowerCase()} ${minutesLabel(p.onBreak.over)} over the ${p.onBreak.allow} minutes` : `breaks ${minutesLabel(p.brk.over_min)} over today`}
+            </div>
+          ))}
           {perPerson.filter((p) => p.quiet).map((p) => (
             <div key={`q-${p.s.user_id}`} className="border border-amber-200 bg-amber-50 rounded-xl p-3 text-sm">
               <b>{p.s.name}</b>: {p.quiet.what} for {minutesLabel(p.quiet.min)} <span className="text-amber-800">(since {istTime(new Date(p.quiet.since).toISOString())})</span>
@@ -275,7 +319,7 @@ export default function CrmToday() {
           {perPerson.filter((p) => p.status === 'today' && p.s.role !== 'manager').map((p) => (
             <div key={`in-${p.s.user_id}`} className="border border-gray-200 rounded-xl p-3 text-sm"><b>{p.s.name}</b> has not logged in today.</div>
           ))}
-          {!unassigned && !wins.length && !pendingLeave.length && !waitingQs.length && !notCalled && !perPerson.some((p) => p.late >= 3 || p.quiet) && <p className="text-sm text-gray-500">All clear.</p>}
+          {!unassigned && !wins.length && !pendingLeave.length && !waitingQs.length && !notCalled && !perPerson.some((p) => p.late >= 3 || p.quiet || p.onBreak?.over || (!p.onBreak && Number(p.brk?.over_min) > 0)) && <p className="text-sm text-gray-500">All clear.</p>}
         </section>
       </div>
     </div>

@@ -96,7 +96,7 @@ test('follow-up board and even split', () => {
     { id: 'e', stage: 'demo', next_action_at: '2026-12-15T05:00:00Z' },
     { id: 'f', stage: 'won', next_action_at: '2026-11-20T05:00:00Z' },
   ], NOW);
-  assert.deepEqual(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.map((l) => l.id)])), { late: ['a'], today: ['b'], tomorrow: ['c'], week: ['d'] });
+  assert.deepEqual(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v.map((l) => l.id)])), { late: ['a'], today: ['b'], tomorrow: ['c'], week: ['d'], none: [] });
   assert.deepEqual(splitEvenly(['1', '2', '3', '4', '5'], ['s', 'a', 'p']), { s: ['1', '4'], a: ['2', '5'], p: ['3'] });
   assert.deepEqual(splitEvenly(['1'], []), {});
 });

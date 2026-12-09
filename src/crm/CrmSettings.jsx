@@ -80,6 +80,7 @@ function SettingsForm() {
       on: r.on !== false, from: r.from || addDays(istDate(), 1), gap_min: String(r.gap_min), idle_alert_min: String(r.idle_alert_min), field_gap_min: String(r.field_gap_min),
       caller_calls: String(r.min.caller?.calls ?? 20), caller_hours: String(r.min.caller?.hours ?? 4.5),
       ads_checks: String(r.min.ads?.checks ?? 15), ads_hours: String(r.min.ads?.hours ?? 4.5), field_visits: String(r.min.field?.visits ?? 3),
+      lunch_min: String(r.breaks?.lunch_min ?? 30), short_min: String(r.breaks?.short_min ?? 15), short_count: String(r.breaks?.short_count ?? 2),
     };
   });
   // People
@@ -172,6 +173,13 @@ function SettingsForm() {
             <Field label="Field: no visit for (min)" htmlFor="wr-fg" hint="Flag a gap this long"><input id="wr-fg" type="number" min="30" max="600" className={input} value={wr.field_gap_min} onChange={(e) => setWr({ ...wr, field_gap_min: e.target.value })} /></Field>
           </div>
           <p className="text-[12.5px] text-gray-500">Managers have no minimum. “Half day under (hours)” above applies only to days before the start date.</p>
+          <h4 className="font-extrabold text-[14px] pt-1">Breaks</h4>
+          <p className="text-[13px] text-gray-600">Everyone gets one lunch and a few short breaks a day, from their Today screen. Break minutes up to these are not quiet time; anything longer is, and shows as over on Today and Attendance.</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <Field label="Lunch (min)" htmlFor="wr-lunch" hint="0 = no lunch break"><input id="wr-lunch" type="number" min="0" max="180" className={input} value={wr.lunch_min} onChange={(e) => setWr({ ...wr, lunch_min: e.target.value })} /></Field>
+            <Field label="Short break (min)" htmlFor="wr-short"><input id="wr-short" type="number" min="0" max="60" className={input} value={wr.short_min} onChange={(e) => setWr({ ...wr, short_min: e.target.value })} /></Field>
+            <Field label="Short breaks a day" htmlFor="wr-shortn"><input id="wr-shortn" type="number" min="0" max="6" className={input} value={wr.short_count} onChange={(e) => setWr({ ...wr, short_count: e.target.value })} /></Field>
+          </div>
         </div>
         {msg.work && <Notice kind={msg.work.kind}>{msg.work.text}</Notice>}
         <div className="flex flex-wrap gap-2">
