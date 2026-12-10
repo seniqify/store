@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCrm, initials } from './crmContext.js';
 import {
-  attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, setDay, dayChanges, workDays, leaveBookData, myPay, breakDays,
+  attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, setDay, dayChanges, workDays, leaveBookData, myPay, breakDays, teamPayStatus,
 } from './crmService.js';
 import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine, breakLine, breakNow, lateStarts, EXCUSE_REASONS, noStartTap } from './crmLogic.js';
 import { MyLeave, TeamLeave } from './CrmLeave.jsx';
@@ -75,6 +75,8 @@ export default function CrmAttendance() {
   const [book, setBook] = useState(null);
   const [base, setBase] = useState(0);
   const [changes, setChanges] = useState([]);
+  // Joining days (Admin › Salary setup): days before them show "Before joining", as on the payslip.
+  const [joined, setJoined] = useState({});
   const isManager = me.role === 'manager';
 
   const first = `${ym.y}-${String(ym.m).padStart(2, '0')}-01`;
@@ -83,14 +85,17 @@ export default function CrmAttendance() {
   const load = useCallback(async () => {
     const lo = first < today ? first : today;
     const hi = last > today ? last : today;
-    const [r, h, l, w, b, p, ch, bk] = await Promise.all([attendanceBetween(lo, hi), listHolidays(), listLeave(), workDays(lo, hi), leaveBookData(),
-      isManager ? Promise.resolve(null) : myPay().catch(() => null), dayChanges(first, last), breakDays(lo, hi)]);
+    const [r, h, l, w, b, p, ch, bk, tp] = await Promise.all([attendanceBetween(lo, hi), listHolidays(), listLeave(), workDays(lo, hi), leaveBookData(),
+      isManager ? Promise.resolve(null) : myPay().catch(() => null), dayChanges(first, last), breakDays(lo, hi),
+      isManager ? teamPayStatus().catch(() => []) : Promise.resolve([])]);
     setRows(r); setHolidays(h); setLeave(l); setWorks(w); setBook(b); setBase(p?.person?.base_monthly || 0); setChanges(ch); setBrks(bk);
-  }, [first, last, today, isManager]);
+    setJoined(Object.fromEntries([...(tp || []).map((x) => [x.user_id, x.joined_on]), ...(p?.person?.joined_on ? [[me.user_id, p.person.joined_on]] : [])].filter(([, d]) => d)));
+  }, [first, last, today, isManager, me.user_id]);
   useEffect(() => { Promise.resolve().then(load); }, [load]);
+  const team = useMemo(() => staff.map((s) => ({ ...s, joined_on: joined[s.user_id] || null })), [staff, joined]);
 
   const run = async (fn) => { setErr(''); try { await fn(); await load(); } catch (e) { setErr(e.message); } };
-  const person = staff.find((s) => s.user_id === who) || me;
+  const person = useMemo(() => team.find((s) => s.user_id === who) || { ...me, joined_on: joined[me.user_id] || null }, [team, who, me, joined]);
   const cal = useMemo(() => (rows ? monthCalendar({ year: ym.y, month: ym.m, today, staff: person, rows, holidays, leaves: leave, rules, works }) : null),
     [rows, ym, today, person, holidays, leave, rules, works]);
   const rule = useMemo(() => workRule(rules), [rules]);
@@ -101,9 +106,9 @@ export default function CrmAttendance() {
   // already their department), never themselves.
   const lateList = useMemo(() => {
     if (!isManager || !rows) return [];
-    const people = staff.filter((s) => s.active && s.user_id !== me.user_id);
+    const people = team.filter((s) => s.active && s.user_id !== me.user_id);
     return lateStarts({ year: ym.y, month: ym.m, today, people, rows, works, leaves: leave, holidays, rules });
-  }, [isManager, rows, staff, me.user_id, ym, today, works, leave, holidays, rules]);
+  }, [isManager, rows, team, me.user_id, ym, today, works, leave, holidays, rules]);
   const shiftMonth = (d) => setYm(({ y, m }) => { const n = m + d; return n < 1 ? { y: y - 1, m: 12 } : n > 12 ? { y: y + 1, m: 1 } : { y, m: n }; });
 
   if (!rows || !cal) return <Spinner />;
@@ -112,7 +117,7 @@ export default function CrmAttendance() {
 
   const exportMonth = () => {
     const header = ['Name', 'Role', ...cal.cells.filter(Boolean).map((c) => c.day), 'Working days', 'Present', 'Late', 'Half day', 'No work', 'Absent', 'Leave', 'Days over break', 'Break minutes over'];
-    const lines = staff.filter((s) => s.active).map((s) => {
+    const lines = team.filter((s) => s.active).map((s) => {
       const c = monthCalendar({ year: ym.y, month: ym.m, today, staff: s, rows, holidays, leaves: leave, rules, works });
       const overDays = brks.filter((x) => x.staff_id === s.user_id && x.day >= first && x.day <= last && Number(x.over_min) > 0);
       return [s.name, s.role, ...c.cells.filter(Boolean).map((x) => {
@@ -146,7 +151,7 @@ export default function CrmAttendance() {
                 <th className="px-2 py-2 font-bold">Day started / ended</th><th className="px-2 py-2 font-bold">Last active</th><th className="px-2 py-2 font-bold">Work today</th><th className="px-2 py-2 font-bold">Breaks</th><th className="px-4 py-2 font-bold">Shift · weekly off</th>
               </tr></thead>
               <tbody>
-                {staff.filter((s) => s.active).map((s) => {
+                {team.filter((s) => s.active).map((s) => {
                   const r = rows.find((x) => x.staff_id === s.user_id && x.day === today);
                   const st = dayStatus({ day: today, today, staff: s, row: r, holidays: holidaySet, leaveDays: leaveDaySet(leave, s.user_id), rules, work: workOf(s.user_id, today) });
                   const ns = !r?.status_override && noStartTap({ day: today, row: r, work: workOf(s.user_id, today), rules });
@@ -247,7 +252,8 @@ export default function CrmAttendance() {
                 </div>
                 {brkOf(person.user_id, pickDay.day) && <div className={`text-[13px] ${Number(brkOf(person.user_id, pickDay.day).over_min) > 0 ? 'text-red-700 font-semibold' : 'text-gray-700'}`}>Breaks: {breakLine(brkOf(person.user_id, pickDay.day))}</div>}
                 {pickDay.work && <div className="text-[13px] text-gray-700">{workLine(person.role, pickDay.work, rule)}{pickDay.work.quiet_min ? ` · quiet ${minutesLabel(pickDay.work.quiet_min)}` : ''}{pickDay.work.longest_gap_min > rule.gap_min ? ` · longest gap ${istTime(pickDay.work.gap_from)} – ${istTime(pickDay.work.gap_to)}` : ''}{person.role === 'field' && fieldGapLine(pickDay.work, rule) ? ` · ${fieldGapLine(pickDay.work, rule)}` : ''}</div>}
-                {own ? <p className="m-0 text-[13px] text-gray-600">Your own days are changed by another manager.</p>
+                {pickDay.status === 'not_joined' ? <p className="m-0 text-[13px] text-gray-600">Before {person.name.split(' ')[0]}’s joining day ({shortDay(String(person.joined_on).slice(0, 10))}): not counted and not paid. The joining day is set in Admin › Salary setup.</p>
+                  : own ? <p className="m-0 text-[13px] text-gray-600">Your own days are changed by another manager.</p>
                   : future ? <p className="m-0 text-[13px] text-gray-600">This day has not come yet. Leave is asked for and approved under Leave.</p> : (
                     <>
                       <Field label="Why are you changing it? (kept, and the person sees it)" htmlFor="day-why">

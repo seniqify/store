@@ -246,6 +246,7 @@ export const DAY_STATUS = Object.freeze({
   off: { label: 'Weekly off', cls: 'bg-gray-100 text-gray-700' },
   future: { label: '', cls: 'bg-white text-gray-500 border border-dashed border-gray-300' },
   before: { label: 'Not started', cls: 'bg-gray-50 text-gray-400' },
+  not_joined: { label: 'Before joining', cls: 'bg-gray-50 text-gray-400' },
   today: { label: 'Not in yet', cls: 'bg-white text-gray-700 border border-gray-300' },
 });
 
@@ -257,7 +258,9 @@ const minutesOf = (time) => {
 /**
  * One person's status on one India date.
  * row: their sales_attendance row for that day (or null).
- * Days before the person was added to the CRM are 'before' and never count.
+ * Days before their joining day (staff.joined_on, from Admin › Salary setup, when
+ * known) are 'not_joined'; days before they were added to the CRM are 'before'.
+ * Neither counts (pay: not paid before joining; paid after it but before the CRM).
  * Order: manager's override > before they started > weekly off > holiday > approved leave >
  * future > no login (today: not in yet; earlier: absent) > late > half day > present.
  * work: their sales_work_days row for that day. Once the work rule applies to
@@ -322,6 +325,8 @@ export function dayClock({ row, staff, day, now = Date.now() }) {
 }
 
 export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, work }) {
+  // Before their joining day nothing counts, as on the payslip (not even a mark by hand).
+  if (staff?.joined_on && day < String(staff.joined_on).slice(0, 10)) return 'not_joined';
   if (row?.status_override) return row.status_override;
   const start = staff?.created_at ? istDate(Date.parse(staff.created_at)) : '';
   if (start && day < start) return 'before';
@@ -442,11 +447,11 @@ export function monthCalendar({ year, month, today, staff, rows, holidays, leave
       // Real work on a weekly off or a holiday (a day that is over).
       if ((status === 'off' || status === 'holiday') && day < today && (work?.level === 'full' || work?.level === 'half')) { dayOff = status; status = 'off_worked'; }
       // Half-day leave: the other half is judged as usual.
-      else if (halves.has(day) && !['off', 'holiday', 'before', 'leave'].includes(status)) { under = status; status = 'leave_half'; }
+      else if (halves.has(day) && !['off', 'holiday', 'before', 'not_joined', 'leave'].includes(status)) { under = status; status = 'leave_half'; }
     }
     if (counts[status] !== undefined) counts[status]++;
     if (status === 'leave_half' && WORKED.includes(under)) counts.half_worked++;
-    const isWorking = !['off', 'holiday', 'before', 'off_worked'].includes(status);
+    const isWorking = !['off', 'holiday', 'before', 'not_joined', 'off_worked'].includes(status);
     if (isWorking) workingDays++;
     if (isWorking && day <= today && status !== 'today' && !(status === 'leave_half' && (under === 'today' || under === 'future'))) workedSoFar++;
     if (status === 'leave' && day <= today) leaveSoFar++;
