@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdmin } from './adminContext.js';
-import { salesTeam, salesPersonSet, crmNewPassword, crmSetActive } from './adminService.js';
-import { canDo, SALES_ROLE, DEPARTMENTS, deptOf, deptOfRole, levelOf, teamTree, bossesFor } from './adminLogic.js';
+import { salesTeam, salesPersonSet, crmNewPassword, crmSetActive, managerDepartmentsSet } from './adminService.js';
+import { canDo, SALES_ROLE, DEPARTMENTS, deptOf, deptOfRole, levelOf, teamTree, bossesFor, deptsOf, deptWords } from './adminLogic.js';
+import ManagerDepts from './ManagerDepts.jsx';
 import { dateLabel } from '../utils/payroll.js';
 import { Chip, Icon, Panel, Spinner, Notice, Empty } from './ui.jsx';
 import { btn, input, label, muted } from './adminStyles.js';
@@ -17,34 +18,40 @@ const LEVEL_TONE = { Manager: 'info', 'Team lead': 'warn', Executive: 'off' };
 function Editor({ p, people, onDone, onClose }) {
   const [f, setF] = useState(() => ({
     level: levelOf(p), department: p.department || (p.role === 'manager' ? '' : deptOfRole(p.role)), reportsTo: p.reports_to || '', why: '',
+    depts: p.role === 'manager' ? deptsOf(p) : [],
   }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const dept = f.level === 'Manager' ? (f.department || null) : (f.department || 'calling');
+  // A manager runs the ticked departments (none ticked: every department); the first is their department.
+  const dept = f.level === 'Manager' ? (f.depts[0] || null) : (f.department || 'calling');
   const role = f.level === 'Manager' ? 'manager' : deptOf(dept)?.role || 'caller';
   const bosses = bossesFor(people, dept, p.user_id);
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
     try {
       await salesPersonSet(p.user_id, { department: dept, role, teamLead: f.level === 'Team lead', reportsTo: f.reportsTo || null }, f.why.trim());
-      await onDone(`${p.name} is now ${f.level === 'Manager' ? 'a manager' : f.level === 'Team lead' ? 'a team lead' : 'an executive'}${dept ? ` in ${deptOf(dept).label}` : ' for every department'}.`);
+      const many = f.level === 'Manager' && f.depts.length > 1;
+      if (many) await managerDepartmentsSet(p.user_id, f.depts, f.why.trim());
+      await onDone(`${p.name} is now ${f.level === 'Manager' ? 'a manager' : f.level === 'Team lead' ? 'a team lead' : 'an executive'}${many ? ` for ${deptWords(f.depts)}` : dept ? ` in ${deptOf(dept).label}` : ' for every department'}.`);
     } catch (x) { setErr(x.message); setBusy(false); }
   };
   const id = p.user_id.slice(0, 8);
   return (
     <form onSubmit={save} className="mx-3 mb-3 p-3 rounded-xl bg-[#0e1612] border border-[#2b3b32] grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
       <div><label className={label} htmlFor={`lv-${id}`}>Role</label>
-        <select id={`lv-${id}`} className={input} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value, reportsTo: '' })}>{['Executive', 'Team lead', 'Manager'].map((x) => <option key={x}>{x}</option>)}</select></div>
-      <div><label className={label} htmlFor={`dp-${id}`}>Department</label>
-        <select id={`dp-${id}`} className={input} value={f.level === 'Manager' ? f.department : dept} onChange={(e) => setF({ ...f, department: e.target.value, reportsTo: '' })}>
-          {f.level === 'Manager' && <option value="">Every department</option>}
-          {DEPARTMENTS.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
-        </select></div>
+        <select id={`lv-${id}`} className={input} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value, reportsTo: '', depts: e.target.value === 'Manager' && p.role !== 'manager' && !f.depts.length ? [f.department || 'calling'] : f.depts })}>{['Executive', 'Team lead', 'Manager'].map((x) => <option key={x}>{x}</option>)}</select></div>
+      {f.level !== 'Manager' && (
+        <div><label className={label} htmlFor={`dp-${id}`}>Department</label>
+          <select id={`dp-${id}`} className={input} value={dept} onChange={(e) => setF({ ...f, department: e.target.value, reportsTo: '' })}>
+            {DEPARTMENTS.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
+          </select></div>
+      )}
       <div><label className={label} htmlFor={`rt-${id}`}>Reports to</label>
         <select id={`rt-${id}`} className={input} value={f.reportsTo} onChange={(e) => setF({ ...f, reportsTo: e.target.value })}>
           <option value="">Nobody (top of the department)</option>
           {bosses.map((b) => <option key={b.user_id} value={b.user_id}>{b.name} · {levelOf(b)}</option>)}
         </select></div>
+      {f.level === 'Manager' && <div className="col-span-full"><span className={label}>Departments they run (tick one or more)</span><ManagerDepts value={f.depts} onChange={(v) => setF({ ...f, depts: v, reportsTo: '' })} /></div>}
       <div className="col-span-full"><label className={label} htmlFor={`why-${id}`}>Reason (goes in the audit log)</label>
         <input id={`why-${id}`} className={input} value={f.why} onChange={(e) => setF({ ...f, why: e.target.value })} placeholder="e.g. Leads the Solapur callers from Monday" /></div>
       {err && <div className="col-span-full"><Notice>{err}</Notice></div>}
@@ -72,7 +79,7 @@ function Row({ p, people, canChange, onDone, color }) {
         <span aria-hidden="true" className="w-8 h-8 shrink-0 rounded-full grid place-items-center text-[11.5px] font-extrabold" style={{ background: p.depth ? '#1b2620' : '#173a2b', color: '#d1fae5', boxShadow: p.depth ? 'none' : `inset 0 0 0 2px ${color}` }}>{p.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</span>
         <span className="flex-1 min-w-0">
           <b className={`block text-[14px] truncate ${p.active ? '' : 'line-through opacity-60'}`}>{p.name}</b>
-          <span className={`block text-[12.5px] truncate ${muted}`}>{SALES_ROLE[p.role] || p.role}{boss ? ` · reports to ${boss.name.split(' ')[0]}` : ''}{p.joined_on ? ` · joined ${dateLabel(p.joined_on)}` : ''}</span>
+          <span className={`block text-[12.5px] truncate ${muted}`}>{SALES_ROLE[p.role] || p.role}{p.role === 'manager' && deptsOf(p).length > 1 ? ` · runs ${deptWords(deptsOf(p))}` : ''}{boss ? ` · reports to ${boss.name.split(' ')[0]}` : ''}{p.joined_on ? ` · joined ${dateLabel(p.joined_on)}` : ''}</span>
           <span className="flex gap-1.5 flex-wrap mt-1.5">
             <Chip tone={LEVEL_TONE[level]}>{level}</Chip>
             {!p.active && <Chip tone="off">Switched off</Chip>}
@@ -178,7 +185,7 @@ export default function AdminSalesTeam() {
           <ul className="list-none m-0 p-0">{tree.loose.map((p) => <Row key={p.user_id} p={{ ...p, depth: 0 }} people={people} canChange={canChange} onDone={done} color="#fbbf24" />)}</ul>
         </Panel>
       )}
-      <p className={`m-0 text-[12.5px] ${muted}`}>A manager with a department sees and manages only that department in the CRM; a manager for every department sees everyone and sets the team’s shared rules. A team lead sees their people’s day, attendance, leave, score and training in the CRM (My team); managers decide. Every change asks for a reason and goes in the audit log.</p>
+      <p className={`m-0 text-[12.5px] ${muted}`}>A manager sees and manages only the departments they run in the CRM (one or more, like Calling and Field); a manager for every department sees everyone and sets the team’s shared rules. A team lead sees their people’s day, attendance, leave, score and training in the CRM (My team); managers decide. Every change asks for a reason and goes in the audit log.</p>
     </div>
   );
 }

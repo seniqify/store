@@ -106,6 +106,8 @@ export const crmDelete = (userId, moveTo, reason) => fn('sales-staff', { action:
 // ── Sales team, requests, incentives: Admin only (admin-people-money-forward.sql) ──
 /** { can_change, people: [...], waiting } */
 export const salesTeam = () => rpc('admin_sales_team');
+/** A manager who runs two or three departments (part 10); one department or every department goes through salesPersonSet. */
+export const managerDepartmentsSet = (userId, departments, reason) => rpc('admin_sales_manager_departments', { p_user: userId, p_departments: departments, p_reason: reason });
 export const salesPersonSet = (userId, p, reason) => rpc('admin_sales_person_set', {
   p_user: userId, p_department: p.department || null, p_role: p.role, p_team_lead: !!p.teamLead, p_reports_to: p.reportsTo || null, p_reason: reason,
 });

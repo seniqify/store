@@ -8,7 +8,7 @@ import { useCrm } from './crmContext.js';
 import { saveSetting, updateStaff, listHolidays, addHoliday, removeHoliday, sendTestReport } from './crmService.js';
 import {
   KPA, KPI_DEFS, weightsFrom, DEFAULT_WEIGHTS, incentiveRuleLines,
-  LATE_GRACE_MIN, HALF_DAY_HOURS, shortDay, workRule, workRuleFromForm, istDate, addDays, shiftOk,
+  LATE_GRACE_MIN, HALF_DAY_HOURS, shortDay, workRule, workRuleFromForm, istDate, addDays, shiftOk, deptNames,
 } from './crmLogic.js';
 import { DAILY_TEMPLATE, WEEKLY_TEMPLATE } from '../../shared/sales-report-text.mjs';
 import { Field, Notice, Icon, Spinner } from './ui.jsx';
@@ -54,7 +54,7 @@ export default function CrmSettings() {
 }
 
 function SettingsForm() {
-  const { staff, settings, refreshSettings, refreshStaff, wideManager, myDept } = useCrm();
+  const { staff, settings, refreshSettings, refreshStaff, wideManager, myDepts } = useCrm();
   const locked = !wideManager;
   const [msg, save] = useSaver(refreshSettings);
   const score = settings?.score || {};
@@ -100,7 +100,7 @@ function SettingsForm() {
     <div className="px-4 lg:px-7 py-5 space-y-4 max-w-5xl">
       <header><h1 className="text-2xl font-extrabold">Settings</h1>
         <p className="text-sm text-gray-500">{locked
-          ? `The team’s rules, for your information. You set the shifts and weekly offs of your ${({ calling: 'Calling', field: 'Field', ads: 'Ads & leads' })[myDept] || ''} team.`
+          ? `The team’s rules, for your information. You set the shifts and weekly offs of your ${deptNames(myDepts)} team${(myDepts || []).length > 1 ? 's' : ''}.`
           : 'The team’s rules in one place. Changes apply straight away.'}</p></header>
       <nav aria-label="Settings sections" className="flex flex-wrap gap-1.5">
         {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`} className="h-8 px-3 rounded-full border border-gray-200 bg-white text-[12.5px] font-bold text-gray-700 inline-flex items-center no-underline">{label}</a>)}

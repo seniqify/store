@@ -134,9 +134,10 @@ serve(async (req: Request) => {
       const reportsTo = clean(body.reports_to, 64) || null;
       if (reportsTo) {
         if (!UUID.test(reportsTo)) return json({ error: 'Pick who they report to.' });
-        const { data: boss } = await admin.from('sales_staff').select('role, department, team_lead, active, deleted_at').eq('user_id', reportsTo).maybeSingle();
+        const { data: boss } = await admin.from('sales_staff').select('role, department, departments, team_lead, active, deleted_at').eq('user_id', reportsTo).maybeSingle();
         const fits = boss && boss.active && !boss.deleted_at
-          && ((boss.role === 'manager' && (!boss.department || !department || boss.department === department)) || (boss.team_lead && boss.department === department));
+          && ((boss.role === 'manager' && (!boss.department || !department || (Array.isArray(boss.departments) && boss.departments.length ? boss.departments : [boss.department]).includes(department)))
+            || (boss.team_lead && boss.department === department));
         if (!fits) return json({ error: 'They can report only to a manager or team lead of their department.' });
       }
       const shiftStart = clean(body.shift_start, 5);
