@@ -268,11 +268,57 @@ const minutesOf = (time) => {
  * (Settings > work > late_from 'open' keeps the old way). Field staff are
  * judged by Start day, which records where they are.
  */
-export function lateAt({ row, staff, rules, work }) {
+export function lateAt({ row, staff, rules, work, day = null }) {
   const inAt = row?.day_start_at || row?.first_seen_at || null;
-  const byWork = rules?.late_from !== 'open' && work?.level && work?.first_work_at
-    && staff?.role !== 'field' && staff?.role !== 'manager';
+  if (rules?.late_from === 'open') return inAt;
+  // Part 9: everyone taps Start my day, and late is judged by that tap. Someone
+  // who works without tapping it is judged by their first work.
+  if (row?.day_start_at) return row.day_start_at;
+  if (day && startRule(rules, day)) return work?.first_work_at || row?.first_seen_at || null;
+  const byWork = work?.level && work?.first_work_at && staff?.role !== 'field' && staff?.role !== 'manager';
   return byWork ? work.first_work_at : inAt;
+}
+
+/** Part 9 is on for this day: the day starts with Start my day and time counts inside the shift. rules: Settings 'work'. */
+export function startRule(rules, day) {
+  const from = rules?.work_rule?.start_from;
+  return !!(from && /^\d{4}-\d{2}-\d{2}$/.test(from) && day >= from);
+}
+
+/** Worked that day (or is working) without tapping Start my day: the manager sees it. */
+export function noStartTap({ day, row, work, rules }) {
+  return startRule(rules, day) && !row?.day_start_at && !!(work?.first_work_at || Number(work?.actions) > 0);
+}
+
+/** A shift that ends after it starts ('18:30' after '10:00'). */
+export function shiftOk(start, end) {
+  return /^\d{1,2}:\d{2}/.test(String(start || '')) && /^\d{1,2}:\d{2}/.test(String(end || '')) && minutesOf(end) > minutesOf(start);
+}
+
+/**
+ * Someone's shift on a day as instants: { from, to }. A shift that ends before
+ * it starts (a typing slip like 06:30 for 6:30 pm) runs to midnight, as the
+ * database counts it.
+ */
+export function shiftWindow(staff, day) {
+  const s = minutesOf(staff?.shift_start);
+  const e = minutesOf(staff?.shift_end || '18:30');
+  return { from: istInstant(day) + s * 60000, to: istInstant(day) + (e > s ? e : 24 * 60) * 60000 };
+}
+
+/**
+ * Today's day clock for the Today card: when Start my day was tapped, when time
+ * starts counting (the shift start, if tapped before it), when it stops (End my
+ * day, the shift end or now) and the minutes counted. Breaks are not taken off here.
+ */
+export function dayClock({ row, staff, day, now = Date.now() }) {
+  const w = shiftWindow(staff, day);
+  const started = Date.parse(row?.day_start_at || '');
+  if (!Number.isFinite(started)) return { started: null, ...w, early: now < w.from, late: now > w.to };
+  const ended = Date.parse(row?.day_end_at || '');
+  const from = Math.max(started, w.from);
+  const to = Math.min(Number.isFinite(ended) ? ended : now, w.to);
+  return { started, from, to: w.to, counted: Math.max(0, Math.floor((to - from) / 60000)), beforeShift: started < w.from, afterShift: started > w.to, early: now < w.from, late: now > w.to };
 }
 
 export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, work }) {
@@ -283,9 +329,10 @@ export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, 
   if (holidays?.has?.(day)) return 'holiday';
   if (leaveDays?.has?.(day)) return 'leave';
   if (day > today) return 'future';
-  const inAt = row?.day_start_at || row?.first_seen_at;
-  if (!inAt) return day === today ? 'today' : 'absent';
-  const loginMin = Math.round((Date.parse(lateAt({ row, staff, rules, work })) - istInstant(day)) / 60000);
+  // Part 9: opening the CRM does not start the day; Start my day or real work does.
+  const inAt = startRule(rules, day) ? row?.day_start_at || work?.first_work_at : row?.day_start_at || row?.first_seen_at;
+  if (!inAt) return day === today ? 'today' : row?.first_seen_at ? 'nowork' : 'absent';
+  const loginMin = Math.round((Date.parse(lateAt({ row, staff, rules, work, day })) - istInstant(day)) / 60000);
   const grace = Number.isFinite(Number(rules?.grace_min)) ? Number(rules.grace_min) : LATE_GRACE_MIN;
   const halfH = Number(rules?.half_day_hours) > 0 ? Number(rules.half_day_hours) : HALF_DAY_HOURS;
   const late = loginMin > minutesOf(staff?.shift_start) + grace;
@@ -308,7 +355,8 @@ export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, 
  */
 export function lateBy({ day, row, staff, rules, work }) {
   if (!(row?.day_start_at || row?.first_seen_at)) return null;
-  const at = lateAt({ row, staff, rules, work });
+  const at = lateAt({ row, staff, rules, work, day });
+  if (!at) return null;
   const min = Math.round((Date.parse(at) - istInstant(day)) / 60000) - minutesOf(staff?.shift_start);
   const grace = Number.isFinite(Number(rules?.grace_min)) ? Number(rules.grace_min) : LATE_GRACE_MIN;
   return min > grace ? { at, min } : null;
@@ -403,7 +451,13 @@ export function monthCalendar({ year, month, today, staff, rows, holidays, leave
     if (isWorking && day <= today && status !== 'today' && !(status === 'leave_half' && (under === 'today' || under === 'future'))) workedSoFar++;
     if (status === 'leave' && day <= today) leaveSoFar++;
     if (status === 'leave_half' && day <= today && under !== 'today') leaveSoFar += 0.5;
-    cells.push({ day, n, status, under, half: halves.get(day) || null, dayOff, inAt: row?.day_start_at || row?.first_seen_at || null, active: work ? work.active_min : null, work });
+    const startOn = startRule(rules, day);
+    cells.push({
+      day, n, status, under, half: halves.get(day) || null, dayOff,
+      inAt: startOn ? row?.day_start_at || null : row?.day_start_at || row?.first_seen_at || null,
+      active: work ? work.active_min : null, work,
+      noStart: !row?.status_override && noStartTap({ day, row, work, rules }),
+    });
   }
   return { cells, counts, workingDays, workedSoFar, leaveSoFar };
 }
@@ -821,7 +875,9 @@ export const signupLink = (code) => `https://www.pocketlink.store/start?ref=${en
 // them and spot someone quiet right now. Same defaults as sales_work_rule().
 export const WORK_DEFAULTS = Object.freeze({
   on: true, from: null, gap_min: 30, idle_alert_min: 60, field_gap_min: 180,
-  // Breaks (part 7): one lunch and short breaks a day; their minutes, up to these, are not quiet time.
+  // Part 9: from this day the day starts with Start my day and time counts inside the shift (set by the SQL).
+  start_from: null,
+  // Breaks (part 7; part 9: minutes a day, lunch_min and short_min x short_count): not quiet time.
   breaks: Object.freeze({ lunch_min: 30, short_min: 15, short_count: 2 }),
   min: Object.freeze({
     caller: Object.freeze({ calls: 20, hours: 4.5 }),
@@ -864,7 +920,6 @@ export function workLine(role, work, rule) {
   return parts.join(' · ');
 }
 
-const hm = (time) => String(time || '').split(':').map(Number);
 
 // ── Breaks (part 7) ───────────────────────────────────────────────────────
 export const BREAK_LABEL = Object.freeze({ lunch: 'Lunch', short: 'Short break' });
@@ -882,25 +937,26 @@ export function breakNow(brk, now = Date.now()) {
   return { kind: brk.open_kind, label: BREAK_LABEL[brk.open_kind] || 'Break', since, min, allow, left: Math.max(0, allow - min), over: Math.max(0, min - allow) };
 }
 
-/** Breaks still allowed today: { lunch: true|false, short: n, lunchMin, shortMin }. */
+/**
+ * Break minutes left today (part 9: a break is a timer; only the minutes away
+ * are used and the rest stays for later): { lunch, short } (any left?),
+ * lunchLeft / shortLeft (minutes), lunchPool / shortPool (a day's minutes).
+ */
 export function breaksLeft(brk, rule) {
   const b = rule?.breaks || WORK_DEFAULTS.breaks;
-  const lunchMin = Math.max(0, Number(b.lunch_min) || 0);
-  const shortMin = Math.max(0, Number(b.short_min) || 0);
-  const shortCount = shortMin > 0 ? Math.max(0, Number(b.short_count) || 0) : 0;
-  return {
-    lunch: lunchMin > 0 && !(Number(brk?.lunch_n) > 0),
-    short: Math.max(0, shortCount - (Number(brk?.short_n) || 0)),
-    lunchMin, shortMin, shortCount,
-  };
+  const lunchPool = Math.max(0, Number(b.lunch_min) || 0);
+  const shortPool = Math.max(0, Number(b.short_min) || 0) * Math.max(0, Number(b.short_count) || 0);
+  const lunchLeft = Math.max(0, Math.floor(lunchPool - (Number(brk?.lunch_min) || 0)));
+  const shortLeft = Math.max(0, Math.floor(shortPool - (Number(brk?.short_min) || 0)));
+  return { lunch: lunchLeft >= 1, short: shortLeft >= 1, lunchLeft, shortLeft, lunchPool, shortPool };
 }
 
-/** A day's breaks in one line: '45 m (lunch 30 m, 1 short) · 5 m over'. */
+/** A day's breaks in one line: '45 m (lunch 30 m, short 15 m) · 5 m over'. */
 export function breakLine(brk) {
   if (!brk || !(Number(brk.breaks) > 0)) return '';
   const parts = [];
   if (Number(brk.lunch_n) > 0) parts.push(`lunch ${minutesLabel(brk.lunch_min)}`);
-  if (Number(brk.short_n) > 0) parts.push(`${brk.short_n} short`);
+  if (Number(brk.short_n) > 0) parts.push(`short ${minutesLabel(brk.short_min)}`);
   return `${minutesLabel(brk.total_min)}${parts.length ? ` (${parts.join(', ')})` : ''}${Number(brk.over_min) > 0 ? ` · ${minutesLabel(brk.over_min)} over` : ''}`;
 }
 
@@ -912,12 +968,11 @@ export function breakLine(brk) {
  */
 export function quietNow({ staff, row, work, rule, today, brk = null, now = Date.now() }) {
   if (!staff?.active || staff.role === 'manager') return null;
-  const inAt = Date.parse(row?.day_start_at || row?.first_seen_at || '');
+  // Part 9: the day starts with Start my day (or real work), not by opening the CRM.
+  const inAt = Date.parse((startRule({ work_rule: rule }, today)
+    ? row?.day_start_at || work?.first_work_at : row?.day_start_at || row?.first_seen_at) || '');
   if (!Number.isFinite(inAt) || row?.day_end_at) return null;
-  const [sh, sm] = hm(staff.shift_start || '09:30');
-  const [eh, em] = hm(staff.shift_end || '18:30');
-  const from = istInstant(today, sh || 0, sm || 0);
-  const to = istInstant(today, eh || 0, em || 0);
+  const { from, to } = shiftWindow(staff, today);
   if (now < from || now > to) return null;
   const field = staff.role === 'field';
   if (breakNow(brk, now)) return null;
@@ -945,6 +1000,7 @@ export function workRuleFromForm(f) {
   return {
     on: f?.on !== false,
     from: /^\d{4}-\d{2}-\d{2}$/.test(f?.from || '') ? f.from : null,
+    start_from: /^\d{4}-\d{2}-\d{2}$/.test(f?.start_from || '') ? f.start_from : null,
     gap_min: Math.round(n(f?.gap_min, 5, 240, d.gap_min)),
     idle_alert_min: Math.round(n(f?.idle_alert_min, 15, 480, d.idle_alert_min)),
     field_gap_min: Math.round(n(f?.field_gap_min, 30, 600, d.field_gap_min)),

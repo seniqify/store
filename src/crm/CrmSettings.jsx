@@ -8,7 +8,7 @@ import { useCrm } from './crmContext.js';
 import { saveSetting, updateStaff, listHolidays, addHoliday, removeHoliday, sendTestReport } from './crmService.js';
 import {
   KPA, KPI_DEFS, weightsFrom, DEFAULT_WEIGHTS, incentiveRuleLines,
-  LATE_GRACE_MIN, HALF_DAY_HOURS, shortDay, workRule, workRuleFromForm, istDate, addDays,
+  LATE_GRACE_MIN, HALF_DAY_HOURS, shortDay, workRule, workRuleFromForm, istDate, addDays, shiftOk,
 } from './crmLogic.js';
 import { DAILY_TEMPLATE, WEEKLY_TEMPLATE } from '../../shared/sales-report-text.mjs';
 import { Field, Notice, Icon, Spinner } from './ui.jsx';
@@ -81,6 +81,7 @@ function SettingsForm() {
       caller_calls: String(r.min.caller?.calls ?? 20), caller_hours: String(r.min.caller?.hours ?? 4.5),
       ads_checks: String(r.min.ads?.checks ?? 15), ads_hours: String(r.min.ads?.hours ?? 4.5), field_visits: String(r.min.field?.visits ?? 3),
       lunch_min: String(r.breaks?.lunch_min ?? 30), short_min: String(r.breaks?.short_min ?? 15), short_count: String(r.breaks?.short_count ?? 2),
+      start_from: r.start_from || '',   // part 9: kept as it is when the rules are saved
     };
   });
   // People
@@ -215,6 +216,8 @@ function SettingsForm() {
         </div>
         {msg.people && <Notice kind={msg.people.kind}>{msg.people.text}</Notice>}
         <button type="button" className={btn.primary} onClick={() => save('people', async () => {
+          const bad = staff.filter((x) => x.active && people[x.user_id] && !shiftOk(people[x.user_id].shift_start, people[x.user_id].shift_end));
+          if (bad.length) throw new Error(`A shift must end after it starts (use 18:30 for 6:30 pm): ${bad.map((x) => x.name).join(', ')}.`);
           for (const s of staff.filter((x) => x.active)) {
             const p = people[s.user_id];
             if (!p) continue;

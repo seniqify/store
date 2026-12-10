@@ -9,7 +9,7 @@ import { pendingWins } from './crmService.js';
 import MyLinkCard from './CrmMyLink.jsx';
 import MarkPresent from './CrmMarkPresent.jsx';
 import { AdsToday } from './CrmCheckLeads.jsx';
-import { istDate, istInstant, istTime, buildQueue, dueLabel, followupColumns, shortDay, leaveDates, hoursLabel, dayStatus, DAY_STATUS, workRule, workLine, quietNow, minutesLabel, fieldGapLine, roleNeed, breakNow, breaksLeft, breakLine } from './crmLogic.js';
+import { istDate, istInstant, istTime, buildQueue, dueLabel, followupColumns, shortDay, leaveDates, hoursLabel, dayStatus, DAY_STATUS, workRule, workLine, quietNow, minutesLabel, fieldGapLine, roleNeed, breakNow, breaksLeft, breakLine, startRule, dayClock, shiftWindow, noStartTap, lateBy } from './crmLogic.js';
 import { Icon, Spinner, Notice } from './ui.jsx';
 import { btn, card } from './crmStyles.js';
 
@@ -27,15 +27,19 @@ export function DayCard({ me, row, onChanged, work, rule, brk = null }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [now, setNow] = useState(() => Date.now());
-  // The break clock moves on its own.
+  // The day and break clocks move on their own.
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
   const onBreak = breakNow(brk, now);
+  const today = istDate();
+  const field = me.role === 'field';
   const act = async (action) => {
     setBusy(true); setErr('');
     try {
       // Ending the day ends a break that is still running.
       if (action === 'end' && onBreak) await breakAction('end');
-      await startOrEndDay(action, await getLocation()); await onChanged();
+      // Only field staff send where they are (part 9: everyone taps Start my day).
+      await startOrEndDay(action, field ? await getLocation() : { lat: null, lng: null, acc: null });
+      setNow(Date.now()); await onChanged();
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const takeBreak = async (action, kind) => {
@@ -45,42 +49,53 @@ export function DayCard({ me, row, onChanged, work, rule, brk = null }) {
   const started = row?.day_start_at;
   const ended = row?.day_end_at;
   const left = breaksLeft(brk, rule);
-  const canBreak = me.role !== 'manager' && !!(started || row?.first_seen_at) && !ended && (left.lunchMin > 0 || left.shortCount > 0);
+  const canBreak = me.role !== 'manager' && !!(started || row?.first_seen_at) && !ended && (left.lunchPool > 0 || left.shortPool > 0);
+  // Part 9: from the start rule's day, time counts only inside the shift.
+  const startOn = startRule({ work_rule: rule }, today);
+  const clock = dayClock({ row, staff: me, day: today, now });
+  const shift = shiftWindow(me, today);
+  const shiftFrom = istTime(new Date(shift.from).toISOString());
+  const shiftTo = istTime(new Date(shift.to).toISOString());
+  const noStart = !started && !!work?.first_work_at;
+  const note = 'rounded-xl px-3 py-2 text-[13px] font-semibold';
   return (
     <div className="bg-[#0f1f18] text-white rounded-2xl p-4 space-y-2">
-      <div className="text-[13px] text-green-200 font-bold">{shortDay(istDate())}</div>
+      <div className="text-[13px] text-green-200 font-bold">{shortDay(today)} · shift {shiftFrom} – {shiftTo}</div>
       <div className="text-lg font-extrabold">
-        {ended ? `${istTime(started || row.first_seen_at)} – ${istTime(ended)} · ${hoursLabel(started || row.first_seen_at, ended)}`
-          : started ? `Day started ${istTime(started)} · ${hoursLabel(started, new Date().toISOString())}`
-          : row?.first_seen_at ? `Logged in ${istTime(row.first_seen_at)}` : 'Not in yet'}
+        {ended ? `${istTime(started || row.first_seen_at)} – ${istTime(ended)} · ${startOn ? `${minutesLabel(clock.counted)} counted` : hoursLabel(started || row.first_seen_at, ended)}`
+          : started ? `Day started ${istTime(started)} · ${startOn ? `${minutesLabel(clock.counted)} counted` : hoursLabel(started, new Date(now).toISOString())}`
+          : row?.first_seen_at ? (startOn ? 'Day not started yet' : `Logged in ${istTime(row.first_seen_at)}`) : 'Not in yet'}
       </div>
       {work && <div className="text-[13px] font-semibold text-green-100">Today: {workLine(me.role, work, rule)}</div>}
-      {rule?.on !== false && rule?.from && rule.from <= istDate() && me.role !== 'manager' && (() => { const n = roleNeed(me.role, rule); return n.key && <p className="text-[12.5px] text-gray-300">A day counts when you reach {n.need} {n.word}{n.hours ? ` and ${n.hours} h active` : ''}. Logging in alone does not.</p>; })()}
-      {me.role === 'field' && (
-        <button type="button" disabled={busy} onClick={() => act(started && !ended ? 'end' : 'start')}
-          className={`inline-flex items-center justify-center w-full h-11 rounded-xl text-sm font-bold disabled:opacity-60 ${started && !ended ? 'bg-white text-gray-900' : 'bg-green-500 text-green-950'}`}>
-          {busy ? 'Getting your location…' : started && !ended ? 'End my day' : ended ? 'Start again' : 'Start my day'}
-        </button>
-      )}
-      {me.role === 'field' && !started && <p className="text-[12.5px] text-gray-300">Your location is saved when you start and end the day.</p>}
+      {rule?.on !== false && rule?.from && rule.from <= today && me.role !== 'manager' && (() => { const n = roleNeed(me.role, rule); return n.key && <p className="text-[12.5px] text-gray-300">A day counts when you reach {n.need} {n.word}{n.hours ? ` and ${n.hours} h active` : ''}. Logging in alone does not.</p>; })()}
+      <button type="button" disabled={busy} onClick={() => act(started && !ended ? 'end' : 'start')}
+        className={`inline-flex items-center justify-center w-full h-11 rounded-xl text-sm font-bold disabled:opacity-60 ${started && !ended ? 'bg-white text-gray-900' : 'bg-green-500 text-green-950'}`}>
+        {busy ? (field ? 'Getting your location…' : 'Saving…') : started && !ended ? 'End my day' : ended ? 'Start again' : 'Start my day'}
+      </button>
+      {!started && <p className="text-[12.5px] text-gray-300">Tap Start my day when you begin work{field ? '; your location is saved when you start and end the day' : ''}. Opening the CRM does not start your day.</p>}
+      {startOn && !started && clock.early && <p className={`${note} bg-white/10 text-green-100`}>Your shift starts at {shiftFrom}. Your time counts from {shiftFrom}, even if you start earlier.</p>}
+      {startOn && started && !ended && clock.beforeShift && now < shift.to && <p className={`${note} bg-amber-400/20 text-amber-100`}>You started at {istTime(started)}, but your shift starts at {shiftFrom}. Your time counts from {shiftFrom}.</p>}
+      {startOn && !ended && clock.late && <p className={`${note} bg-amber-400/20 text-amber-100`}>Your shift ended at {shiftTo}. Time after it does not count.{started ? ' Tap End my day.' : ''}</p>}
+      {startOn && noStart && !clock.late && <p className={`${note} bg-amber-400/20 text-amber-100`}>You are working without Start my day. Tap it now: your manager sees days without it.</p>}
       {onBreak ? (
         <div className={`rounded-xl p-3 space-y-2 ${onBreak.over ? 'bg-red-500/20 ring-1 ring-red-300' : 'bg-white/10'}`}>
-          <div className="text-[14px] font-extrabold">On {onBreak.label.toLowerCase()} since {istTime(new Date(onBreak.since).toISOString())}</div>
+          <div className="text-[14px] font-extrabold">On {onBreak.label.toLowerCase()} since {istTime(new Date(onBreak.since).toISOString())} · {minutesLabel(onBreak.min)}</div>
           <div className={`text-[13px] font-semibold ${onBreak.over ? 'text-red-200' : 'text-green-100'}`}>
-            {onBreak.over ? `${minutesLabel(onBreak.over)} over your ${onBreak.allow} minutes` : `${minutesLabel(onBreak.left)} left of ${onBreak.allow} minutes`}
+            {onBreak.over ? `${minutesLabel(onBreak.over)} over the ${onBreak.allow} minutes you had` : `${minutesLabel(onBreak.left)} left of ${onBreak.allow} minutes`}
           </div>
           <button type="button" disabled={busy} onClick={() => takeBreak('end')}
             className="inline-flex items-center justify-center w-full h-11 rounded-xl text-sm font-bold bg-white text-gray-900 disabled:opacity-60">I'm back</button>
+          <p className="m-0 text-[12px] text-gray-300">Only the minutes you are away are used. The rest stays for later.</p>
         </div>
       ) : canBreak && (
         <div className="space-y-1.5">
           <div className="grid grid-cols-2 gap-2">
             <button type="button" disabled={busy || !left.lunch} onClick={() => takeBreak('start', 'lunch')}
-              className="h-11 rounded-xl text-[13px] font-bold border border-white/25 bg-white/10 disabled:opacity-40">{left.lunch ? `Lunch · ${left.lunchMin} m` : 'Lunch taken'}</button>
+              className="h-11 rounded-xl text-[13px] font-bold border border-white/25 bg-white/10 disabled:opacity-40">{left.lunch ? `Lunch · ${left.lunchLeft} m left` : 'Lunch minutes used'}</button>
             <button type="button" disabled={busy || !left.short} onClick={() => takeBreak('start', 'short')}
-              className="h-11 rounded-xl text-[13px] font-bold border border-white/25 bg-white/10 disabled:opacity-40">{left.short ? `Short break · ${left.shortMin} m (${left.short} left)` : 'No short break left'}</button>
+              className="h-11 rounded-xl text-[13px] font-bold border border-white/25 bg-white/10 disabled:opacity-40">{left.short ? `Short break · ${left.shortLeft} m left` : 'Short break minutes used'}</button>
           </div>
-          <p className="text-[12px] text-gray-300">Breaks today: {breakLine(brk) || 'none yet'}. Break time is not counted as quiet time.</p>
+          <p className="text-[12px] text-gray-300">Breaks today: {breakLine(brk) || 'none yet'}. A break counts only the minutes you are away; break time is not quiet time.</p>
         </div>
       )}
       {err && <Notice>{err}</Notice>}
@@ -129,13 +144,16 @@ export default function CrmToday() {
     const row = att.find((r) => r.staff_id === s.user_id && r.day === today);
     const late = (leads || []).filter((l) => l.assigned_to === s.user_id && l.stage !== 'won' && l.stage !== 'lost' && l.next_action_at && Date.parse(l.next_action_at) < dayStart).length;
     const won = acts.filter((a) => a.staff_id === s.user_id && a.kind === 'stage' && a.outcome === 'won').length;
-    const status = dayStatus({ day: today, today, staff: s, row, holidays: new Set(), leaveDays: new Set(), rules: settings?.work });
     const work = works.find((w) => w.staff_id === s.user_id && w.day === today) || null;
+    const status = dayStatus({ day: today, today, staff: s, row, holidays: new Set(), leaveDays: new Set(), rules: settings?.work, work });
+    // Part 9: working without Start my day; opened the CRM but not started.
+    const noStart = !row?.status_override && noStartTap({ day: today, row, work, rules: settings?.work });
+    const notStarted = startRule(settings?.work, today) && !!row?.first_seen_at && !row?.day_start_at;
     const brk = brks.find((b) => b.staff_id === s.user_id && b.day === today) || null;
     const quiet = quietNow({ staff: s, row, work, rule, today, brk, now: loadedAt });
     const onBreak = breakNow(brk, loadedAt);
     return {
-      s, row, late, won, status, work, quiet, brk, onBreak,
+      s, row, late, won, status, work, quiet, brk, onBreak, noStart, notStarted,
       calls: count(mine, (a) => a.kind === 'call'),
       picked: count(mine, (a) => a.kind === 'call' && !['no_answer', 'wrong_number'].includes(a.outcome)),
       visits: count(mine, (a) => a.kind === 'visit'),
@@ -247,14 +265,15 @@ export default function CrmToday() {
                 <th className="px-2 py-2 font-bold">Calls / visits / checks</th><th className="px-2 py-2 font-bold">Late follow-ups</th><th className="px-4 py-2 font-bold">Won this month</th>
               </tr></thead>
               <tbody>
-                {perPerson.map(({ s, row, late: lt, won, calls, picked, visits, checked, status, work, quiet, brk, onBreak }) => (
+                {perPerson.map(({ s, row, late: lt, won, calls, picked, visits, checked, status, work, quiet, brk, onBreak, noStart, notStarted }) => (
                   <tr key={s.user_id} className="border-t border-gray-100">
                     <td className="px-4 py-3"><div className="flex items-center gap-2.5">
                       <span aria-hidden="true" className="w-8 h-8 rounded-full bg-blue-100 text-blue-800 grid place-items-center text-[11px] font-extrabold">{initials(s.name)}</span>
                       <div><div className="font-bold">{s.name}</div><div className="text-[12px] text-gray-500">{s.role}</div></div></div></td>
                     <td className="px-2 py-3">
                       <span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${DAY_STATUS[status]?.cls || ''}`}>{DAY_STATUS[status]?.label || status}</span>
-                      <div className="text-[12.5px] text-gray-600 mt-1">{row ? `In ${istTime(row.day_start_at || row.first_seen_at)} · last ${istTime(row.last_seen_at)}` : '—'}</div>
+                      <div className="text-[12.5px] text-gray-600 mt-1">{!row ? '—' : notStarted ? `Not started · opened ${istTime(row.first_seen_at)} · last ${istTime(row.last_seen_at)}` : `${row.day_start_at ? 'Started' : 'In'} ${istTime(row.day_start_at || row.first_seen_at)} · last ${istTime(row.last_seen_at)}`}</div>
+                      {noStart && <div className="text-[12.5px] text-amber-800 font-bold mt-0.5">Working without Start my day</div>}
                       {work && <div className="text-[12.5px] text-gray-800 font-semibold mt-0.5">Active {minutesLabel(work.active_min)}{work.last_work_at ? ` · last work ${istTime(work.last_work_at)}` : ''}</div>}
                       {quiet && <div className="text-[12.5px] text-amber-800 font-bold mt-0.5">{quiet.what === 'no visit' ? 'No visit' : 'Quiet'} for {minutesLabel(quiet.min)}</div>}
                       {onBreak && <div className={`text-[12.5px] font-bold mt-0.5 ${onBreak.over ? 'text-red-700' : 'text-blue-800'}`}>On {onBreak.label.toLowerCase()} · {minutesLabel(onBreak.min)}{onBreak.over ? ` (${minutesLabel(onBreak.over)} over)` : ''}</div>}
@@ -322,13 +341,16 @@ export default function CrmToday() {
           {perPerson.filter((p) => p.status === 'today' && p.s.role !== 'manager').map((p) => (
             <div key={`in-${p.s.user_id}`} className="border border-gray-200 rounded-xl p-3 text-sm"><b>{p.s.name}</b> has not logged in today.</div>
           ))}
+          {perPerson.filter((p) => p.noStart && p.s.user_id !== me.user_id).map((p) => (
+            <div key={`ns-${p.s.user_id}`} className="border border-amber-200 bg-amber-50 rounded-xl p-3 text-sm"><b>{p.s.name}</b> is working without tapping Start my day <span className="text-amber-800">(first work {istTime(p.work.first_work_at)})</span></div>
+          ))}
           {lateToday.map((p) => (
             <div key={`late-${p.s.user_id}`} className="border border-amber-200 bg-amber-50 rounded-xl p-3 text-sm flex flex-wrap items-center gap-2">
-              <div className="flex-1 min-w-[160px]"><b>{p.s.name}</b> started late <span className="text-amber-800">(in {istTime(p.row.day_start_at || p.row.first_seen_at)}, shift from {String(p.s.shift_start || '').slice(0, 5)})</span></div>
+              <div className="flex-1 min-w-[160px]"><b>{p.s.name}</b> started late <span className="text-amber-800">(started {istTime(lateBy({ day: today, row: p.row, staff: p.s, rules: settings?.work, work: p.work })?.at || p.row.day_start_at || p.row.first_seen_at)}, shift from {String(p.s.shift_start || '').slice(0, 5)})</span></div>
               <MarkPresent person={p.s} day={today} onDone={load} />
             </div>
           ))}
-          {!unassigned && !wins.length && !pendingLeave.length && !waitingQs.length && !notCalled && !lateToday.length && !perPerson.some((p) => p.late >= 3 || p.quiet || p.onBreak?.over || (!p.onBreak && Number(p.brk?.over_min) > 0)) && <p className="text-sm text-gray-500">All clear.</p>}
+          {!unassigned && !wins.length && !pendingLeave.length && !waitingQs.length && !notCalled && !lateToday.length && !perPerson.some((p) => (p.noStart && p.s.user_id !== me.user_id) || p.late >= 3 || p.quiet || p.onBreak?.over || (!p.onBreak && Number(p.brk?.over_min) > 0)) && <p className="text-sm text-gray-500">All clear.</p>}
         </section>
       </div>
     </div>

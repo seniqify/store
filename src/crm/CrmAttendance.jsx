@@ -10,7 +10,7 @@ import { useCrm, initials } from './crmContext.js';
 import {
   attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, setDay, dayChanges, workDays, leaveBookData, myPay, breakDays,
 } from './crmService.js';
-import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine, breakLine, breakNow, lateStarts, EXCUSE_REASONS } from './crmLogic.js';
+import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine, breakLine, breakNow, lateStarts, EXCUSE_REASONS, noStartTap } from './crmLogic.js';
 import { MyLeave, TeamLeave } from './CrmLeave.jsx';
 import MarkPresent from './CrmMarkPresent.jsx';
 import { DayCard } from './CrmToday.jsx';
@@ -36,6 +36,7 @@ function Calendar({ cal, onPickDay, today }) {
             <span className="text-[10.5px] font-bold leading-tight hidden sm:block">{DAY_STATUS[c.status]?.label}</span>
             {c.inAt && <span className="text-[10.5px] leading-tight">in {istTime(c.inAt)}</span>}
             {c.active != null && c.inAt && <span className="text-[10.5px] leading-tight">{minutesLabel(c.active)} work</span>}
+            {c.noStart && <span className="text-[10.5px] leading-tight font-bold text-amber-800">no Start tap</span>}
           </button>
         ) : <span key={`b${i}`} />))}
       </div>
@@ -128,7 +129,7 @@ export default function CrmAttendance() {
     <div className="px-4 lg:px-7 py-5 space-y-4">
       <header className="flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-[220px]"><h1 className="text-2xl font-extrabold">{isManager ? 'Attendance' : 'My attendance'}</h1>
-          <p className="text-sm text-gray-500">Login time is the first time you open the CRM that day.{rule.on !== false && rule.from ? ` From ${shortDay(rule.from)}, a day counts when real work is done (calls, visits or leads checked), not just a login.` : ''}{rule.on !== false && rules?.late_from !== 'open' ? ' Late is judged from the first real work of the day (field: Start day).' : ''}</p></div>
+          <p className="text-sm text-gray-500">Login time is the first time you open the CRM that day.{rule.on !== false && rule.from ? ` From ${shortDay(rule.from)}, a day counts when real work is done (calls, visits or leads checked), not just a login.` : ''}{rule.on !== false && rules?.late_from !== 'open' ? ' Late is judged from the first real work of the day (field: Start day).' : ''}{rule.start_from ? ` From ${shortDay(rule.start_from)}, the day starts when you tap Start my day (late is judged from it), and time counts only inside your shift.` : ''}</p></div>
         {isManager && <button type="button" className={btn.ghost} onClick={exportMonth}>Download month (Excel)</button>}
       </header>
       {err && <Notice>{err}</Notice>}
@@ -147,12 +148,13 @@ export default function CrmAttendance() {
               <tbody>
                 {staff.filter((s) => s.active).map((s) => {
                   const r = rows.find((x) => x.staff_id === s.user_id && x.day === today);
-                  const st = dayStatus({ day: today, today, staff: s, row: r, holidays: holidaySet, leaveDays: leaveDaySet(leave, s.user_id), rules });
+                  const st = dayStatus({ day: today, today, staff: s, row: r, holidays: holidaySet, leaveDays: leaveDaySet(leave, s.user_id), rules, work: workOf(s.user_id, today) });
+                  const ns = !r?.status_override && noStartTap({ day: today, row: r, work: workOf(s.user_id, today), rules });
                   return (
                     <tr key={s.user_id} className="border-t border-gray-100">
                       <td className="px-4 py-3"><div className="flex items-center gap-2.5"><span aria-hidden="true" className="w-8 h-8 rounded-full bg-blue-100 text-blue-800 grid place-items-center text-[11px] font-extrabold">{initials(s.name)}</span>
                         <div><div className="font-bold">{s.name}</div><div className="text-[12px] text-gray-500">{s.role}</div></div></div></td>
-                      <td className="px-2 py-3"><span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${DAY_STATUS[st]?.cls}`}>{DAY_STATUS[st]?.label}</span></td>
+                      <td className="px-2 py-3"><span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${DAY_STATUS[st]?.cls}`}>{DAY_STATUS[st]?.label}</span>{ns && <div className="text-[12px] text-amber-800 font-bold mt-1">No Start tap</div>}</td>
                       <td className="px-2 py-3 font-bold">{istTime(r?.first_seen_at) || '—'}</td>
                       <td className="px-2 py-3">{r?.day_start_at ? `${istTime(r.day_start_at)}${r.day_end_at ? ` – ${istTime(r.day_end_at)}` : ''}` : '—'}
                         {r?.day_start_at && <div className="text-[12px] text-gray-500">{hoursLabel(r.day_start_at, r.day_end_at || new Date().toISOString())}</div>}</td>

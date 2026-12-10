@@ -20,7 +20,7 @@ import {
   trainingDone, quizAttempts,
 } from './crmService.js';
 import { courseProgress } from './crmTraining.js';
-import { KPI_DEFS, kpiTarget, kpiValue, phone10, profileChecklist, cleanPan, DEPT_LABEL } from './crmLogic.js';
+import { KPI_DEFS, kpiTarget, kpiValue, phone10, profileChecklist, cleanPan, DEPT_LABEL, shiftOk } from './crmLogic.js';
 import { PRICE } from '../utils/planLimits.js';
 import { dateLabel } from '../utils/payroll.js';
 import { Field, Notice, Spinner, Empty } from './ui.jsx';
@@ -97,6 +97,7 @@ function PersonPage({ s, priv, payStat, urls, training, reload }) {
     if (f.emergency_phone.trim() && !eph) { setMsg({ kind: 'error', text: "The emergency contact's mobile needs 10 digits." }); return; }
     if (f.pan.trim() && !pan) { setMsg({ kind: 'error', text: 'PAN looks wrong: 5 letters, 4 digits, 1 letter (like ABCDE1234F).' }); return; }
     if (f.aadhaar_last4 && !/^\d{4}$/.test(f.aadhaar_last4)) { setMsg({ kind: 'error', text: 'For Aadhaar, write only the last 4 digits.' }); return; }
+    if (!shiftOk(f.shift_start, f.shift_end)) { setMsg({ kind: 'error', text: 'The shift must end after it starts (use 18:30 for 6:30 pm).' }); return; }
     setBusy(true);
     try {
       await updateStaff(s.user_id, {
