@@ -37,21 +37,23 @@ test('A: the break someone is on now, with time left or over', () => {
   assert.equal(long.left, 0);
 });
 
-test('A: breaks left today', () => {
+test('A: break minutes left today (part 9: minutes, not a count of breaks)', () => {
   const rule = workRule({});
-  assert.deepEqual(breaksLeft(null, rule), { lunch: true, short: 2, lunchMin: 30, shortMin: 15, shortCount: 2 });
-  assert.equal(breaksLeft({ lunch_n: 1, short_n: 1 }, rule).lunch, false);
-  assert.equal(breaksLeft({ lunch_n: 1, short_n: 1 }, rule).short, 1);
-  assert.equal(breaksLeft({ short_n: 3 }, rule).short, 0);
+  assert.deepEqual(breaksLeft(null, rule), { lunch: true, short: true, lunchLeft: 30, shortLeft: 30, lunchPool: 30, shortPool: 30 });
+  const tapped = breaksLeft({ lunch_n: 1, short_n: 1, lunch_min: 0, short_min: 0 }, rule);
+  assert.ok(tapped.lunch && tapped.short && tapped.lunchLeft === 30, 'a 2-second lunch leaves the lunch');
+  assert.equal(breaksLeft({ lunch_n: 2, lunch_min: 30 }, rule).lunch, false);
+  assert.equal(breaksLeft({ short_n: 1, short_min: 18 }, rule).shortLeft, 12);
+  assert.equal(breaksLeft({ short_n: 3, short_min: 31 }, rule).short, false);
   const none = breaksLeft(null, workRule({ work_rule: { breaks: { lunch_min: 0, short_min: 0 } } }));
   assert.equal(none.lunch, false);
-  assert.equal(none.short, 0);
+  assert.equal(none.short, false);
 });
 
 test('A: a day\'s breaks in one line', () => {
   assert.equal(breakLine(null), '');
   assert.equal(breakLine({ breaks: 0 }), '');
-  assert.equal(breakLine({ breaks: 3, lunch_n: 1, short_n: 2, lunch_min: 30, total_min: 58, over_min: 0 }), '58 m (lunch 30 m, 2 short)');
+  assert.equal(breakLine({ breaks: 3, lunch_n: 1, short_n: 2, lunch_min: 30, short_min: 28, total_min: 58, over_min: 0 }), '58 m (lunch 30 m, short 28 m)');
   assert.equal(breakLine({ breaks: 1, lunch_n: 1, short_n: 0, lunch_min: 45, total_min: 45, over_min: 15 }), '45 m (lunch 45 m) · 15 m over');
 });
 
