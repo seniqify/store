@@ -1052,6 +1052,17 @@ export function myPeople(allStaff, meId) {
 /** The three sales departments (set in Admin › Sales team). */
 export const DEPT_LABEL = Object.freeze({ calling: 'Calling', field: 'Field', ads: 'Ads & leads' });
 
+/** The departments a manager runs (part 10: one or more); null for a manager of every department or anyone else. */
+export function managerDepts(me) {
+  if (me?.role !== 'manager' || !me.department) return null;
+  return Array.isArray(me.departments) && me.departments.length ? me.departments : [me.department];
+}
+/** 'Calling', 'Calling and Field'. */
+export function deptNames(keys) {
+  const n = (keys || []).map((k) => DEPT_LABEL[k] || k);
+  return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0] || '';
+}
+
 export function profileChecklist({ staff, priv, pay }) {
   const p = priv || {};
   const items = [

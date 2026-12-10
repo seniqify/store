@@ -44,10 +44,10 @@ function Step({ n, children }) {
 }
 
 export default function CrmSources() {
-  const { me, settings, refreshSettings, nameOf, path, wideManager, myDept } = useCrm();
+  const { me, settings, refreshSettings, nameOf, path, wideManager, myDepts } = useCrm();
   const isAds = me.role === 'ads';
   // Sources are set by a manager of every department or the Ads & leads manager (2026-12-07).
-  const canSet = wideManager || myDept === 'ads';
+  const canSet = wideManager || !!myDepts?.includes('ads');
   const today = istDate();
   const monthKey = today.slice(0, 7);
   const monthStart = `${monthKey}-01`;

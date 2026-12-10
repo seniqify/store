@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCrm } from './crmContext.js';
 import { listReports, reportData } from './crmService.js';
-import { istDate, istTime, shortDay, minutesLabel } from './crmLogic.js';
+import { istDate, istTime, shortDay, minutesLabel, deptNames } from './crmLogic.js';
 import { DAILY_TEMPLATE, WEEKLY_TEMPLATE, dailyValues, weeklyValues, fillTemplate } from '../../shared/sales-report-text.mjs';
 import { Spinner, Empty, Notice } from './ui.jsx';
 import { btn, card } from './crmStyles.js';
@@ -37,7 +37,7 @@ function People({ d }) {
 }
 
 export default function CrmReports() {
-  const { path, wideManager, myDept } = useCrm();
+  const { path, wideManager, myDepts } = useCrm();
   const [list, setList] = useState(null);
   const [today, setToday] = useState(null);
   const [err, setErr] = useState('');
@@ -65,7 +65,7 @@ export default function CrmReports() {
         </section>
       )}
 
-      {!wideManager && <Notice kind="warn">Today’s numbers are for your {({ calling: 'Calling', field: 'Field', ads: 'Ads & leads' })[myDept] || ''} team. The saved WhatsApp reports are for the whole team, so a manager of every department sees them.</Notice>}
+      {!wideManager && <Notice kind="warn">Today’s numbers are for your {deptNames(myDepts)} team{(myDepts || []).length > 1 ? 's' : ''}. The saved WhatsApp reports are for the whole team, so a manager of every department sees them.</Notice>}
       {!wideManager ? null : !list.length ? <Empty>No reports yet. The first daily report is made at 7 pm.</Empty> : list.map((r) => {
         const text = fillTemplate(r.kind === 'weekly' ? WEEKLY_TEMPLATE : DAILY_TEMPLATE, r.kind === 'weekly' ? weeklyValues(r.data) : dailyValues(r.data)).replace(/ Details: .*$/, '');
         const s = r.sent || {};

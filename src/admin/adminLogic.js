@@ -36,6 +36,20 @@ export const deptOfRole = (role) => DEPARTMENTS.find((d) => d.role === role)?.ke
 export const levelOf = (p) => (p?.role === 'manager' ? 'Manager' : p?.team_lead ? 'Team lead' : 'Executive');
 
 /**
+ * The departments someone works in (part 10: a manager can run several).
+ * A manager of every department: [] (see p.department === null).
+ */
+export function deptsOf(p) {
+  if (!p?.department) return [];
+  return p.role === 'manager' && Array.isArray(p.departments) && p.departments.length ? p.departments : [p.department];
+}
+/** 'Calling', 'Calling and Field', 'Calling, Field and Ads & leads'. */
+export function deptWords(keys = []) {
+  const names = keys.map((k) => deptOf(k)?.label || k);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
+}
+
+/**
  * The team as departments, each a tree of who reports to whom:
  *   { depts: [{ ...department, people: [{ ...person, depth }] }], wide: [company-wide managers], loose: [no department] }
  * Inside a department, people whose manager is outside it (or nobody) start a branch.
@@ -43,7 +57,8 @@ export const levelOf = (p) => (p?.role === 'manager' ? 'Manager' : p?.team_lead 
 export function teamTree(people = []) {
   const live = people.filter((p) => !p.deleted_at);
   const depts = DEPARTMENTS.map((d) => {
-    const inDept = live.filter((p) => p.department === d.key);
+    // A manager of several departments shows in each of them.
+    const inDept = live.filter((p) => deptsOf(p).includes(d.key));
     const ids = new Set(inDept.map((p) => p.user_id));
     const kids = new Map();
     for (const p of inDept) {
@@ -73,8 +88,9 @@ export function teamTree(people = []) {
 
 /** Who a person may report to: managers of their department (or company-wide) and its team leads. */
 export function bossesFor(people = [], department, selfId = null) {
-  return people.filter((m) => m.active && !m.deleted_at && m.user_id !== selfId && m.reports_to !== selfId
-    && ((m.role === 'manager' && (!m.department || !department || m.department === department)) || (m.team_lead && m.department === department)));
+  // selfId null (a new person): nobody reports to them yet, so a manager at the top fits too.
+  return people.filter((m) => m.active && !m.deleted_at && m.user_id !== selfId && (selfId == null || m.reports_to !== selfId)
+    && ((m.role === 'manager' && (!m.department || !department || deptsOf(m).includes(department))) || (m.team_lead && m.department === department)));
 }
 
 export const STATE = Object.freeze({

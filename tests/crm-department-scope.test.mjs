@@ -64,8 +64,9 @@ test('row security: people, leads and files follow the department; shared rules 
 
 test('the CRM: a department manager works with their own people; shared rules are view only', () => {
   const app = read('src/crm/CrmApp.jsx');
-  assert.match(app, /const myDept = me\?\.role === 'manager' \? me\.department \|\| null : null;/);
-  assert.match(app, /const scoped = myDept \? staff\.filter\(\(s\) => s\.department === myDept \|\| s\.user_id === me\.user_id\) : staff;/);
+  // Part 10: a manager can run several departments (managerDepts); myDept is the first.
+  assert.match(app, /const myDepts = managerDepts\(me\);/);
+  assert.match(app, /const scoped = myDepts \? staff\.filter\(\(s\) => myDepts\.includes\(s\.department\) \|\| s\.user_id === me\.user_id\) : staff;/);
   assert.match(app, /me, staff: scoped, allStaff: staff,/);
   assert.match(app, /nameOf: \(id\) => staff\.find\(\(s\) => s\.user_id === id\)\?\.name \|\| '',/, 'names of everyone stay readable on shared history');
   const set = read('src/crm/CrmSettings.jsx');
@@ -77,6 +78,6 @@ test('the CRM: a department manager works with their own people; shared rules ar
   assert.match(help, /\{wideManager && policy && policy !== 'incentive' && <PolicyEditor/);
   assert.ok(!help.includes("saveSetting('incentive'"), 'the FAQ never writes the incentive rule (Admin’s since part 1)');
   assert.match(read('src/crm/CrmAttendance.jsx'), /\{wideManager && \(\n\s+<div className="flex gap-2 pt-1">\n\s+<input aria-label="Holiday date"/);
-  assert.match(read('src/crm/CrmSources.jsx'), /const canSet = wideManager \|\| myDept === 'ads';/);
+  assert.match(read('src/crm/CrmSources.jsx'), /const canSet = wideManager \|\| !!myDepts\?\.includes\('ads'\);/);
   assert.match(read('src/crm/CrmReports.jsx'), /\{!wideManager \? null : !list\.length \?/);
 });

@@ -6,8 +6,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAdmin } from './adminContext.js';
-import { salesTeam, crmAddPerson, requestsList, payrollPersonSave } from './adminService.js';
+import { salesTeam, crmAddPerson, requestsList, payrollPersonSave, managerDepartmentsSet } from './adminService.js';
 import { canDo, DEPARTMENTS, deptOf, levelOf, bossesFor } from './adminLogic.js';
+import ManagerDepts from './ManagerDepts.jsx';
 import { istDate } from '../crm/crmLogic.js';
 import { Icon, Panel, Spinner, Notice } from './ui.jsx';
 import { btn, input, label, muted } from './adminStyles.js';
@@ -38,7 +39,7 @@ export default function AdminAddPerson() {
   const [asked, setAsked] = useState(null);
   const [err, setErr] = useState('');
   const [f, setF] = useState({
-    name: '', email: '', phone: '', level: 'Executive', department: 'calling', reportsTo: '', area: '',
+    name: '', email: '', phone: '', level: 'Executive', department: 'calling', depts: [], reportsTo: '', area: '',
     shiftStart: '', shiftEnd: '', weeklyOff: '0', mustTrain: true, base: '', joined: istDate(), why: '',
   });
   const [busy, setBusy] = useState(false);
@@ -65,7 +66,8 @@ export default function AdminAddPerson() {
 
   const people = useMemo(() => team?.people || [], [team]);
   const manager = f.level === 'Manager';
-  const dept = manager ? (f.department || null) : (f.department || 'calling');
+  // A manager runs the ticked departments (none: every department); the first is their department.
+  const dept = manager ? (f.depts[0] || null) : (f.department || 'calling');
   const role = manager ? 'manager' : deptOf(dept)?.role || 'caller';
   const bosses = bossesFor(people, dept);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -83,13 +85,17 @@ export default function AdminAddPerson() {
         mustTrain: !manager && f.mustTrain, requestId: asked?.id || null,
       }, f.why.trim());
       let pay = '';
+      let runs = '';
+      if (manager && f.depts.length > 1) {
+        try { await managerDepartmentsSet(r.user_id, f.depts, f.why.trim() || 'Added as a manager'); } catch (x) { runs = x.message; }
+      }
       if (owner && Number(f.base) > 0) {
         try {
           await payrollPersonSave(r.user_id, { base: Number(f.base), joined: f.joined, employeeNo: '', payTo: null, profTax: 'none', active: true }, f.why.trim());
           pay = 'saved';
         } catch (x) { pay = x.message; }
       }
-      setDone({ ...r, name: f.name.trim(), email: f.email.trim().toLowerCase(), pay });
+      setDone({ ...r, name: f.name.trim(), email: f.email.trim().toLowerCase(), pay, runs });
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
 
@@ -120,6 +126,7 @@ export default function AdminAddPerson() {
         {done.pay && done.pay !== 'saved' && <Notice kind="warn">The person is added, but the salary was not saved: {done.pay}. Set it in Salary › Salary setup.</Notice>}
         {!owner && <Notice kind="warn">The Owner sets {first}’s salary and joining day in Salary › Salary setup.</Notice>}
         {done.warning && <Notice kind="warn">{done.warning}</Notice>}
+        {done.runs && <Notice kind="warn">They are added as a manager of {deptOf(f.depts[0])?.label}, but the other departments were not saved: {done.runs}. Set them in Sales team › Change.</Notice>}
         <div className="flex flex-wrap gap-2">
           <Link to={path('team')} className={btn.primary}>Back to the team</Link>
           <button type="button" className={btn.ghost} onClick={() => { setDone(null); setAsked(null); setF((v) => ({ ...v, name: '', email: '', phone: '', area: '', base: '', why: '' })); }}>Add another person</button>
@@ -150,10 +157,14 @@ export default function AdminAddPerson() {
       <Panel title="Where they work">
         <div className="p-4 space-y-4">
           <div><span className={label}>Role</span>
-            <Pick name="Role" value={f.level} onChange={(v) => setF({ ...f, level: v, reportsTo: '', department: v === 'Manager' ? f.department : (f.department || 'calling') })} options={LEVELS.map(([t, sub]) => [t, t, sub])} /></div>
-          <div><span className={label}>Department</span>
-            <Pick name="Department" value={manager ? f.department : dept} onChange={(v) => setF({ ...f, department: v, reportsTo: '' })}
-              options={[...DEPARTMENTS.map((d) => [d.key, d.label, d.sub, d.color]), ...(manager ? [['', 'Every department', 'Sees the whole team', '#6ee7b7']] : [])]} /></div>
+            <Pick name="Role" value={f.level} onChange={(v) => setF({ ...f, level: v, reportsTo: '', department: f.department || 'calling', depts: v === 'Manager' && !f.depts.length ? [f.department || 'calling'] : f.depts })} options={LEVELS.map(([t, sub]) => [t, t, sub])} /></div>
+          {manager ? (
+            <div><span className={label}>Departments they run (tick one or more)</span><ManagerDepts value={f.depts} onChange={(v) => setF({ ...f, depts: v, reportsTo: '' })} /></div>
+          ) : (
+            <div><span className={label}>Department</span>
+              <Pick name="Department" value={dept} onChange={(v) => setF({ ...f, department: v, reportsTo: '' })}
+                options={DEPARTMENTS.map((d) => [d.key, d.label, d.sub, d.color])} /></div>
+          )}
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
             <div><label className={label} htmlFor="np-r">Reports to</label>
               <select id="np-r" className={input} value={f.reportsTo} onChange={set('reportsTo')}>

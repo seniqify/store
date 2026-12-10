@@ -9,7 +9,7 @@ import {
   fetchMe, fetchStaff, touch, listLeave, listQuestions, fetchSettings,
   crmSessionAlive, crmDropSession, SESSION_ENDED,
 } from './crmService.js';
-import { leaveDates } from './crmLogic.js';
+import { leaveDates, managerDepts } from './crmLogic.js';
 import { Icon, Field, Notice, Spinner } from './ui.jsx';
 import { btn, input, MENUS, PHONE_TABS, AURORA } from './crmStyles.js';
 import CrmToday from './CrmToday.jsx';
@@ -357,11 +357,13 @@ export default function CrmApp({ base = '' }) {
   // crm-department-scope-forward.sql). staff = the people they work with;
   // allStaff = everyone, for names on shared history.
   const value = useMemo(() => {
-    const myDept = me?.role === 'manager' ? me.department || null : null;
-    const scoped = myDept ? staff.filter((s) => s.department === myDept || s.user_id === me.user_id) : staff;
+    // Part 10: a manager can run several departments (myDepts); myDept is the first.
+    const myDepts = managerDepts(me);
+    const myDept = myDepts ? myDepts[0] : null;
+    const scoped = myDepts ? staff.filter((s) => myDepts.includes(s.department) || s.user_id === me.user_id) : staff;
     return {
       me, staff: scoped, allStaff: staff, base, refreshStaff, settings, refreshSettings,
-      myDept, wideManager: me?.role === 'manager' && !myDept,
+      myDept, myDepts, wideManager: me?.role === 'manager' && !myDept,
       path: (p = '') => (p ? `${base}/${p}` : `${base}/`),
       go: (p = '') => navigate(p ? `${base}/${p}` : `${base}/`),
       nameOf: (id) => staff.find((s) => s.user_id === id)?.name || '',

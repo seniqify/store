@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCrm, initials, ROLE_LABEL } from './crmContext.js';
 import { fetchAllPrivate, teamPayStatus, myRequests, askPerson, cancelRequest } from './crmService.js';
-import { profileChecklist, istDate, DEPT_LABEL } from './crmLogic.js';
+import { profileChecklist, istDate, DEPT_LABEL, managerDepts } from './crmLogic.js';
 import { Field, Notice, Icon } from './ui.jsx';
 import { btn, card, input } from './crmStyles.js';
 
@@ -50,9 +50,11 @@ function AskPerson({ me, onTeam, asks, reload }) {
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  const dept = me.department || f.department;
+  // Part 10: a manager of one department asks for it; of several, picks one of theirs; of every department, any.
+  const mine = managerDepts(me);
+  const dept = mine?.length === 1 ? mine[0] : f.department;
   const bosses = onTeam.filter((m) => m.active && dept
-    && ((m.role === 'manager' && (!m.department || m.department === dept)) || (m.team_lead && m.department === dept)));
+    && ((m.role === 'manager' && (!m.department || (managerDepts(m) || []).includes(dept))) || (m.team_lead && m.department === dept)));
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const send = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null);
@@ -77,12 +79,12 @@ function AskPerson({ me, onTeam, asks, reload }) {
           <Field label="As" htmlFor="ap-l">
             <select id="ap-l" className={input} value={f.level} onChange={set('level')}><option value="executive">Executive</option><option value="lead">Team lead</option></select>
           </Field>
-          {me.department ? (
-            <Field label="Department" htmlFor="ap-d"><input id="ap-d" readOnly className={`${input} bg-gray-50 text-gray-600`} value={DEPT_LABEL[me.department]} /></Field>
+          {mine?.length === 1 ? (
+            <Field label="Department" htmlFor="ap-d"><input id="ap-d" readOnly className={`${input} bg-gray-50 text-gray-600`} value={DEPT_LABEL[mine[0]]} /></Field>
           ) : (
             <Field label="Department" htmlFor="ap-d">
               <select id="ap-d" className={input} required value={f.department} onChange={(e) => setF({ ...f, department: e.target.value, reportsTo: '' })}>
-                <option value="">Pick one</option>{Object.entries(DEPT_LABEL).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                <option value="">Pick one</option>{Object.entries(DEPT_LABEL).filter(([k]) => !mine || mine.includes(k)).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
               </select>
             </Field>
           )}
