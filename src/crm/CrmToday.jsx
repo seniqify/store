@@ -7,6 +7,7 @@ import { useCrm, initials } from './crmContext.js';
 import { listLeads, activitiesSince, attendanceBetween, getLocation, startOrEndDay, listLeave, listQuestions, workDays, breakAction, breakDays } from './crmService.js';
 import { pendingWins } from './crmService.js';
 import MyLinkCard from './CrmMyLink.jsx';
+import MarkPresent from './CrmMarkPresent.jsx';
 import { AdsToday } from './CrmCheckLeads.jsx';
 import { istDate, istInstant, istTime, buildQueue, dueLabel, followupColumns, shortDay, leaveDates, hoursLabel, dayStatus, DAY_STATUS, workRule, workLine, quietNow, minutesLabel, fieldGapLine, roleNeed, breakNow, breaksLeft, breakLine } from './crmLogic.js';
 import { Icon, Spinner, Notice } from './ui.jsx';
@@ -141,6 +142,8 @@ export default function CrmToday() {
       checked: count(mine, (a) => a.kind === 'system' && String(a.outcome || '').startsWith('checked_')),
     };
   }), [staff, todayActs, att, leads, acts, dayStart, today, settings, works, rule, loadedAt, brks]);
+  // Started late today: a manager can mark the day present (never their own).
+  const lateToday = isManager ? perPerson.filter((p) => p.status === 'late' && p.row && !p.row.status_override && p.s.user_id !== me.user_id) : [];
 
   if (!leads) return <Spinner />;
 
@@ -319,7 +322,13 @@ export default function CrmToday() {
           {perPerson.filter((p) => p.status === 'today' && p.s.role !== 'manager').map((p) => (
             <div key={`in-${p.s.user_id}`} className="border border-gray-200 rounded-xl p-3 text-sm"><b>{p.s.name}</b> has not logged in today.</div>
           ))}
-          {!unassigned && !wins.length && !pendingLeave.length && !waitingQs.length && !notCalled && !perPerson.some((p) => p.late >= 3 || p.quiet || p.onBreak?.over || (!p.onBreak && Number(p.brk?.over_min) > 0)) && <p className="text-sm text-gray-500">All clear.</p>}
+          {lateToday.map((p) => (
+            <div key={`late-${p.s.user_id}`} className="border border-amber-200 bg-amber-50 rounded-xl p-3 text-sm flex flex-wrap items-center gap-2">
+              <div className="flex-1 min-w-[160px]"><b>{p.s.name}</b> started late <span className="text-amber-800">(in {istTime(p.row.day_start_at || p.row.first_seen_at)}, shift from {String(p.s.shift_start || '').slice(0, 5)})</span></div>
+              <MarkPresent person={p.s} day={today} onDone={load} />
+            </div>
+          ))}
+          {!unassigned && !wins.length && !pendingLeave.length && !waitingQs.length && !notCalled && !lateToday.length && !perPerson.some((p) => p.late >= 3 || p.quiet || p.onBreak?.over || (!p.onBreak && Number(p.brk?.over_min) > 0)) && <p className="text-sm text-gray-500">All clear.</p>}
         </section>
       </div>
     </div>

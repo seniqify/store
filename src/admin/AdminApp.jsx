@@ -17,6 +17,7 @@ import AdminStores from './AdminStores.jsx';
 import AdminStore from './AdminStore.jsx';
 import AdminBilling from './AdminBilling.jsx';
 import AdminLog from './AdminLog.jsx';
+import AdminManagerLog from './AdminManagerLog.jsx';
 import AdminOrders from './AdminOrders.jsx';
 import AdminPeople from './AdminPeople.jsx';
 import AdminCoins from './AdminCoins.jsx';
@@ -132,12 +133,14 @@ function NotAdmin() {
 const MENU = [
   ['', 'Home', 'home'], ['stores', 'Stores', 'store'], ['orders', 'Orders and delivery', 'box'], ['billing', 'Billing and plans', 'card'],
   ['coins', 'Coins and WhatsApp', 'coin'], ['people', 'People and access', 'people'], ['team', 'Sales team', 'people'], ['requests', 'Requests', 'list'],
-  ['salary', 'Salary', 'wallet'], ['incentives', 'Incentives', 'coin'], ['system', 'System and switches', 'server'], ['log', 'Audit log', 'list'],
+  ['salary', 'Salary', 'wallet'], ['incentives', 'Incentives', 'coin'], ['manager-log', 'CRM manager log', 'list'], ['system', 'System and switches', 'server'],
+  ['log', 'Audit log', 'list'],
 ];
 // Who sees which menu item (the database checks again on every call).
 const SEES = {
   team: (r) => canDo(r, 'people') || canDo(r, 'salary'), requests: (r) => canDo(r, 'people') || canDo(r, 'salary'),
   salary: (r) => canDo(r, 'salary'), incentives: (r) => canDo(r, 'salary'),
+  'manager-log': (r) => canDo(r, 'people') || canDo(r, 'salary'),
 };
 
 function Shell({ children }) {
@@ -248,6 +251,7 @@ export default function AdminApp({ base = '' }) {
           <Route path="stores/:slug" element={<AdminStore />} />
           <Route path="billing" element={<AdminBilling />} />
           <Route path="log" element={<AdminLog />} />
+          <Route path="manager-log" element={<AdminManagerLog />} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="people" element={<AdminPeople />} />
           <Route path="coins" element={<AdminCoins />} />

@@ -10,8 +10,9 @@ import { useCrm, initials } from './crmContext.js';
 import {
   attendanceBetween, listHolidays, addHoliday, removeHoliday, listLeave, setDay, dayChanges, workDays, leaveBookData, myPay, breakDays,
 } from './crmService.js';
-import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine, breakLine, breakNow } from './crmLogic.js';
+import { istDate, istTime, monthCalendar, attendancePercent, DAY_STATUS, shortDay, hoursLabel, dayStatus, leaveDaySet, workRule, workLine, minutesLabel, fieldGapLine, breakLine, breakNow, lateStarts, EXCUSE_REASONS } from './crmLogic.js';
 import { MyLeave, TeamLeave } from './CrmLeave.jsx';
+import MarkPresent from './CrmMarkPresent.jsx';
 import { DayCard } from './CrmToday.jsx';
 import { Field, Spinner, Notice } from './ui.jsx';
 import { btn, card, input } from './crmStyles.js';
@@ -95,6 +96,13 @@ export default function CrmAttendance() {
   const workOf = (id, day) => works.find((w) => w.staff_id === id && w.day === day) || null;
   const brkOf = (id, day) => brks.find((x) => x.staff_id === id && x.day === day) || null;
   const holidaySet = useMemo(() => new Set(holidays.map((h) => h.day)), [holidays]);
+  // Late starts a manager can mark present: the people they manage (staff is
+  // already their department), never themselves.
+  const lateList = useMemo(() => {
+    if (!isManager || !rows) return [];
+    const people = staff.filter((s) => s.active && s.user_id !== me.user_id);
+    return lateStarts({ year: ym.y, month: ym.m, today, people, rows, works, leaves: leave, holidays, rules });
+  }, [isManager, rows, staff, me.user_id, ym, today, works, leave, holidays, rules]);
   const shiftMonth = (d) => setYm(({ y, m }) => { const n = m + d; return n < 1 ? { y: y - 1, m: 12 } : n > 12 ? { y: y + 1, m: 1 } : { y, m: n }; });
 
   if (!rows || !cal) return <Spinner />;
@@ -172,6 +180,27 @@ export default function CrmAttendance() {
 
       {isManager && <TeamLeave leave={leave} holidays={holidays} data={book} onChanged={load} />}
 
+      {isManager && lateList.length > 0 && (
+        <section aria-label="Late starts" className={`${card} p-4 space-y-2`}>
+          <div>
+            <h2 className="font-extrabold">Late starts in {MONTHS[ym.m - 1]} · {lateList.length}</h2>
+            <p className="text-[13px] text-gray-500 mt-0.5">Late for work, like a client visit first? Mark the day present: it is paid in full, the person sees your reason, and Admin sees it in the manager log.</p>
+          </div>
+          <ul className="divide-y divide-gray-100 m-0 p-0 list-none">
+            {lateList.map((x) => (
+              <li key={`${x.staff.user_id}-${x.day}`} className="py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <div className="flex-1 min-w-[220px]">
+                  <div className="font-bold text-sm">{x.staff.name} · {shortDay(x.day)}</div>
+                  <div className="text-[12.5px] text-gray-600">Started {istTime(x.at)} · shift from {String(x.staff.shift_start || '').slice(0, 5)} · {minutesLabel(x.min)} late</div>
+                </div>
+                <span className={`text-[12px] font-bold rounded-full px-2 py-0.5 ${DAY_STATUS[x.status].cls}`}>{DAY_STATUS[x.status].label}</span>
+                <MarkPresent person={x.staff} day={x.day} onDone={load} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="flex flex-col xl:flex-row gap-4 items-start">
         <section aria-label="Month" className={`${card} flex-1 min-w-0 w-full p-4 space-y-3`}>
           <div className="flex flex-wrap items-center gap-2">
@@ -189,6 +218,16 @@ export default function CrmAttendance() {
             )}
           </div>
           <Calendar cal={cal} today={today} onPickDay={isManager ? (c) => { setPickDay(c); setWhy(''); } : null} />
+          {!isManager && changes.some((x) => x.staff_id === me.user_id) && (
+            <div className="border border-gray-200 rounded-xl p-3 space-y-1.5">
+              <h3 className="m-0 text-sm font-extrabold">Days your manager changed</h3>
+              <ul className="m-0 p-0 list-none text-[13px] text-gray-700 space-y-1">
+                {changes.filter((x) => x.staff_id === me.user_id).map((x) => (
+                  <li key={x.id}><b>{shortDay(x.day)}</b>: {x.old_status ? DAY_STATUS[x.old_status]?.label : 'Automatic'} → {x.new_status ? DAY_STATUS[x.new_status]?.label : 'Automatic'} · “{x.note}” · {staff.find((s) => s.user_id === x.changed_by)?.name || 'Your manager'}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {isManager && pickDay && (() => {
             const marked = rows.find((r) => r.staff_id === person.user_id && r.day === pickDay.day)?.status_override || null;
             const log = changes.filter((x) => x.staff_id === person.user_id && x.day === pickDay.day);
@@ -212,6 +251,12 @@ export default function CrmAttendance() {
                       <Field label="Why are you changing it? (kept, and the person sees it)" htmlFor="day-why">
                         <input id="day-why" className={input} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Made calls from his own phone, I checked" />
                       </Field>
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick reasons">
+                        {EXCUSE_REASONS.map((r) => (
+                          <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(r)}
+                            className={`h-8 px-2.5 rounded-full border text-[12.5px] font-bold ${why === r ? 'border-green-700 bg-green-50 text-green-900' : 'border-gray-200 bg-white text-gray-700'}`}>{r}</button>
+                        ))}
+                      </div>
                       <div className="flex flex-wrap gap-2">
                         {MARKS.map((k) => <button key={k} type="button" className={btn.small} disabled={why.trim().length < 3} onClick={() => mark(k)}>{DAY_STATUS[k].label}</button>)}
                         {marked && <button type="button" className={btn.small} disabled={why.trim().length < 3} onClick={() => mark(null)}>Automatic</button>}

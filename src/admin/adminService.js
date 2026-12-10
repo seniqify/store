@@ -58,6 +58,8 @@ export const adminStores = async () => (await rpc('admin_stores')) || [];
 export const adminStore = (slug) => rpc('admin_store', { p_slug: slug });
 export const adminBilling = () => rpc('admin_billing');
 export const adminLog = async (kind = null, before = null) => (await rpc('admin_audit_list', { p_kind: kind, p_before: before })) || [];
+/** What CRM managers did that changes pay, newest first (read only). on: 'done' = decided in the period; 'day' = about days in it. */
+export const managerLog = async (from, to, userId = null, on = 'done') => (await rpc('admin_manager_log', { p_from: from, p_to: to, p_user: userId, p_on: on })) || [];
 
 // ── Changes (each one is written to the audit log by the database) ─────────
 export const storeUpdate = (slug, patch, reason) => rpc('admin_store_update', { p_slug: slug, p_patch: patch, p_reason: reason || null });
