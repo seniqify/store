@@ -300,6 +300,44 @@ export function dayStatus({ day, today, staff, row, holidays, leaveDays, rules, 
   return late ? 'late' : 'present';
 }
 
+/**
+ * How late someone started on a day, judged exactly as dayStatus judges it
+ * (first real work for callers and ads once the work rule applies, else the
+ * login). Returns { at, min }: min = minutes after the shift start; null when
+ * there was no login or the start was inside the grace minutes.
+ */
+export function lateBy({ day, row, staff, rules, work }) {
+  if (!(row?.day_start_at || row?.first_seen_at)) return null;
+  const at = lateAt({ row, staff, rules, work });
+  const min = Math.round((Date.parse(at) - istInstant(day)) / 60000) - minutesOf(staff?.shift_start);
+  const grace = Number.isFinite(Number(rules?.grace_min)) ? Number(rules.grace_min) : LATE_GRACE_MIN;
+  return min > grace ? { at, min } : null;
+}
+
+/** Quick reasons a manager picks when someone started late for work. */
+export const EXCUSE_REASONS = Object.freeze(['Client visit or field work', 'Work calls from own phone', 'Office work outside', 'App or network problem']);
+
+/**
+ * Late starts in a month a manager can mark present: days up to today shown
+ * Late, or Half day after a late start, not already marked by hand, for the
+ * people given (leave the manager out: nobody changes their own day).
+ * Newest first: [{ staff, day, status, at, min }].
+ */
+export function lateStarts({ year, month, today, people, rows, works, leaves, holidays, rules }) {
+  const out = [];
+  for (const s of people || []) {
+    const cal = monthCalendar({ year, month, today, staff: s, rows, holidays, leaves, rules, works });
+    for (const c of cal.cells) {
+      if (!c || c.day > today || (c.status !== 'late' && c.status !== 'half')) continue;
+      const row = (rows || []).find((r) => r.staff_id === s.user_id && r.day === c.day) || null;
+      if (row?.status_override) continue;
+      const late = lateBy({ day: c.day, row, staff: s, rules, work: c.work });
+      if (late) out.push({ staff: s, day: c.day, status: c.status, at: late.at, min: late.min });
+    }
+  }
+  return out.sort((a, b) => (a.day !== b.day ? (a.day < b.day ? 1 : -1) : String(a.staff.name).localeCompare(String(b.staff.name))));
+}
+
 /** Every India date from..to with an approved full-day leave, as a Set. */
 export function leaveDaySet(leaves, staffId) {
   const s = new Set();

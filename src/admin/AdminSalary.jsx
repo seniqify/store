@@ -10,10 +10,10 @@ import { useAdmin } from './adminContext.js';
 import {
   payrollInputs, payrollSaveDrafts, payrollApprove, payrollAdvanceAdd, payrollAdvanceRemove, payrollUnapprove,
   payrollMarkPaid, payrollUndoPaid, payrollLineAdd, payrollLineRemove, payrollDraftRemove, payrollNotify, downloadCsv, leaveBookData,
-  payrollExpensesOpen,
+  payrollExpensesOpen, managerLog,
 } from './adminService.js';
 import { leaveBooks } from '../utils/leaveBook.js';
-import { canDo, toCsv, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
+import { canDo, toCsv, SALES_ROLE as ROLE_NAME, whenLabel, managerAction, managerDays, managerDetail, managerReason } from './adminLogic.js';
 import { istDate } from '../crm/crmLogic.js';
 import {
   monthPays, draftOf, monthOf, monthEnd, addMonths, monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, linesOf,
@@ -357,6 +357,13 @@ export function AdminSalaryPerson() {
   const [why, setWhy] = useState('');
   const [pay, setPay] = useState({ method: 'upi', ref: '', on: istDate() });
   const [line, setLine] = useState({ kind: 'bonus', amount: '', reason: '' });
+  // What a CRM manager changed about this person's days this month (read only).
+  const [byHand, setByHand] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    managerLog(month, monthEnd(month), userId, 'day').then((r) => { if (alive) setByHand(r); }).catch(() => { if (alive) setByHand([]); });
+    return () => { alive = false; };
+  }, [month, userId]);
   const can = canDo(me.role, 'salary');
   const canApprove = canDo(me.role, 'salary_approve');
 
@@ -428,12 +435,18 @@ export function AdminSalaryPerson() {
               <div className="flex-[1_1_300px] min-w-0">
                 <div className="grid grid-cols-7 gap-1.5">
                   {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x, i) => <div key={i} className="text-[11px] font-extrabold text-[#80988b] text-center">{x}</div>)}
-                  {(p?.cells || []).map((c, i) => (c ? (
-                    <div key={c.day} title={`${dateLabel(c.day)}: ${PAY_DAY[c.status]?.label || ''}`} aria-label={`${dateLabel(c.day)}: ${PAY_DAY[c.status]?.label || 'to come'}`}
-                      className={`h-9 rounded-lg grid place-items-center text-[12.5px] font-extrabold ${CELL[c.status] || ''}`}>{c.n}</div>
-                  ) : <div key={`x${i}`} />))}
+                  {(p?.cells || []).map((c, i) => {
+                    if (!c) return <div key={`x${i}`} />;
+                    const hand = byHand.find((e) => e.kind === 'day' && e.day_from === c.day);
+                    const said = `${dateLabel(c.day)}: ${PAY_DAY[c.status]?.label || 'to come'}${hand ? `, marked by hand by ${hand.by_name}` : ''}`;
+                    return (
+                      <div key={c.day} title={said} aria-label={said}
+                        className={`h-9 rounded-lg grid place-items-center text-[12.5px] font-extrabold ${CELL[c.status] || ''} ${hand ? 'ring-2 ring-amber-300' : ''}`}>{c.n}</div>
+                    );
+                  })}
                 </div>
                 {slip && <p className={`m-0 mt-2 text-[12px] ${muted}`}>Calendar from today's CRM records; the numbers are the saved draft's.</p>}
+                {byHand.some((e) => e.kind === 'day') && <p className={`m-0 mt-2 text-[12px] ${muted}`}><span aria-hidden="true" className="inline-block w-3 h-3 rounded ring-2 ring-amber-300 align-[-2px] mr-1.5" />Marked by hand by a manager (see below).</p>}
               </div>
               <div className="flex-[1_1_240px] min-w-0 grid grid-cols-2 gap-2 content-start">
                 {[['Present', (days.present || 0) + (days.late || 0), days.late ? `${days.late} late, paid` : ''], ['Half day', days.half || 0, 'half paid'],
@@ -445,6 +458,20 @@ export function AdminSalaryPerson() {
               </div>
             </div>
           </Panel>
+
+          {byHand.length > 0 && (
+            <Panel title="Changed by a manager this month" className="overflow-hidden" right={<Link to={path('manager-log')} className={btn.small}>Manager log</Link>}>
+              <ul className="m-0 p-0 list-none">
+                {byHand.map((e) => (
+                  <li key={e.id} className="px-4 py-3 border-b border-[#18231d] last:border-b-0 text-[13.5px]">
+                    <div><b>{managerDays(e)}</b> · {managerAction(e)} · by <b>{e.by_name}</b> <span className={muted}>({whenLabel(e.at)})</span></div>
+                    {managerDetail(e) && <div className={`text-[12.5px] ${muted}`}>{managerDetail(e)}</div>}
+                    {managerReason(e) && <div className="text-[12.5px] text-[#c8d6ce]">“{managerReason(e)}”</div>}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
 
           <Panel title="Incentives in this salary" className="overflow-hidden" right={<Chip tone="ok">{rupees(incs.reduce((a, i) => a + (Number(i.amount) || 0), 0))}</Chip>}>
             {!incs.length && !cancelled.length ? <Empty>No incentive earned this time.</Empty> : (

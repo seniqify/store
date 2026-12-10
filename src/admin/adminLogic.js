@@ -1,6 +1,7 @@
 // PocketLink Admin: pure rules shared by the screens (and tested). The
 // database decides who may do what (supabase/admin-part1-forward.sql); CAN
 // here only hides buttons a role could not use anyway.
+import { istTime } from '../crm/crmLogic.js';
 
 export const ROLE_LABEL = Object.freeze({ owner: 'Owner', admin: 'Admin', support: 'Support', finance: 'Finance', viewer: 'Viewer' });
 
@@ -295,4 +296,48 @@ export function purgeState(row, now = Date.now()) {
   const days = daysLeft(row?.ready_at, now);
   if (days == null || days <= 0) return { key: 'ready', label: 'Can be removed for good', tone: 'warn' };
   return { key: 'waiting', label: `Kept until ${dayLabel(row.ready_at)} (${days} ${days === 1 ? 'day' : 'days'})`, tone: 'info' };
+}
+
+// ── What CRM managers did (supabase/crm-manager-log-forward.sql) ────────────
+/** The kinds a manager log can be cut by; a cancelled leave counts as leave. */
+export const MANAGER_KINDS = Object.freeze([['', 'Everything'], ['day', 'Days marked by hand'], ['leave', 'Leave decisions'], ['visit', 'Visits not accepted']]);
+export const managerKindOf = (e) => (e?.kind === 'cancel' ? 'leave' : e?.kind || '');
+const DAY_WORD = Object.freeze({ present: 'Present', late: 'Late', half: 'Half day', absent: 'Absent' });
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 'Thu 4 Dec' for '2026-12-04'. */
+export function shortDayLabel(day) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(day || '')) return '';
+  const d = new Date(`${String(day).slice(0, 10)}T00:00:00Z`);
+  return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`;
+}
+/** '10:42 am' in India time, or '' (the CRM's own clock words, same in every browser). */
+export const timeLabel = (iso) => istTime(iso);
+/** What the manager did, in words. */
+export function managerAction(e) {
+  if (e?.kind === 'day') return `${e.was ? DAY_WORD[e.was] || e.was : 'Automatic'} → ${e.now ? DAY_WORD[e.now] || e.now : 'Automatic'}`;
+  if (e?.kind === 'leave') return e.now === 'rejected' ? 'Leave not approved' : 'Leave approved';
+  if (e?.kind === 'cancel') return e.was === 'approved' ? 'Approved leave cancelled' : 'Leave request cancelled';
+  if (e?.kind === 'visit') return 'Visit not accepted';
+  return String(e?.kind || '');
+}
+/** The days it was about: 'Thu 4 Dec', 'Mon 22 Dec – Wed 24 Dec', '… · first half'. */
+export function managerDays(e) {
+  if (!e?.day_from) return '';
+  const range = e.day_to && e.day_to !== e.day_from ? `${shortDayLabel(e.day_from)} – ${shortDayLabel(e.day_to)}` : shortDayLabel(e.day_from);
+  return e.half ? `${range} · ${e.half === 'second' ? 'second' : 'first'} half` : range;
+}
+/** What Admin needs to judge it: for a day, when the person came in and started work against their shift; for a visit, the shop. */
+export function managerDetail(e) {
+  if (e?.kind === 'day') {
+    return [e.in_at && `in ${timeLabel(e.in_at)}`, e.first_work_at && `first work ${timeLabel(e.first_work_at)}`, e.shift_start && `shift from ${e.shift_start}`].filter(Boolean).join(' · ');
+  }
+  if (e?.kind === 'visit') return e.note ? `Shop: ${e.note}` : '';
+  return '';
+}
+/** The reason the manager wrote (a visit has none: its note is the shop). */
+export const managerReason = (e) => (e?.kind === 'visit' ? '' : e?.note || '');
+/** Rows cut by kind and person. */
+export function filterManagerLog(rows, { kind = '', person = '' } = {}) {
+  return (rows || []).filter((e) => (!kind || managerKindOf(e) === kind) && (!person || e.staff_id === person));
 }
