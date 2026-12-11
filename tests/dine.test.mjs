@@ -267,7 +267,7 @@ test('restaurant main page: dine-in, takeaway, delivery; takeaway needs no addre
 
   const HOME = read('src/pages/Home.jsx');
   assert.match(HOME, /\{isRestaurant \? \(\s*<RestaurantMenu/, 'restaurants get the menu list, not product cards');
-  assert.match(HOME, /readOnly=\{dineIn && !dine\.ready\}/, 'dine-in: order once a table or room is picked (2026-12-11)');
+  assert.match(HOME, /readOnly=\{dineIn\}/, 'dine-in: order from the table / room link (card or QR), 2026-12-11');
   assert.match(HOME, /fulfillment: m === 'takeaway' \? 'pickup' : 'delivery'/, 'the choice sets the checkout');
   assert.match(HOME, /\{!isRestaurant && mostLoved\.length > 3/);
   const FORM = read('src/components/form/CustomerDetailsForm.jsx');
