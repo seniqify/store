@@ -19,13 +19,20 @@ export function cleanSlug(raw) {
 
 /**
  * CUSTOM_DOMAINS_PILOT_STORES (server-only: not a Vite variable, never in the
- * browser bundle): the exact store slugs that may use the merchant domain API
- * while CUSTOM_DOMAINS_ENABLED is on. Comma-separated; each entry is trimmed and
- * lowercased, and must then already BE a slug as cleanSlug() makes one -- an
- * entry it would change (a space, "*", ".", anything over 60 characters) is
- * ignored rather than cleaned into some other slug. No wildcard, prefix or
- * suffix matching. Unset or empty: no store may use the API.
+ * browser bundle): which stores may use the merchant domain API while
+ * CUSTOM_DOMAINS_ENABLED is on.
+ *   "*"            EVERY store -- only as the whole value, with nothing beside it
+ *   "a,b,c"        exactly those slugs. Each entry is trimmed and lowercased, and
+ *                  must then already BE a slug as cleanSlug() makes one -- an
+ *                  entry it would change (a space, "*", ".", anything over 60
+ *                  characters) is ignored rather than cleaned into some other
+ *                  slug. No prefix or suffix matching.
+ *   unset, empty   no store
  */
+export function everyStore(env = process.env) {
+  return String(env.CUSTOM_DOMAINS_PILOT_STORES ?? '').trim() === '*';
+}
+
 export function pilotStores(env = process.env) {
   const slugs = new Set();
   for (const raw of String(env.CUSTOM_DOMAINS_PILOT_STORES ?? '').split(',')) {
@@ -37,7 +44,7 @@ export function pilotStores(env = process.env) {
 
 /** May this (already cleaned) store slug use the merchant domain API? */
 export function isPilotStore(slug, env = process.env) {
-  return Boolean(slug) && pilotStores(env).has(slug);
+  return Boolean(slug) && (everyStore(env) || pilotStores(env).has(slug));
 }
 
 export function cleanHashedPin(raw) {

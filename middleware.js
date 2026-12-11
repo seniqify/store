@@ -32,8 +32,10 @@
 //                                               store's dashboard)
 //   anything else                               404
 // Nothing here trusts a request header, query value or path segment to name a
-// store. Every answer on a merchant's domain is no-store; every redirect is
-// temporary (a domain's store and primary name can change).
+// store. Every redirect is temporary (a domain's store and primary name can
+// change). Answers made here are no-store; the CDN keeps only the store's pages
+// (api/render.js), under a URL that names the store the database gave (&store=),
+// and this middleware runs, and asks the database, before that copy is used.
 import { normalizeHost, routingMode } from './api/_hosts.js';
 import { isCrmHost } from './src/crm/crmHost.js';
 import { isAdminHost } from './src/admin/adminHost.js';
@@ -100,7 +102,7 @@ async function routeMerchantDomain(req, resolver, mode) {
   }
   if (path === '/robots.txt') return robotsTxt(host, mode);
   if (path === '/sitemap.xml') return mode === 'test' ? responses.notFound(robots) : rewrite(new URL('/api/sitemap', url));
-  if (storeRoute(path)) return rewrite(new URL(`/api/render?path=${encodeURIComponent(path)}`, url));
+  if (storeRoute(path)) return rewrite(new URL(`/api/render?path=${encodeURIComponent(path)}&store=${r.slug}`, url));
 
   const pl = pocketlinkTarget(path, url.search, r.slug);
   if (pl) return responses.redirect(pl);

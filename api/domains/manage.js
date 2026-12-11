@@ -22,7 +22,7 @@
 // Order of refusals, on purpose:
 //   1. CUSTOM_DOMAINS_ENABLED off   -> feature_disabled (nothing is read, no PIN check)
 //   2. not application/json         -> 415
-//   3. a store not listed in CUSTOM_DOMAINS_PILOT_STORES
+//   3. a store CUSTOM_DOMAINS_PILOT_STORES does not allow ("*" allows every one)
 //                                   -> feature_disabled, the same answer as 1: no
 //                                      PIN check, and no database, DNS, Vercel or
 //                                      WhatsApp call -- for every action
@@ -107,7 +107,7 @@ export async function handleManage(req, { env = process.env, fetchImpl = globalT
   const hashedPin = cleanHashedPin(body.hashedPin);
   if (!slug || !hashedPin) return { status: 400, body: { outcome: 'bad_request' } };
 
-  // The pilot gate, for every action: only a listed store goes any further.
+  // The rollout gate, for every action: only an allowed store goes any further.
   if (!isPilotStore(slug, env)) return { status: 200, body: { outcome: 'feature_disabled' } };
 
   if (missingConfig(cfg, 'database').length) return { status: 503, body: { outcome: 'not_configured' } };

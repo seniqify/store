@@ -5,6 +5,7 @@ import {
   Store, ShoppingBag, Truck, MessageCircle, Megaphone, TrendingUp, Coins,
 } from 'lucide-react';
 import { PRICE } from '../utils/planLimits';
+import { supportLink } from '../utils/support';
 import {
   FEATURE_GROUPS, CARD_FEATURES, COIN_PRICES, COIN_PACKS, PRICING_FAQS,
   YEARLY_SAVING, YEARLY_PER_MONTH, FREE_ORDER_MESSAGES,
@@ -27,7 +28,6 @@ const ACCENT = '#10b981';
 // Optional marketplace add-on (not self-serve yet: activation goes through
 // support on WhatsApp; the founder enables it manually).
 const FEATURED_PRICE = 299;
-const SUPPORT_WA = '918482840808';
 
 const FEATURED_BENEFITS = [
   'Higher search ranking',
@@ -69,8 +69,7 @@ export default function Plans() {
   }
 
   function getFeatured() {
-    const msg = encodeURIComponent('Hi PocketLink — I’d like to add the Featured Store boost (₹299/mo) to my shop.');
-    window.open(`https://wa.me/${SUPPORT_WA}?text=${msg}`, '_blank', 'noopener');
+    window.open(supportLink('Hi PocketLink — I’d like to add the Featured Store boost (₹299/mo) to my shop.'), '_blank', 'noopener');
   }
 
   const yearly   = period === 'yearly';

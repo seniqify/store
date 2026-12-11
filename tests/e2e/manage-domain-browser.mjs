@@ -215,12 +215,10 @@ const check = (name, ok, detail = '') => {
 
 async function openSettings() {
   await send('Page.navigate', { url: `https://www.pocketlink.store/${SLUG}/manage` });
-  await waitFor(`!!document.querySelector('input[placeholder="• • • •"]') || ${bodyText('settings')}`);
-  if (await ev(`!!document.querySelector('input[placeholder="• • • •"]')`)) {
-    await typeInto('input[placeholder="• • • •"]', PIN);
-    await ev(`document.querySelector('form button[type=submit]').click()`);
-  }
-  await waitFor(bodyText('settings'));
+  // The lock screen opens the dashboard at the 4th digit.
+  await waitFor(`!!document.querySelector('#manage-pin') || ${bodyText('settings')}`);
+  if (await ev(`!!document.querySelector('#manage-pin')`)) await typeInto('#manage-pin', PIN);
+  await waitFor(`!document.querySelector('#manage-pin') && ${bodyText('settings')}`);
   await ev(`(() => { const b = [...document.querySelectorAll('button,a')].find(e => e.innerText.trim() === 'Settings'); b && b.click(); })()`);
   await waitFor(bodyText('your page is live'));
   await sleep(400);
@@ -251,12 +249,20 @@ check('pending: step 1 shows the TXT record', await waitFor(cardText('step 1 of 
 check('pending: full-name hint for panels that want it', await ev(cardText('_pocketlink.brand.test')));
 await shot('2-step1-txt');
 
+check('pending: where to find DNS settings, and a WhatsApp help link naming the domain and the shop',
+  await ev(cardText('where do i find dns settings?')) && await ev(`(() => { const a = [...${card}.querySelectorAll('a')].find(e => /whatsapp us/i.test(e.innerText));
+    const u = a && new URL(a.href); return !!u && u.host === 'wa.me' && u.searchParams.get('text').includes('brand.test') && u.searchParams.get('text').includes(${JSON.stringify(SLUG)}); })()`));
+await ev(`${card}.querySelector('details').open = true`);
+await shot('2b-where-is-dns');
+
 await clickIn(card, 'added it');
 check('verify (TXT not visible yet): plain message, still step 1', await waitFor(cardText('can’t see the record yet')) && await ev(cardText('step 1 of 3')));
 await clickIn(card, 'added it');
 check('verified: step 2 shows Vercel\'s records with panel names', await waitFor(cardText('step 2 of 3')) && await waitFor(cardText('76.76.21.21'))
   && await ev(cardText('cname.vercel-dns.com')) && await ev(`${card}.innerText.includes('@')`) && await ev(`/\\bwww\\b/.test(${card}.innerText)`));
 
+check('step 2: warns about old A records, email records and the old website',
+  await ev(cardText('any other a or aaaa record')) && await ev(cardText('mx records')) && await ev(cardText('that website will stop opening')));
 await shot('3-step2-dns');
 await clickIn(card, 'check again');
 check('ready: step 3 offers the WhatsApp code', await waitFor(cardText('step 3 of 3')) && await ev(cardText('send code')));
@@ -276,7 +282,7 @@ await shot('5-connected');
 hero = await heroLink();
 check('connected + served: hero link switches to the domain', hero?.text === 'https://brand.test' && hero?.href === 'https://brand.test', JSON.stringify(hero));
 check('connected + served: WhatsApp share uses the domain', (await waShareHref())?.includes('https://brand.test'));
-check('connected + served: sidebar shows the domain', await ev(`[...document.querySelectorAll('p')].some(p => p.innerText.trim() === 'brand.test')`));
+check('connected + served: the dashboard frame\'s own page link opens the domain', await ev(`[...document.querySelectorAll('aside a, header a')].some(a => a.getAttribute('href') === 'https://brand.test')`));
 
 // ═══ PR-F: what the shop's own Razorpay and Meta pixel need on the domain ═══
 const panel = `document.querySelector('[data-testid="domain-integrations"]')`;
