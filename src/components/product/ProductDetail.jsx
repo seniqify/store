@@ -7,6 +7,7 @@ import { variantExtrasOf, resolveSelection, buildCartItem } from '../../utils/va
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { pixelTrack } from '../../utils/metaPixel';
 import { fetchProductReviews, reviewStats } from '../../utils/reviewService';
+import { onlineOnly } from '../../utils/codChoice';
 
 /**
  * ProductDetail — full-screen product page (opened from a card at /{slug}/p/{id}).
@@ -22,7 +23,9 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
   // claims). Delivery time comes from the store's own settings when set.
   const deliveryEta = config?.delivery?.eta || '';
   const trustBadges = [
-    { Icon: Wallet,         t: 'COD',        s: 'Available' },
+    onlineOnly(config?.payments)
+      ? { Icon: Wallet,     t: 'Pay online', s: 'UPI / Card' }
+      : { Icon: Wallet,     t: 'COD',        s: 'Available' },
     { Icon: Truck,          t: 'Delivery',   s: deliveryEta ? deliveryEta.slice(0, 12) : 'Fast & safe' },
     { Icon: ShieldCheck,    t: 'Secure',     s: 'Checkout' },
     { Icon: MessageCircle,  t: 'WhatsApp',   s: 'Support' },
