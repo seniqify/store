@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Printer, Star, ExternalLink } from 'lucide-react';
 import { dineBill } from '../utils/dineService';
-import { inr, gstHalves, instagramUrl } from '../utils/dine';
+import { inr, gstHalves, instagramUrl, placeWord } from '../utils/dine';
 import { rupeesInWords } from '../utils/payroll';
 import InstagramGlyph from '../components/dine/InstagramGlyph';
 
@@ -63,7 +63,7 @@ export default function DineBill() {
           <div className="border-y border-dashed border-gray-400 py-2 grid grid-cols-2 gap-x-2.5 gap-y-1 text-gray-700">
             <span>Bill no. <b className="text-gray-900">{bill.billNo || '-'}</b></span>
             <span className="text-right">{when(bill.paidAt || bill.openedAt)}</span>
-            <span>Table <b className="text-gray-900">{bill.table}</b>{bill.area ? ` · ${bill.area}` : ''}</span>
+            <span>{placeWord(bill.kind)} <b className="text-gray-900">{bill.table}</b>{bill.area ? ` · ${bill.area}` : ''}</span>
             <span className="text-right">{bill.guestName ? `Guest: ${bill.guestName}` : ''}</span>
           </div>
 

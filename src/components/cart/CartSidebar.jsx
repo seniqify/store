@@ -42,6 +42,7 @@ export default function CartSidebar({
   onSetQty,
   onCheckout,
   pickup = false,       // restaurant takeaway: no delivery charge in the summary
+  ctaLabel,             // e.g. 'Send to kitchen' for dine-in (2026-12-11)
 }) {
   useScrollLock(isOpen);
   const itemCount = cart.reduce((s, i) => s + i.qty, 0);
@@ -177,6 +178,7 @@ export default function CartSidebar({
               cart={deal ? deal.lines : cart}
               onCheckout={onCheckout}
               pickup={pickup}
+              ctaLabel={ctaLabel}
             />
             <button
               onClick={onClose}

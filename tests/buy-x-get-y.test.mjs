@@ -110,7 +110,7 @@ test('the shop page uses the priced cart for totals, checkout and the order; the
   const home = read('src/pages/Home.jsx');
   assert.match(home, /const deal       = applyCartOffers\(cart, offers, saleProducts\);/);
   // A restaurant takeaway drops the delivery charge (2026-11-30); still the priced cart.
-  assert.match(home, /calcCartTotals\(pricedCart, (takeaway \? \{ \.\.\.config\.cart, shippingCharge: 0 \} : )?config\.cart\)/);
+  assert.match(home, /calcCartTotals\(pricedCart, (takeaway( \|\| dineIn)? \? \{ \.\.\.config\.cart, shippingCharge: 0 \} : )?config\.cart\)/);
   assert.match(home, /<CustomerDetailsForm [^>]*cart=\{pricedCart\}/);
   assert.match(home, /<CartSidebar\n\s+cart=\{cart\}\n\s+deal=\{deal\}/);
   const side = read('src/components/cart/CartSidebar.jsx');

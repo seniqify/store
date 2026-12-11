@@ -14,6 +14,8 @@ import StoreSearchBar from '../components/store/StoreSearchBar';
 import HeroBanner from '../components/store/HeroBanner';
 import StoreSaleBanner from '../components/store/StoreSaleBanner';
 import RestaurantMenu, { OrderModes, ModeNote } from '../components/store/RestaurantMenu';
+import { DinePlaces, DineSendSheet } from '../components/store/DineInPick';
+import { useDineIn } from '../hooks/useDineIn';
 import { restaurantModes, defaultMode } from '../utils/dine';
 import { useCart } from '../hooks/useCart';
 import { useBusinessConfig } from '../contexts/BusinessContext';
@@ -88,6 +90,10 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     setModeState(m);
     setCustomerDetails((d) => ({ ...d, fulfillment: m === 'takeaway' ? 'pickup' : 'delivery' }));
   };
+  // Dine-in (2026-12-11): the guest picks a table or room and sends the order to the
+  // kitchen; the delivery checkout is never used for dine-in.
+  const dineIn = isRestaurant && mode === 'dinein';
+  const dine = useDineIn({ slug: config.slug, active: dineIn, navigate });
   const catalogWord  = isRestaurant ? 'menu'   : 'products';
   const itemsWord    = isRestaurant ? 'dishes' : 'products';
   const itemsEmoji   = isRestaurant ? '🍽️'    : '🛍️';
@@ -140,7 +146,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   const waLink      = whatsappLink(whatsappNumber, businessName, config.waMessage);
   // A restaurant takeaway has no delivery charge (the checkout drops it too).
   const takeaway    = isRestaurant && mode === 'takeaway';
-  const { total }   = calcCartTotals(pricedCart, takeaway ? { ...config.cart, shippingCharge: 0 } : config.cart);
+  const { total }   = calcCartTotals(pricedCart, takeaway || dineIn ? { ...config.cart, shippingCharge: 0 } : config.cart);
 
   // Slim trust ribbon — the store's own signals, as small pills.
   const trustPills = [
@@ -292,6 +298,13 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // ── "Place Order" → close cart, open the checkout sheet ──────────────────
   function handleCheckout() {
+    if (dineIn) {
+      // Dine-in never uses the delivery checkout: send to the kitchen for the picked place.
+      setCartOpen(false);
+      if (dine.ready) dine.openSend();
+      else { dine.needPlace(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      return;
+    }
     pixelTrack('InitiateCheckout', { value: total, currency: 'INR', num_items: itemCount });
     setCartOpen(false);
     setCheckoutOpen(true);
@@ -452,7 +465,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
             {isRestaurant && (
               <div className="space-y-2.5">
                 <OrderModes modes={modes} mode={mode} onMode={setMode} primary={menuColor} />
-                <ModeNote mode={mode} primary={menuColor} />
+                {dineIn && (dine.pending || dine.places?.length)
+                  ? <DinePlaces dine={dine} primary={menuColor} />
+                  : dineIn && dine.places === null ? null : <ModeNote mode={mode} primary={menuColor} hint={dineIn && dine.hint} />}
               </div>
             )}
 
@@ -524,7 +539,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                 onIncrease={increaseQty}
                 onDecrease={decreaseQty}
                 onOpenDetail={(id) => navigate(storePath(config.slug, { productId: id }))}
-                readOnly={mode === 'dinein'}
+                readOnly={dineIn && !dine.ready}
                 primary={menuColor}
               />
             ) : (<>
@@ -616,8 +631,8 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                         cart={pricedCart}
                         compact
                         onCheckout={handleCheckout}
-                        ctaLabel="Place Order"
-                        pickup={takeaway}
+                        ctaLabel={dineIn ? 'Send to kitchen' : 'Place Order'}
+                        pickup={takeaway || dineIn}
                       />
                     </div>
                   </>
@@ -701,8 +716,12 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
         onRemove={removeItem}
         onSetQty={setQty}
         onCheckout={handleCheckout}
-        pickup={takeaway}
+        pickup={takeaway || dineIn}
+        ctaLabel={dineIn ? 'Send to kitchen' : undefined}
       />
+
+      {/* ── Dine-in: send to the kitchen for the picked table / room ─────── */}
+      {dineIn && <DineSendSheet dine={dine} slug={config.slug} cart={pricedCart} products={products} total={total} onSent={clearCart} primary={menuColor} />}
 
       {/* ── Checkout Sheet (order form) ──────────────────────────────────── */}
       <CheckoutSheet

@@ -36,16 +36,17 @@ export function OrderModes({ modes, mode, onMode, primary }) {
 }
 
 /** What each choice means, in one line under the switch. */
-export function ModeNote({ mode, primary }) {
+export function ModeNote({ mode, primary, hint = false }) {
   if (mode === 'dinein') {
     return (
-      <div className="rounded-2xl border p-4 flex gap-3 items-start" style={{ backgroundColor: `${primary}12`, borderColor: `${primary}40` }}>
+      <div className="rounded-2xl border p-4 flex gap-3 items-start" style={{ backgroundColor: `${primary}12`, borderColor: hint ? '#dc2626' : `${primary}40` }}>
         <span className="w-10 h-10 rounded-xl grid place-items-center text-white flex-shrink-0" style={{ backgroundColor: primary }}><Nfc size={20} /></span>
         <div>
           <p className="text-[15px] font-extrabold text-gray-900">At the restaurant? Order from your table</p>
           <p className="text-[13px] text-gray-700 leading-relaxed mt-0.5">
             Tap your phone on the card on your table, or scan its QR code. Your order goes straight to the kitchen, and you pay at the end. No address needed.
           </p>
+          {hint && <p className="text-[13px] font-bold text-red-700 mt-1">To order from here, pick Takeaway or Delivery above.</p>}
         </div>
       </div>
     );

@@ -32,6 +32,11 @@ export const dineOrder   = (slug, code, items, note, name, phone) =>
 export const dineCall    = (slug, code, kind) => call('dine_call', { p_slug: slug, p_code: code, p_kind: kind });
 export const dinePayStart = (slug, code, tip) => call('dine_pay_start', { p_slug: slug, p_code: code, p_tip: tip ?? 0 });
 export const dineBill    = (token) => call('dine_bill', { p_token: token });
+// Hotels / restaurants: the guest picks a table or room on the main page (2026-12-11).
+export const dinePlaces     = (slug) => call('dine_places', { p_slug: slug });
+export const dineOrderPick  = (slug, tableId, items, note, name, phone) =>
+  call('dine_order_pick', { p_slug: slug, p_table_id: tableId, p_items: items, p_note: note || null, p_name: name, p_phone: phone });
+export const dinePickStatus = (slug, token) => call('dine_pick_status', { p_slug: slug, p_token: token });
 
 // ── Owner (dashboard PIN) ────────────────────────────────────────────────────
 const owner = async (fn, slug, pin, args = {}) => call(fn, { p_slug: slug, p_hashed_pin: await hashPin(pin), ...args });

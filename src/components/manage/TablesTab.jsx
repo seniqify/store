@@ -11,7 +11,7 @@ import {
 import { pinColors } from '../../utils/pinGate';
 import {
   tableState, TABLE_LOOK, ROUND_LOOK, boardAlerts, boardSummary, areasOf, inr, agoLabel, clock, gstHalves,
-  billMessage, waLink, mergedLines,
+  billMessage, waLink, mergedLines, placeName,
 } from '../../utils/dine';
 import {
   dineBoard, dinePaid, dinePrint, dineClear, dineAlertDone, dineMove, dineRoundSetOwner,
@@ -118,8 +118,8 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
                 <AlertRow key={a.key} a={a} busy={busy === a.key}
                   onOpen={() => setSelId(a.table.id)}
                   onWaiter={() => act(a.key, () => dineAlertDone(slug, pin, a.table.id, 'waiter'))}
-                  onAccept={() => act(a.key, () => dineRoundSetOwner(slug, pin, a.round.id, 'new'), `Table ${a.table.label}'s order went to the kitchen.`)}
-                  onReject={() => { if (window.confirm(`Cancel Table ${a.table.label}'s order?`)) act(a.key, () => dineRoundSetOwner(slug, pin, a.round.id, 'cancelled')); }} />
+                  onAccept={() => act(a.key, () => dineRoundSetOwner(slug, pin, a.round.id, 'new'), `${placeName(a.table)}'s order went to the kitchen.`)}
+                  onReject={() => { if (window.confirm(`Cancel ${placeName(a.table)}'s order?`)) act(a.key, () => dineRoundSetOwner(slug, pin, a.round.id, 'cancelled')); }} />
               ))}
             </div>
           )}
@@ -164,7 +164,7 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
       )}
 
       {!wide && sel && (
-        <div className="fixed inset-0 z-40 bg-black/45 flex items-end" role="dialog" aria-modal="true" aria-label={`Table ${sel.label}`}>
+        <div className="fixed inset-0 z-40 bg-black/45 flex items-end" role="dialog" aria-modal="true" aria-label={`${placeName(sel)}`}>
           <div className="w-full max-h-[88vh] overflow-y-auto bg-[#f5f6f5] rounded-t-3xl p-3 pb-6">
             <div className="flex justify-end mb-1">
               <button type="button" onClick={() => setSelId(null)} aria-label="Close" className="w-11 h-11 rounded-xl bg-white border border-gray-200 grid place-items-center"><X size={18} /></button>
@@ -178,7 +178,7 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
       {orderFor && (
         <DineOrderModal slug={slug} pin={pin} themeColor={themeColor} config={config} tables={tables} tableId={orderFor.tableId}
           onClose={() => setOrderFor(null)}
-          onSent={(b, label) => { setBoard(b); setOrderFor(null); setNote(`Order sent to the kitchen for Table ${label}.`); }} />
+          onSent={(b, label) => { setBoard(b); setOrderFor(null); setNote(`Order sent to the kitchen for ${placeName(tables.find((x) => x.id === orderFor.tableId) || { label })}.`); }} />
       )}
     </div>
   );
@@ -196,10 +196,10 @@ function Stat({ label, value }) {
 function AlertRow({ a, busy, onOpen, onWaiter, onAccept, onReject }) {
   const t = a.table;
   const look = a.kind === 'waiter'
-    ? { box: 'bg-red-50 border-red-300', icon: 'text-red-800', Icon: BellRing, title: `Table ${t.label} is calling a waiter` }
+    ? { box: 'bg-red-50 border-red-300', icon: 'text-red-800', Icon: BellRing, title: `${placeName(t)} is calling a waiter` }
     : a.kind === 'bill'
-      ? { box: 'bg-orange-50 border-orange-300', icon: 'text-orange-800', Icon: Receipt, title: `Table ${t.label} asked for the bill${t.session ? ` · ${inr(t.session.total)}` : ''}` }
-      : { box: 'bg-sky-50 border-sky-300', icon: 'text-sky-800', Icon: Utensils, title: `Table ${t.label} sent an order: ${a.round.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}` };
+      ? { box: 'bg-orange-50 border-orange-300', icon: 'text-orange-800', Icon: Receipt, title: `${placeName(t)} asked for the bill${t.session ? ` · ${inr(t.session.total)}` : ''}` }
+      : { box: 'bg-sky-50 border-sky-300', icon: 'text-sky-800', Icon: Utensils, title: `${placeName(t)} sent an order: ${a.round.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}${a.round.picked ? ` · picked on the shop page${a.round.pickedBy ? ` by ${a.round.pickedBy}` : ''}, check they are there` : ''}` };
   const { Icon } = look;
   return (
     <div className={`flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border ${look.box}`}>
@@ -224,7 +224,7 @@ function Tile({ t, on, onPick }) {
   const look = TABLE_LOOK[st];
   const s = t.session;
   return (
-    <button type="button" onClick={onPick} aria-pressed={on} aria-label={`Table ${t.label}, ${look.label}`}
+    <button type="button" onClick={onPick} aria-pressed={on} aria-label={`${placeName(t)}, ${look.label}`}
       className={`min-h-[120px] text-left rounded-2xl p-3 flex flex-col gap-1.5 border ${look.tile} ${on ? 'ring-2 ring-gray-900 shadow-md' : ''}`}>
       <span className="flex justify-between items-start gap-1">
         <span className="text-[22px] font-extrabold leading-none text-gray-900">{t.label}</span>
@@ -269,13 +269,13 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
     const win = window.open('', '_blank');
     try {
       const r = await dinePrint(slug, pin, s.id);
-      const text = billMessage({ shop: config.businessName, guest: s.guestName, table: t.label, total: s.total, paid: s.status === 'paid', link: `${origin}/bill/${r.token}` });
+      const text = billMessage({ shop: config.businessName, guest: s.guestName, table: t.label, kind: t.kind, total: s.total, paid: s.status === 'paid', link: `${origin}/bill/${r.token}` });
       if (win) win.location.href = waLink(s.guestPhone, text);
     } catch { if (win) win.close(); }
   };
   const markPaid = (method) => {
-    if (!window.confirm(`Table ${t.label}: mark ${inr(s.total)} paid by ${method === 'upi' ? 'UPI' : method}?`)) return;
-    act(`pay-${t.id}`, () => dinePaid(slug, pin, s.id, method, null), `Table ${t.label} paid. Clear the table when it is cleaned.`);
+    if (!window.confirm(`${placeName(t)}: mark ${inr(s.total)} paid by ${method === 'upi' ? 'UPI' : method}?`)) return;
+    act(`pay-${t.id}`, () => dinePaid(slug, pin, s.id, method, null), `${placeName(t)} paid. Clear it when it is cleaned.`);
   };
   const [cgst, sgst] = gstHalves(s?.gst);
 
@@ -283,7 +283,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3.5">
       <div className="flex justify-between items-start gap-3">
         <div className="min-w-0">
-          <h2 className="text-xl font-extrabold text-gray-900">Table {t.label}{t.area && <span className="text-sm font-semibold text-gray-600"> · {t.area}</span>}</h2>
+          <h2 className="text-xl font-extrabold text-gray-900">{placeName(t)}{t.area && <span className="text-sm font-semibold text-gray-600"> · {t.area}</span>}</h2>
           {s ? (
             <p className="text-[13px] text-gray-700 mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
               <span className="inline-flex items-center gap-1"><Users size={13} /> {s.guestName || 'Walk-in'}</span>
@@ -299,7 +299,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
         <div className="space-y-2.5">
           <p className="text-[13.5px] text-gray-700 leading-relaxed">Guests tap the NFC card on the table to order, or take their order here.</p>
           <button type="button" onClick={onOrder} className="w-full h-12 rounded-xl text-white text-sm font-extrabold" style={{ backgroundColor: colors.button }}>
-            Take an order for Table {t.label}
+            Take an order for {placeName(t)}
           </button>
         </div>
       )}
@@ -327,7 +327,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
                     <div className="flex gap-3 pt-0.5">
                       {r.status === 'held' && <button type="button" disabled={!!busy} onClick={() => act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'new'))} className="text-[12.5px] font-bold underline underline-offset-2" style={{ color: colors.button }}>OK, to the kitchen</button>}
                       {live && r.status !== 'held' && <button type="button" disabled={!!busy} onClick={() => act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'served'))} className="text-[12.5px] font-bold underline underline-offset-2" style={{ color: colors.button }}>Mark served</button>}
-                      <button type="button" disabled={!!busy} onClick={() => { if (window.confirm(`Cancel order ${r.no} of Table ${t.label}?`)) act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'cancelled')); }} className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">Cancel</button>
+                      <button type="button" disabled={!!busy} onClick={() => { if (window.confirm(`Cancel order ${r.no} of ${placeName(t)}?`)) act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'cancelled')); }} className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">Cancel</button>
                     </div>
                   )}
                 </div>
@@ -355,7 +355,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
                   <p className="text-[12.5px] font-bold text-gray-700">Move these guests to:</p>
                   <div className="flex flex-wrap gap-1.5">
                     {free.map((x) => (
-                      <button key={x.id} type="button" onClick={() => { setMoving(false); act(`mv-${t.id}`, () => dineMove(slug, pin, s.id, x.id), `Moved to Table ${x.label}.`); }}
+                      <button key={x.id} type="button" onClick={() => { setMoving(false); act(`mv-${t.id}`, () => dineMove(slug, pin, s.id, x.id), `Moved to ${placeName(x)}.`); }}
                         className="h-9 px-3 rounded-lg border border-gray-300 bg-white text-[13px] font-bold">{x.label}</button>
                     ))}
                   </div>
@@ -371,7 +371,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
                 ))}
               </div>
               <p className="text-xs text-gray-600">Guests who pay from their phone turn paid by themselves.</p>
-              <button type="button" onClick={() => { if (window.confirm(`Guests at Table ${t.label} left without paying, or opened it by mistake? This cancels the table's orders.`)) act(`cx-${t.id}`, () => dineClear(slug, pin, t.id, true), `Table ${t.label} cancelled and free.`); }}
+              <button type="button" onClick={() => { if (window.confirm(`Guests at ${placeName(t)} left without paying, or opened it by mistake? This cancels the table's orders.`)) act(`cx-${t.id}`, () => dineClear(slug, pin, t.id, true), `${placeName(t)} cancelled and free.`); }}
                 className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">Cancel this table</button>
             </div>
           )}
@@ -385,7 +385,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
                 <button type="button" onClick={openBill} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5"><ExternalLink size={15} /> View bill</button>
                 <button type="button" onClick={sendBill} disabled={!s.guestPhone} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><MessageCircle size={15} /> Bill on WhatsApp</button>
               </div>
-              <button type="button" disabled={!!busy} onClick={() => act(`clr-${t.id}`, () => dineClear(slug, pin, t.id, false), `Table ${t.label} is free.`)}
+              <button type="button" disabled={!!busy} onClick={() => act(`clr-${t.id}`, () => dineClear(slug, pin, t.id, false), `${placeName(t)} is free.`)}
                 className="w-full h-12 rounded-xl bg-gray-900 text-white text-sm font-extrabold flex items-center justify-center gap-2">
                 <Check size={17} /> Table cleaned: make it free
               </button>
