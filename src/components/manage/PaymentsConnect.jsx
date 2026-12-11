@@ -3,6 +3,9 @@ import { CreditCard, Check, ShieldCheck } from 'lucide-react';
 import { getPlanLimits, effectivePlan } from '../../utils/planLimits';
 import { connectRazorpay, disconnectRazorpay } from '../../utils/paymentsConnect';
 import { clearCachedStore } from '../../utils/businessStorage';
+import { canTurnCodOff, codTurnedOff } from '../../utils/codChoice';
+import { needsRazorpayApproval } from '../../utils/domainPayments';
+import { restaurantDeliveryMode } from '../../utils/dine';
 
 /**
  * Settings → Online Payments. Lets the owner connect their own Razorpay so
@@ -11,8 +14,13 @@ import { clearCachedStore } from '../../utils/businessStorage';
  * Interim "paste keys" connect — the RLS-locked credentials never touch the
  * browser after this; the one-tap "Connect with Razorpay" (OAuth) drops into the
  * same slot once the Partner approval lands.
+ *
+ * Once connected, the shop can turn Cash on Delivery off (utils/codChoice.js).
+ * `onCod(codOff)` saves it straight away -- the page's Save button is far below
+ * this card -- and `saveStatus` says how that went. `liveHost`: the shop's own
+ * domain while it is live.
  */
-export default function PaymentsConnect({ config, pin, themeColor = '#0d9488', onConfig }) {
+export default function PaymentsConnect({ config, pin, themeColor = '#0d9488', onConfig, onCod, saveStatus = 'idle', liveHost = null }) {
   const entitled  = getPlanLimits(effectivePlan(config)).onlinePayments;
   const [pay, setPay]           = useState(config.payments || {});
   const [keyId, setKeyId]       = useState('');
@@ -22,11 +30,21 @@ export default function PaymentsConnect({ config, pin, themeColor = '#0d9488', o
 
   const connected = Boolean(pay.razorpay);
 
+  // Cash on Delivery: on unless the shop turned it off.
+  const codSettings = { ...(config.payments || {}), razorpay: pay.razorpay, mode: pay.mode };
+  const codCanBeOff = canTurnCodOff(codSettings);
+  const codIsOff    = codTurnedOff(codSettings);
+  const dlvMode     = restaurantDeliveryMode(config);
+  const codWaiting  = codIsOff && liveHost && needsRazorpayApproval(codSettings, liveHost);
+  const [codTapped, setCodTapped] = useState(false);     // the switch was used: show how its save went
+
   async function connect() {
     setErr(''); setBusy(true);
     try {
       const r = await connectRazorpay(config.slug, pin, { keyId: keyId.trim(), keySecret: keySecret.trim() });
-      const next = { razorpay: true, mode: r.mode, keyIdMasked: r.keyIdMasked };
+      // Keep the shop's other payment settings, as the server does (its approved
+      // domains, COD on or off) -- dropped here, the next Save would lose them.
+      const next = { ...(config.payments || {}), razorpay: true, mode: r.mode, keyIdMasked: r.keyIdMasked };
       setPay(next);
       onConfig?.({ payments: next });          // keep the Settings config in sync (no reload needed)
       clearCachedStore(config.slug);           // so a future reload reads the fresh flag from the DB
@@ -40,8 +58,9 @@ export default function PaymentsConnect({ config, pin, themeColor = '#0d9488', o
     setErr(''); setBusy(true);
     try {
       await disconnectRazorpay(config.slug, pin);
-      setPay({ razorpay: false });
-      onConfig?.({ payments: { razorpay: false } });
+      const next = { ...(config.payments || {}), razorpay: false };
+      setPay(next);
+      onConfig?.({ payments: next });
       clearCachedStore(config.slug);
     } catch (e) {
       setErr(e.message || 'Could not disconnect. Please try again.');
@@ -87,6 +106,35 @@ export default function PaymentsConnect({ config, pin, themeColor = '#0d9488', o
           <p className="text-xs text-gray-500 mt-2">
             Customers now see <b>“Pay Online now — UPI / Card”</b> at checkout. Money settles to your Razorpay account.
           </p>
+          {onCod && dlvMode !== 'pickup' && (
+            <div className="mt-3 pt-3 border-t border-green-200/70 flex items-start gap-3" data-testid="cod-switch">
+              <div className="min-w-0 flex-1">
+                <p className={`text-sm font-bold ${codCanBeOff ? 'text-gray-800' : 'text-gray-400'}`}>Cash on Delivery</p>
+                <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
+                  {!codCanBeOff ? 'On. You can turn it off once Razorpay is connected in Live mode.'
+                    : codIsOff ? <><b>Off.</b> Customers must pay online to order.{dlvMode === 'both' ? ' Pickup orders can still be paid at the shop.' : ''}</>
+                    : 'On. Customers can pay online, or in cash when the order arrives.'}
+                </p>
+                {codTapped && saveStatus === 'saving' && <p className="text-xs text-gray-500 mt-1">Saving…</p>}
+                {codTapped && saveStatus === 'saved' && <p className="text-xs font-semibold text-green-700 mt-1">Saved ✓</p>}
+                {codTapped && saveStatus === 'error' && (
+                  <p className="text-xs text-red-600 mt-1">That didn’t save. Reload this page and try again.</p>
+                )}
+                {codWaiting && (
+                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-lg mt-1.5">
+                    Customers on {liveHost} still get Cash on Delivery until Razorpay approves that domain. See the steps under “Your own domain”.
+                  </p>
+                )}
+              </div>
+              <button type="button" role="switch" aria-checked={!codIsOff} aria-label="Cash on Delivery" disabled={!codCanBeOff || saveStatus === 'saving'}
+                onClick={() => { setCodTapped(true); onCod(!codIsOff); }}
+                className={['relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full p-0 transition-colors mt-0.5 disabled:opacity-50', codIsOff ? 'bg-gray-200' : ''].join(' ')}
+                style={codIsOff ? undefined : { backgroundColor: themeColor }}>
+                <span aria-hidden="true"
+                  className={['inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform', codIsOff ? 'translate-x-1' : 'translate-x-6'].join(' ')} />
+              </button>
+            </div>
+          )}
           {err && <p className="text-xs text-red-600 mt-2">{err}</p>}
           <button type="button" onClick={disconnect} disabled={busy}
             className="mt-2.5 text-xs font-semibold text-gray-400 hover:text-red-500 disabled:opacity-50">

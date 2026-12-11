@@ -17,6 +17,7 @@ import { fetchReviews, reviewStats } from '../../utils/reviewService';
 import { isVerified, effectivePlan } from '../../utils/planLimits';
 import { payOnline } from '../../utils/onlinePayment';
 import { onlinePayOffered } from '../../utils/domainPayments';
+import { codTurnedOff, onlineOnly } from '../../utils/codChoice';
 import { useBusinessConfig } from '../../contexts/BusinessContext';
 import { buildUpiLink, hasUpi } from '../../utils/upiLink';
 import { restaurantDeliveryMode } from '../../utils/dine';
@@ -178,15 +179,19 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   // internal fulfilment tool (booked from the Orders tab) — its courier cost is
   // the merchant's margin concern and is never shown to or charged to the customer.
   const effConfig = isPickup ? { ...config, cart: { ...config.cart, shippingCharge: 0 } } : config;
+  // The shop turned Cash on Delivery off: a delivery order is paid online,
+  // whatever the customer picked (or this device remembers) from before.
+  const mustPayOnline = onlineOnly(config.payments, { pickup: isPickup });
+  const payMethod     = mustPayOnline ? 'online' : formData.paymentMethod;
   // What actually gets sent/stored/printed: pickup needs no address; delivery
   // composes the structured fields into one full `destination` address line.
   // The raw fields (addressLine, pincode) are kept in the spread so the
   // validator can flag them individually.
   const sendData = isPickup
-    ? { ...formData, destination: isFood ? '🥡 Takeaway' : '🏪 Pickup' }
-    : { ...formData, destination: composeDeliveryAddress(formData) };
+    ? { ...formData, paymentMethod: payMethod, destination: isFood ? '🥡 Takeaway' : '🏪 Pickup' }
+    : { ...formData, paymentMethod: payMethod, destination: composeDeliveryAddress(formData) };
 
-  const { subtotal, tax, shipping, packaging, codFee, total } = calcCartTotals(cart, effConfig.cart, formData.paymentMethod);
+  const { subtotal, tax, shipping, packaging, codFee, total } = calcCartTotals(cart, effConfig.cart, payMethod);
 
   // Abandoned-checkout capture: the moment the customer types their full phone
   // number they become recoverable. Recorded once per store+phone+day; if they
@@ -230,11 +235,13 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   // (a live payment there is refused until then; see domainPayments.js).
   // When available it's the first, most-prominent option.
   const onlineAvailable = onlinePayOffered(config.payments);
+  // COD turned off: online only -- but a pickup order can still be paid at the shop.
+  const cashLabel = isPickup && isFood ? '💵 Pay at the counter'
+                  : isPickup && codTurnedOff(config.payments) ? '💵 Pay at the shop'
+                  : '💵 Cash on Delivery';
   const paymentOptions  = [
-    ...(onlineAvailable ? [{ value: 'online', label: '💳 Pay Online now — UPI / Card', pickLabel: '💳 Pay Online' }] : []),
-    ...PAYMENT_OPTIONS.map((o) => (isPickup && isFood
-      ? { ...o, label: '💵 Pay at the counter', pickLabel: '💵 Pay at the counter' }
-      : { ...o, pickLabel: '💵 Cash on Delivery' })),
+    ...(onlineAvailable ? [{ value: 'online', label: '💳 Pay Online now — UPI / Card', pickLabel: mustPayOnline ? '💳 Pay Online — UPI / Card' : '💳 Pay Online' }] : []),
+    ...(mustPayOnline ? [] : PAYMENT_OPTIONS.map((o) => ({ ...o, label: cashLabel, pickLabel: cashLabel }))),
   ];
   // A remembered "Pay Online" on a page that does not offer it (no Razorpay, or
   // a domain Razorpay has not approved yet) is cleared, so the buyer picks again
@@ -314,6 +321,8 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
 
     setPlacing(true);
     setPayError('');
+    // The other way out when a payment fails -- only where the shop offers it.
+    const orCod = mustPayOnline ? '' : `, or choose ${cashLabel.replace('💵 ', '')}`;
 
     // ── Record the order FIRST ────────────────────────────────────────────────
     // The DB row is the source of truth. Persist it before the (awaited) WhatsApp
@@ -329,9 +338,9 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     // Retrying an online payment reuses the order saved on the first attempt, so
     // Pay again never leaves duplicate unpaid orders behind. Only when nothing about
     // the order changed: same method, cart, total, coupon and customer.
-    const buyKey = JSON.stringify([formData.paymentMethod, finalTotal, sendData.mobile, sendData.partyName,
+    const buyKey = JSON.stringify([payMethod, finalTotal, sendData.mobile, sendData.partyName,
       cart.map((i) => [i.id, i.qty, i.price]), appliedCoupon?.code || '']);
-    const retry = formData.paymentMethod === 'online' && pendingPay.current?.key === buyKey ? pendingPay.current : null;
+    const retry = payMethod === 'online' && pendingPay.current?.key === buyKey ? pendingPay.current : null;
     const orderId = retry ? retry.orderId : ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : undefined);
     // Minted here too (not left to the DB default) so both writes carry the SAME
     // token and we can hand the buyer their tracking link on the screen below —
@@ -344,9 +353,9 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
       // A payment is bound to the saved order. If the order didn't save, don't take
       // the customer's money for it. (COD still goes ahead: the notification below
       // re-saves the order on the server.)
-      if (!saved && formData.paymentMethod === 'online') {
+      if (!saved && payMethod === 'online') {
         setPlacing(false);
-        setPayError('We couldn’t save your order, so no payment was taken. Check your internet and tap Pay again, or choose Cash on Delivery.');
+        setPayError(`We couldn’t save your order, so no payment was taken. Check your internet and tap Pay again${orCod}.`);
         return;
       }
     }
@@ -377,7 +386,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
           destination: sendData.destination || '',
           pincode:     sendData.pincode || '',
         },
-        paymentMethod: formData.paymentMethod,
+        paymentMethod: payMethod,
         couponCode: appliedCoupon?.code || null,
         notes: sendData.notes || '',
         observedOrderId: saved,
@@ -388,7 +397,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     // ── Online payment ────────────────────────────────────────────────────────
     // Collect payment before confirming. The order is already saved (unpaid), so a
     // cancelled payment just leaves it as a normal pending order the owner can chase.
-    if (formData.paymentMethod === 'online') {
+    if (payMethod === 'online') {
       try {
         const result = await payOnline({
           slug:       config.slug,
@@ -401,7 +410,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
         if (!result?.paid) {
           pendingPay.current = { key: buyKey, orderId, confirmToken };
           setPlacing(false);
-          setPayError('Payment wasn’t completed, so your order isn’t placed yet. Tap Pay again to finish, or choose Cash on Delivery.');
+          setPayError(`Payment wasn’t completed, so your order isn’t placed yet. Tap Pay again to finish${orCod}.`);
           return;
         }
         // Paid. payments-verify already flips the client-inserted row to paid, but
@@ -416,7 +425,9 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
       } catch (e) {
         pendingPay.current = { key: buyKey, orderId, confirmToken };
         setPlacing(false);
-        setPayError(e?.message || 'Couldn’t start the payment. Try again, or choose another method.');
+        setPayError(e?.message || (mustPayOnline
+          ? 'Couldn’t start the payment. Try again, or message the shop on WhatsApp.'
+          : 'Couldn’t start the payment. Try again, or choose another method.'));
         return;
       }
     }
@@ -452,8 +463,8 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
       total:     finalTotal,
       name:      (sendData.partyName || '').trim(),
       where:     isPickup ? pickupWord : [formData.destination, formData.pincode].filter(Boolean).join(' — '),
-      payment:   formData.paymentMethod === 'online' ? 'Paid online'
-               : formData.paymentMethod === 'cod'    ? (isPickup && isFood ? 'Pay at the counter' : 'Cash on Delivery')
+      payment:   payMethod === 'online' ? 'Paid online'
+               : payMethod === 'cod'    ? cashLabel.replace('💵 ', '')
                : 'Confirm on WhatsApp',
       estimate:  isPickup ? null : deliveryEstimate,
       track:     confirmToken ? `/order/${confirmToken}` : null,
@@ -468,7 +479,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
       addressLine:   formData.addressLine,
       destination:   formData.destination,
       pincode:       formData.pincode,
-      paymentMethod: formData.paymentMethod,
+      paymentMethod: payMethod,
     });
     // Report the sale to the store's Meta Pixel — checkout finishes in WhatsApp,
     // so order-placed is the conversion. No-op without a pixel.
@@ -845,7 +856,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
         >
           <div className={paymentOptions.length > 1 ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1'}>
             {paymentOptions.map((opt, i) => {
-              const sel = formData.paymentMethod === opt.value;
+              const sel = payMethod === opt.value;
               return (
                 <button
                   key={opt.value}
@@ -866,6 +877,9 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
               );
             })}
           </div>
+          {mustPayOnline && (
+            <p className="mt-1.5 text-xs text-gray-500">This shop takes online payment only.</p>
+          )}
         </FormField>
 
         {/* ── Payment details hint ─────────────────────────────────────────
@@ -1122,7 +1136,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
                 "is this safe?" doubt right where the customer decides. */}
             <p className="flex items-start gap-1.5 text-[11px] text-gray-400 leading-snug">
               <span className="flex-shrink-0 mt-px">🔒</span>
-              {formData.paymentMethod === 'online' ? (
+              {payMethod === 'online' ? (
                 <span>
                   Secure payment via <span className="font-semibold text-gray-500">Razorpay</span> —
                   pay by UPI or card. Money goes straight to{' '}
@@ -1164,9 +1178,9 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
             {placing ? (
               <>
                 <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                {formData.paymentMethod === 'online' ? 'Processing…' : 'Placing order…'}
+                {payMethod === 'online' ? 'Processing…' : 'Placing order…'}
               </>
-            ) : formData.paymentMethod === 'online' ? (
+            ) : payMethod === 'online' ? (
               <>
                 🔒 Pay
                 <span className="bg-white/20 px-2.5 py-0.5 rounded-lg tabular-nums">{formatINR(finalTotal)}</span>

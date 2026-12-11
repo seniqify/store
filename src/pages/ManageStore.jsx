@@ -70,6 +70,7 @@ import { useNewOrders }                                    from '../hooks/useNew
 import { fetchReviewAskAuto }                              from '../utils/reviewService';
 import { useStoreDomain }                                  from '../hooks/useStoreDomain';
 import { publicStoreUrl }                                  from '../utils/storeUrls';
+import { codTurnedOff }                                    from '../utils/codChoice';
 import { fetchProductSales }                               from '../utils/salesService';
 import { pinColors }                                       from '../utils/pinGate';
 import { orderSoundOn, setOrderSoundOn, playOrderChime, buzz, alertNewOrder } from '../utils/notifySound';
@@ -2212,7 +2213,11 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
                      value={config.cart?.codCharge ?? ''}
                      onChange={e => update({ cart: { ...config.cart, codCharge: Number(e.target.value) || 0 } })}
                      className={iCls(false)} />
-              <p className="mt-1 text-[11px] text-gray-400">Only on Cash on Delivery — waived if they pay online.</p>
+              <p className="mt-1 text-[11px] text-gray-400">
+                {codTurnedOff(config.payments)
+                  ? 'Not used now: Cash on Delivery is off (Settings → Online Payments).'
+                  : 'Only on Cash on Delivery — waived if they pay online.'}
+              </p>
             </div>
           )}
         </div>
@@ -2374,7 +2379,7 @@ function OrderAlertsCard({ themeColor }) {
   );
 }
 
-function ManageSettings({ config, onChange, onSave, saveStatus, saveError, onDelete, pin, domainState }) {
+function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, saveError, onDelete, pin, domainState }) {
   const themeColor  = config.theme?.primary || '#0d9488';
   // The link the owner shares: their own domain once it is live, else PocketLink (as before).
   const shareUrl    = publicStoreUrl(config.slug, {}, domainState?.domain, window.location.origin);
@@ -2638,7 +2643,9 @@ function ManageSettings({ config, onChange, onSave, saveStatus, saveError, onDel
           <MetaConnect config={config} pin={pin} themeColor={themeColor} onConfig={onChange} />
 
           {/* Online payments — connect the store's own Razorpay */}
-          <PaymentsConnect config={config} pin={pin} themeColor={themeColor} onConfig={onChange} />
+          <PaymentsConnect config={config} pin={pin} themeColor={themeColor} onConfig={onChange}
+                           onCod={(codOff) => { onSaveWith({ payments: { ...(config.payments || {}), codOff } }); setDirty(false); }}
+                           saveStatus={saveStatus} liveHost={domainState?.domain} />
 
           {/* Couriers moved to Delivery → Settings (2026-11 Delivery redesign) */}
           <p className="text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5">
@@ -3660,6 +3667,7 @@ export default function ManageStore() {
               config={config}
               onChange={handleChange}
               onSave={handleSave}
+              onSaveWith={saveWith}
               saveStatus={saveStatus}
               saveError={saveError}
               onDelete={handleStoreDeleted}

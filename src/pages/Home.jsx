@@ -28,6 +28,7 @@ import { applyOffersToProducts, isOfferLive, applyCartOffers } from '../utils/of
 import { initMetaPixel, pixelTrack } from '../utils/metaPixel';
 import { resolveCategory, categoryLinkId } from '../../api/_categoryLink.js';
 import { storePath } from '../utils/storeUrls';
+import { onlineOnly } from '../utils/codChoice';
 import { takeRestoreIntent, restoreCartLines } from '../utils/cartRestore';
 
 /**
@@ -152,7 +153,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   const trustPills = [
     isVerified(effectivePlan(config)) ? '✓ Verified shop' : null,
     ...(features || []).slice(0, 2).map((f) => `${f.emoji || '•'} ${f.title}`),
-    config.delivery?.mode !== 'pickup' ? '💵 COD available' : null,
+    config.delivery?.mode !== 'pickup' ? (onlineOnly(config.payments) ? '💳 Pay online' : '💵 COD available') : null,
   ].filter(Boolean);
 
   // Real per-product sales (units sold, this-week demand), keyed by product name.
