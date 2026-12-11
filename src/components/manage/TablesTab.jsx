@@ -199,7 +199,7 @@ function AlertRow({ a, busy, onOpen, onWaiter, onAccept, onReject }) {
     ? { box: 'bg-red-50 border-red-300', icon: 'text-red-800', Icon: BellRing, title: `${placeName(t)} is calling a waiter` }
     : a.kind === 'bill'
       ? { box: 'bg-orange-50 border-orange-300', icon: 'text-orange-800', Icon: Receipt, title: `${placeName(t)} asked for the bill${t.session ? ` · ${inr(t.session.total)}` : ''}` }
-      : { box: 'bg-sky-50 border-sky-300', icon: 'text-sky-800', Icon: Utensils, title: `${placeName(t)} sent an order: ${a.round.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}${a.round.picked ? ` · picked on the shop page${a.round.pickedBy ? ` by ${a.round.pickedBy}` : ''}, check they are there` : ''}` };
+      : { box: 'bg-sky-50 border-sky-300', icon: 'text-sky-800', Icon: Utensils, title: `${placeName(t)} sent an order: ${a.round.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}` };
   const { Icon } = look;
   return (
     <div className={`flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border ${look.box}`}>

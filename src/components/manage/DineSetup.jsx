@@ -150,7 +150,6 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
         <p className="text-[13px] text-gray-700 leading-relaxed">Every table and room you save gets its own link with a secret code, so nobody can order from home with a guessed link. Every order from a link shows which table or room it came from, on the Tables board, the kitchen screen and the bill.</p>
         <p className="text-[13px] text-gray-700 leading-relaxed">Write the link onto a blank NFC card (NTAG213 or NTAG215 stickers work) with Write card, or copy it into any NFC or QR app, or print our QR sticker.</p>
         <p className="text-[13px] text-gray-700 leading-relaxed">Writing needs an Android phone with Chrome. No NFC? Print the QR stickers: they open the same page.</p>
-        <p className="text-[13px] text-gray-700 leading-relaxed">Guests can also pick their table or room on your shop page (Dine-in). Anyone could do that from home, so the first order from there waits for your OK in Tables.</p>
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">

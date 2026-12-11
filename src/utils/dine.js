@@ -34,35 +34,6 @@ export function placeName(place, kind) {
   if (place && typeof place === 'object') return `${placeWord(place.kind)} ${place.label}`;
   return `${placeWord(kind)} ${place ?? ''}`.trim();
 }
-/** The shop's places for the picker: tables by area, then rooms by area. [{ kind, area, places }] */
-export function placeGroups(places = []) {
-  const out = [];
-  for (const p of places) {
-    const kind = p.kind === 'room' ? 'room' : 'table';
-    let g = out.find((x) => x.kind === kind && x.area === (p.area || ''));
-    if (!g) { g = { kind, area: p.area || '', places: [] }; out.push(g); }
-    g.places.push(p);
-  }
-  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'table' ? -1 : 1));
-}
-
-/**
- * The shop's cart (one line per dish and choice, src/utils/variants.js) as the
- * kitchen order the database prices again (dine_price_items): the dish's id,
- * its size and its extras by name.
- */
-export function cartToDineItems(cart = [], products = []) {
-  return cart.filter((l) => l.qty > 0 && !l.free && !l.gift).map((l) => {
-    const pid = String(l.id).split('::')[0];
-    const p = products.find((x) => String(x.id) === pid);
-    const picks = Array.isArray(l.variantSelections) ? l.variantSelections.map((x) => x.name) : [];
-    const hasSize = !!(p?.variants?.options?.length);
-    const variant = hasSize ? picks[0] || '' : '';
-    const extras = hasSize ? picks.slice(1) : picks;
-    return { id: p ? p.id : pid, qty: l.qty, ...(variant ? { variant } : {}), ...(extras.length ? { extras } : {}) };
-  });
-}
-
 /** QR image for a link (the same service the shop poster uses). */
 export function qrSrc(url, size = 480) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&qzone=1&color=111827&data=${encodeURIComponent(url)}`;
