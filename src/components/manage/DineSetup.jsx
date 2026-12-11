@@ -30,7 +30,7 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
   const [addKind, setAddKind] = useState('table');   // hotels: rooms next to tables (2026-12-11)
   const [nfc, setNfc] = useState(null);     // { row, phase: hold|done|error, msg }
   const [qr, setQr] = useState(null);       // row
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');   // which link was just copied ('qr' or a row id)
   const canNfc = nfcSupported();
 
   // Opened before the floor finished loading: fetch the tables once.
@@ -102,8 +102,8 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
     } catch (e) { setErr(e.message); }
   };
 
-  const copy = async (text) => {
-    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* not allowed */ }
+  const copy = async (text, key = 'qr') => {
+    try { await navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(''), 2000); } catch { /* not allowed */ }
   };
 
   const printStickers = (list) => {
@@ -147,7 +147,8 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
 
       <div className="rounded-2xl border p-4 space-y-1.5" style={{ backgroundColor: `${colors.accent}12`, borderColor: `${colors.accent}40` }}>
         <p className="text-sm font-extrabold text-gray-900">How the cards work</p>
-        <p className="text-[13px] text-gray-700 leading-relaxed">Each table's link has a secret code, so nobody can order from home with a guessed link. Write it onto a blank NFC card (NTAG213 or NTAG215 stickers work), stick it on the table, done.</p>
+        <p className="text-[13px] text-gray-700 leading-relaxed">Every table and room you save gets its own link with a secret code, so nobody can order from home with a guessed link. Every order from a link shows which table or room it came from, on the Tables board, the kitchen screen and the bill.</p>
+        <p className="text-[13px] text-gray-700 leading-relaxed">Write the link onto a blank NFC card (NTAG213 or NTAG215 stickers work) with Write card, or copy it into any NFC or QR app, or print our QR sticker.</p>
         <p className="text-[13px] text-gray-700 leading-relaxed">Writing needs an Android phone with Chrome. No NFC? Print the QR stickers: they open the same page.</p>
         <p className="text-[13px] text-gray-700 leading-relaxed">Guests can also pick their table or room on your shop page (Dine-in). Anyone could do that from home, so the first order from there waits for your OK in Tables.</p>
       </div>
@@ -170,7 +171,7 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
             <input value={addArea} list="dine-areas" maxLength={30} onChange={(e) => setAddArea(e.target.value)}
               className="block mt-1 w-full h-11 border border-gray-300 rounded-xl px-3 text-sm" />
           </label>
-          <button type="button" onClick={addTables} className="h-11 px-4 rounded-xl border border-gray-300 bg-white text-sm font-bold flex items-center gap-1.5"><Plus size={16} /> Add</button>
+          <button type="button" onClick={addTables} className="h-11 px-4 rounded-xl border border-gray-300 bg-white text-sm font-bold flex items-center gap-1.5"><Plus size={16} /> Add {addKind === 'room' ? 'rooms' : 'tables'}</button>
         </div>
         <datalist id="dine-areas">{areas.map((a) => <option key={a} value={a} />)}</datalist>
       </div>
@@ -210,11 +211,20 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
                     <button type="button" onClick={() => setQr(r)} disabled={dirty} aria-label={`QR sticker for ${placeName(r)}`}
                       className="w-10 h-10 rounded-lg border border-gray-300 bg-white grid place-items-center text-gray-800 disabled:opacity-50"><QrCode size={17} /></button>
                   </>
-                ) : <span className="text-xs text-gray-600">Save to get its card</span>}
+                ) : <span className="text-xs text-gray-600">Save to get its link and card</span>}
                 <button type="button" onClick={() => remove(i)} disabled={r.busy} aria-label={`Remove ${placeName(r)}`}
                   title={r.busy ? 'Guests are here' : undefined}
                   className="w-10 h-10 rounded-lg border border-gray-200 bg-white grid place-items-center text-gray-600 disabled:opacity-40"><X size={16} /></button>
               </div>
+              {r.id && r.code && (
+                <div className="w-full flex items-center gap-2">
+                  <span className="flex-1 min-w-0 truncate text-[12.5px] font-semibold text-gray-600" title={urlOf(r)}>{urlOf(r).replace(/^https:\/\/www\./, '')}</span>
+                  <button type="button" onClick={() => copy(urlOf(r), r.id)} disabled={dirty} aria-label={`Copy ${placeName(r)}'s link`}
+                    className="h-8 px-2.5 rounded-lg border border-gray-300 bg-white text-[12.5px] font-bold text-gray-800 flex items-center gap-1.5 disabled:opacity-50">
+                    {copied === r.id ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy link</>}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -276,11 +286,11 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
             <img src={qrSrc(urlOf(qr), 480)} alt={`QR code for ${placeName(qr)}`} className="w-56 h-56 mx-auto" />
             <div className="flex items-center gap-2">
               <span className="flex-1 min-w-0 h-11 rounded-xl bg-gray-100 px-3 flex items-center text-[13px] font-semibold text-gray-800 truncate">{urlOf(qr).replace(/^https:\/\/www\./, '')}</span>
-              <button type="button" onClick={() => copy(urlOf(qr))} aria-label="Copy the link" className="w-11 h-11 rounded-xl border border-gray-300 grid place-items-center">{copied ? <Check size={17} /> : <Copy size={17} />}</button>
+              <button type="button" onClick={() => copy(urlOf(qr))} aria-label="Copy the link" className="w-11 h-11 rounded-xl border border-gray-300 grid place-items-center">{copied === 'qr' ? <Check size={17} /> : <Copy size={17} />}</button>
             </div>
             <button type="button" onClick={() => printStickers([qr])} className="w-full h-11 rounded-xl text-white text-sm font-extrabold flex items-center justify-center gap-2" style={{ backgroundColor: colors.button }}><Printer size={16} /> Print this sticker</button>
             <button type="button" onClick={() => newCode(qr)} className="w-full min-h-[44px] text-[13px] font-semibold text-gray-600 underline underline-offset-2 flex items-center justify-center gap-1.5">
-              <RefreshCw size={14} /> Card lost or copied? Give this table a new link
+              <RefreshCw size={14} /> Card lost or copied? Give this {qr.kind === 'room' ? 'room' : 'table'} a new link
             </button>
             {qr.cardWrittenAt && <p className="text-center text-xs text-gray-600">Card written {written(qr.cardWrittenAt)} at {clock(qr.cardWrittenAt)}</p>}
           </div>
