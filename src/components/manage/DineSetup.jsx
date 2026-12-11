@@ -5,11 +5,11 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, Plus, X, Nfc, QrCode, Printer, Copy, Check, RefreshCw } from 'lucide-react';
 import { pinColors } from '../../utils/pinGate';
-import { tableUrl, qrSrc, nfcSupported, writeNfcCard, clock } from '../../utils/dine';
+import { tableUrl, qrSrc, nfcSupported, writeNfcCard, clock, placeName } from '../../utils/dine';
 import { dineBoard, dineTablesSave, dineTableCard } from '../../utils/dineService';
 
 const fromBoard = (b) => (b?.tables || []).map((t) => ({
-  id: t.id, label: t.label, area: t.area || '', seats: t.seats ?? '', code: t.code, cardWrittenAt: t.cardWrittenAt, busy: Boolean(t.session),
+  id: t.id, label: t.label, area: t.area || '', kind: t.kind === 'room' ? 'room' : 'table', seats: t.seats ?? '', code: t.code, cardWrittenAt: t.cardWrittenAt, busy: Boolean(t.session),
 }));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -27,6 +27,7 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
   const [note, setNote] = useState('');
   const [addCount, setAddCount] = useState(board?.tables?.length ? '1' : '10');
   const [addArea, setAddArea] = useState('');
+  const [addKind, setAddKind] = useState('table');   // hotels: rooms next to tables (2026-12-11)
   const [nfc, setNfc] = useState(null);     // { row, phase: hold|done|error, msg }
   const [qr, setQr] = useState(null);       // row
   const [copied, setCopied] = useState(false);
@@ -48,12 +49,12 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
   const remove = (i) => { setRows((rs) => rs.filter((_, n) => n !== i)); setDirty(true); setNote(''); };
   const addTables = () => {
     const n = Math.max(1, Math.min(50, parseInt(addCount, 10) || 0));
-    const nums = rows.map((r) => parseInt(r.label, 10)).filter(Number.isFinite);
-    let next = nums.length ? Math.max(...nums) + 1 : 1;
+    const nums = rows.filter((r) => r.kind === addKind).map((r) => parseInt(r.label, 10)).filter(Number.isFinite);
+    let next = nums.length ? Math.max(...nums) + 1 : addKind === 'room' ? 101 : 1;
     const taken = new Set(rows.map((r) => r.label.toLowerCase()));
     const fresh = [];
     while (fresh.length < n) {
-      if (!taken.has(String(next))) fresh.push({ id: null, label: String(next), area: addArea.trim(), seats: '', code: null });
+      if (!taken.has(String(next))) fresh.push({ id: null, label: String(next), area: addArea.trim(), kind: addKind, seats: '', code: null });
       next += 1;
     }
     setRows((rs) => [...rs, ...fresh]);
@@ -61,11 +62,11 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
   };
   const save = async () => {
     setErr(''); setNote('');
-    if (rows.some((r) => !r.label.trim())) { setErr('Every table needs a name, like 5 or G1.'); return; }
+    if (rows.some((r) => !r.label.trim())) { setErr('Every table and room needs a name, like 5, G1 or 101.'); return; }
     setBusy(true);
     try {
-      const b = await dineTablesSave(slug, pin, rows.map((r) => ({ id: r.id || undefined, label: r.label.trim(), area: r.area.trim(), seats: r.seats === '' ? null : Number(r.seats) })));
-      onBoard(b); setRows(fromBoard(b)); setDirty(false); setNote('Saved. Each table has its own card link now.');
+      const b = await dineTablesSave(slug, pin, rows.map((r) => ({ id: r.id || undefined, label: r.label.trim(), area: r.area.trim(), kind: r.kind, seats: r.seats === '' ? null : Number(r.seats) })));
+      onBoard(b); setRows(fromBoard(b)); setDirty(false); setNote('Saved. Each table and room has its own card link now.');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
 
@@ -92,7 +93,7 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
   };
 
   const newCode = async (r) => {
-    if (!window.confirm(`Give Table ${r.label} a new link? Its current card and QR sticker stop working, so write the card again.`)) return;
+    if (!window.confirm(`Give ${placeName(r)} a new link? Its current card and QR sticker stop working, so write the card again.`)) return;
     try {
       const res = await dineTableCard(slug, pin, r.id, 'new_code');
       const next = { ...r, code: res.code, cardWrittenAt: null };
@@ -110,7 +111,7 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
     const cards = list.map((r) => `
       <div class="card">
         <p class="shop">${shop}</p>
-        <p class="t">Table ${esc(r.label)}</p>
+        <p class="t">${esc(placeName(r))}</p>
         <img src="${esc(qrSrc(urlOf(r), 420))}" alt="">
         <p class="how">Tap your phone here or scan<br>to see the menu and order</p>
       </div>`).join('');
@@ -138,7 +139,7 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
       <button type="button" onClick={onBack} className="h-10 -ml-1 pr-3 flex items-center gap-1 text-sm font-bold text-gray-700"><ChevronLeft size={18} /> Tables</button>
       <div>
         <h2 className="text-xl font-extrabold text-gray-900">Tables &amp; NFC cards</h2>
-        <p className="text-sm text-gray-600 mt-0.5">{saved.length} {saved.length === 1 ? 'table' : 'tables'} · {ready} {ready === 1 ? 'card' : 'cards'} written</p>
+        <p className="text-sm text-gray-600 mt-0.5">{(() => { const nt = saved.filter((r) => r.kind !== 'room').length; const nr = saved.length - nt; return [`${nt} ${nt === 1 ? 'table' : 'tables'}`, nr ? `${nr} ${nr === 1 ? 'room' : 'rooms'}` : '', `${ready} ${ready === 1 ? 'card' : 'cards'} written`].filter(Boolean).join(' · '); })()}</p>
       </div>
 
       {err && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800">{err}</p>}
@@ -148,16 +149,24 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
         <p className="text-sm font-extrabold text-gray-900">How the cards work</p>
         <p className="text-[13px] text-gray-700 leading-relaxed">Each table's link has a secret code, so nobody can order from home with a guessed link. Write it onto a blank NFC card (NTAG213 or NTAG215 stickers work), stick it on the table, done.</p>
         <p className="text-[13px] text-gray-700 leading-relaxed">Writing needs an Android phone with Chrome. No NFC? Print the QR stickers: they open the same page.</p>
+        <p className="text-[13px] text-gray-700 leading-relaxed">Guests can also pick their table or room on your shop page (Dine-in). Anyone could do that from home, so the first order from there waits for your OK in Tables.</p>
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
-        <p className="text-sm font-extrabold text-gray-900">Add tables</p>
+        <p className="text-sm font-extrabold text-gray-900">Add tables or rooms</p>
+        <div className="flex gap-1.5" role="group" aria-label="Add">
+          {[['table', 'Tables'], ['room', 'Rooms (hotel)']].map(([k, t]) => (
+            <button key={k} type="button" aria-pressed={addKind === k} onClick={() => setAddKind(k)}
+              className={`h-9 px-3 rounded-full border text-[13px] font-bold ${addKind === k ? 'text-white' : 'bg-white border-gray-300 text-gray-700'}`}
+              style={addKind === k ? { backgroundColor: colors.button, borderColor: colors.button } : undefined}>{t}</button>
+          ))}
+        </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs font-bold text-gray-700">How many
             <input inputMode="numeric" value={addCount} onChange={(e) => setAddCount(e.target.value.replace(/\D/g, '').slice(0, 2))}
               className="block mt-1 w-20 h-11 border border-gray-300 rounded-xl px-3 text-sm" />
           </label>
-          <label className="text-xs font-bold text-gray-700 flex-1 min-w-[160px]">Area <span className="font-normal text-gray-600">optional, like AC hall or Garden</span>
+          <label className="text-xs font-bold text-gray-700 flex-1 min-w-[160px]">Area <span className="font-normal text-gray-600">optional, like {addKind === 'room' ? 'Floor 1' : 'AC hall or Garden'}</span>
             <input value={addArea} list="dine-areas" maxLength={30} onChange={(e) => setAddArea(e.target.value)}
               className="block mt-1 w-full h-11 border border-gray-300 rounded-xl px-3 text-sm" />
           </label>
@@ -170,8 +179,11 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100">
           {rows.map((r, i) => (
             <div key={r.id || `new-${i}`} className="p-3 flex flex-wrap items-center gap-2">
-              <label className="text-[11px] font-bold text-gray-600">Table
-                <input value={r.label} maxLength={12} onChange={(e) => edit(i, { label: e.target.value })} aria-label="Table name"
+              <label className="text-[11px] font-bold text-gray-600">
+                <select value={r.kind} onChange={(e) => edit(i, { kind: e.target.value })} aria-label={`${placeName(r)} is a`} className="block bg-transparent text-[11px] font-bold text-gray-600 -ml-0.5">
+                  <option value="table">Table</option><option value="room">Room</option>
+                </select>
+                <input value={r.label} maxLength={12} onChange={(e) => edit(i, { label: e.target.value })} aria-label={r.kind === 'room' ? 'Room number' : 'Table name'}
                   className="block mt-0.5 w-20 h-10 border border-gray-300 rounded-lg px-2 text-sm font-bold text-gray-900" />
               </label>
               <label className="text-[11px] font-bold text-gray-600 flex-1 min-w-[110px]">Area
@@ -195,12 +207,12 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
                         <Nfc size={15} /> {r.cardWrittenAt ? 'Write again' : 'Write card'}
                       </button>
                     )}
-                    <button type="button" onClick={() => setQr(r)} disabled={dirty} aria-label={`QR sticker for table ${r.label}`}
+                    <button type="button" onClick={() => setQr(r)} disabled={dirty} aria-label={`QR sticker for ${placeName(r)}`}
                       className="w-10 h-10 rounded-lg border border-gray-300 bg-white grid place-items-center text-gray-800 disabled:opacity-50"><QrCode size={17} /></button>
                   </>
                 ) : <span className="text-xs text-gray-600">Save to get its card</span>}
-                <button type="button" onClick={() => remove(i)} disabled={r.busy} aria-label={`Remove table ${r.label}`}
-                  title={r.busy ? 'This table has guests' : undefined}
+                <button type="button" onClick={() => remove(i)} disabled={r.busy} aria-label={`Remove ${placeName(r)}`}
+                  title={r.busy ? 'Guests are here' : undefined}
                   className="w-10 h-10 rounded-lg border border-gray-200 bg-white grid place-items-center text-gray-600 disabled:opacity-40"><X size={16} /></button>
               </div>
             </div>
@@ -211,7 +223,7 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={save} disabled={busy || !dirty}
           className="h-12 px-5 rounded-xl text-white text-sm font-extrabold disabled:opacity-50" style={{ backgroundColor: colors.button }}>
-          {busy ? 'Saving…' : 'Save tables'}
+          {busy ? 'Saving…' : 'Save tables and rooms'}
         </button>
         {saved.length > 0 && (
           <button type="button" onClick={() => printStickers(saved)} disabled={dirty}
@@ -231,14 +243,14 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
               <>
                 <span className="w-[104px] h-[104px] rounded-full grid place-items-center border-2 animate-pulse" style={{ backgroundColor: `${colors.accent}12`, borderColor: `${colors.accent}55`, color: colors.button }}><Nfc size={46} /></span>
                 <p className="text-lg font-extrabold text-gray-900">Hold the card to the back of your phone</p>
-                <p className="text-sm text-gray-600">Writing Table {nfc.row.label}'s link. Keep it still for a second.</p>
+                <p className="text-sm text-gray-600">Writing {placeName(nfc.row)}'s link. Keep it still for a second.</p>
               </>
             )}
             {nfc.phase === 'done' && (
               <>
                 <span className="w-[104px] h-[104px] rounded-full grid place-items-center bg-emerald-50 border-2 border-emerald-300 text-emerald-700"><Check size={46} strokeWidth={2.6} /></span>
-                <p className="text-lg font-extrabold text-gray-900">Table {nfc.row.label}'s card is ready</p>
-                <p className="text-sm text-gray-600">Stick it on Table {nfc.row.label}. Tap it with any phone to check it opens the menu.</p>
+                <p className="text-lg font-extrabold text-gray-900">{placeName(nfc.row)}'s card is ready</p>
+                <p className="text-sm text-gray-600">Stick it on {placeName(nfc.row)}. Tap it with any phone to check it opens the menu.</p>
               </>
             )}
             {nfc.phase === 'error' && (
@@ -255,13 +267,13 @@ export default function DineSetup({ slug, pin, themeColor, config, board, onBoar
       )}
 
       {qr && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={`Table ${qr.label} QR sticker`}>
+        <div className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={`${placeName(qr)} QR sticker`}>
           <div className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3">
             <div className="flex items-center">
-              <p className="flex-1 text-lg font-extrabold text-gray-900">Table {qr.label}</p>
+              <p className="flex-1 text-lg font-extrabold text-gray-900">{placeName(qr)}</p>
               <button type="button" onClick={() => setQr(null)} aria-label="Close" className="w-11 h-11 rounded-xl bg-gray-100 grid place-items-center"><X size={18} /></button>
             </div>
-            <img src={qrSrc(urlOf(qr), 480)} alt={`QR code for Table ${qr.label}`} className="w-56 h-56 mx-auto" />
+            <img src={qrSrc(urlOf(qr), 480)} alt={`QR code for ${placeName(qr)}`} className="w-56 h-56 mx-auto" />
             <div className="flex items-center gap-2">
               <span className="flex-1 min-w-0 h-11 rounded-xl bg-gray-100 px-3 flex items-center text-[13px] font-semibold text-gray-800 truncate">{urlOf(qr).replace(/^https:\/\/www\./, '')}</span>
               <button type="button" onClick={() => copy(urlOf(qr))} aria-label="Copy the link" className="w-11 h-11 rounded-xl border border-gray-300 grid place-items-center">{copied ? <Check size={17} /> : <Copy size={17} />}</button>

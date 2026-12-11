@@ -16,7 +16,9 @@ callable as (
   select unnest(array['dine_table', 'dine_order', 'dine_call', 'dine_pay_start', 'dine_bill',
                       'dine_board', 'dine_tables_save', 'dine_table_card', 'dine_settings_save',
                       'dine_staff_order', 'dine_paid', 'dine_print', 'dine_clear', 'dine_alert_done',
-                      'dine_move', 'dine_kitchen', 'dine_round_set', 'dine_kitchen_order']) as name
+                      'dine_move', 'dine_kitchen', 'dine_round_set', 'dine_kitchen_order',
+                      -- hotel-dine-forward.sql (2026-12-11): guests pick a table / room on the main page
+                      'dine_places', 'dine_order_pick', 'dine_pick_status']) as name
 )
 select 'R1 the five tables exist with row level security on and no policies' as check_name,
        case when (select count(*) from t) = 5
@@ -31,8 +33,8 @@ select 'R2 visitors and signed-in users cannot read or write the tables directly
                where has_table_privilege(r.role, t.oid, a.priv))
             then 'PASS' else 'FAIL' end
 union all
-select 'R3 the 18 app functions exist and the shop app may call them',
-       case when (select count(distinct f.proname) from f join callable c on c.name = f.proname) = 18
+select 'R3 the 18 app functions (21 with hotel-dine) exist and the shop app may call them',
+       case when (select count(distinct f.proname) from f join callable c on c.name = f.proname) in (18, 21)
              and not exists (select 1 from f join callable c on c.name = f.proname
                               where not has_function_privilege('anon', f.oid, 'execute'))
             then 'PASS' else 'FAIL' end

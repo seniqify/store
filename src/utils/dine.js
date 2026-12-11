@@ -26,6 +26,43 @@ export function tableUrl(slug, label, code, origin = SITE) {
   return `${origin}/${slug}/t/${tableKey(label, code)}`;
 }
 
+// ── Tables and rooms (2026-12-11: hotels have rooms next to tables) ─────────
+/** "Table" or "Room". */
+export const placeWord = (kind) => (kind === 'room' ? 'Room' : 'Table');
+/** "Table 5", "Room 101". Takes a place ({ label, kind }) or a label and a kind. */
+export function placeName(place, kind) {
+  if (place && typeof place === 'object') return `${placeWord(place.kind)} ${place.label}`;
+  return `${placeWord(kind)} ${place ?? ''}`.trim();
+}
+/** The shop's places for the picker: tables by area, then rooms by area. [{ kind, area, places }] */
+export function placeGroups(places = []) {
+  const out = [];
+  for (const p of places) {
+    const kind = p.kind === 'room' ? 'room' : 'table';
+    let g = out.find((x) => x.kind === kind && x.area === (p.area || ''));
+    if (!g) { g = { kind, area: p.area || '', places: [] }; out.push(g); }
+    g.places.push(p);
+  }
+  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'table' ? -1 : 1));
+}
+
+/**
+ * The shop's cart (one line per dish and choice, src/utils/variants.js) as the
+ * kitchen order the database prices again (dine_price_items): the dish's id,
+ * its size and its extras by name.
+ */
+export function cartToDineItems(cart = [], products = []) {
+  return cart.filter((l) => l.qty > 0 && !l.free && !l.gift).map((l) => {
+    const pid = String(l.id).split('::')[0];
+    const p = products.find((x) => String(x.id) === pid);
+    const picks = Array.isArray(l.variantSelections) ? l.variantSelections.map((x) => x.name) : [];
+    const hasSize = !!(p?.variants?.options?.length);
+    const variant = hasSize ? picks[0] || '' : '';
+    const extras = hasSize ? picks.slice(1) : picks;
+    return { id: p ? p.id : pid, qty: l.qty, ...(variant ? { variant } : {}), ...(extras.length ? { extras } : {}) };
+  });
+}
+
 /** QR image for a link (the same service the shop poster uses). */
 export function qrSrc(url, size = 480) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&qzone=1&color=111827&data=${encodeURIComponent(url)}`;
@@ -241,7 +278,7 @@ export function kitchenTickets(data, now = Date.now()) {
     if (!LIVE.has(r.status)) continue;
     out.push({
       key: `r-${r.id}`, kind: 'table', id: r.id, stage: r.status,
-      title: `Table ${r.table}`, sub: `Dine-in · order ${r.no}${r.byStaff ? ' · waiter' : ''}`,
+      title: placeName(r.table, r.kind), sub: `${r.kind === 'room' ? 'Room service' : 'Dine-in'} · order ${r.no}${r.byStaff ? ' · waiter' : ''}`,
       items: (r.items || []).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', foodType: i.foodType || '', productId: i.productId ?? null })),
       note: r.note || '', at: r.createdAt,
     });
@@ -270,11 +307,11 @@ export const KITCHEN_NEXT = { new: 'cooking', cooking: 'ready', ready: 'served' 
 export const KITCHEN_BUTTON = { new: 'Start cooking', cooking: 'Ready to serve', ready: 'Served / handed over' };
 
 // ── Bill on WhatsApp (sent from the shop's own WhatsApp) ─────────────────────
-export function billMessage({ shop, guest, table, total, paid, link }) {
+export function billMessage({ shop, guest, table, kind, total, paid, link }) {
   const hi = guest ? `Hi ${String(guest).split(' ')[0]},` : 'Hi,';
   return [
-    `${hi} thank you for dining at ${shop}.`,
-    `Your bill for Table ${table}: ${inr(total)}${paid ? ', paid' : ''}.`,
+    `${hi} thank you for ${kind === 'room' ? 'staying with' : 'dining at'} ${shop}.`,
+    `Your bill for ${placeName(table, kind)}: ${inr(total)}${paid ? ', paid' : ''}.`,
     link ? `See your bill: ${link}` : '',
   ].filter(Boolean).join('\n');
 }

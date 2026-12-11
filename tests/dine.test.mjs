@@ -183,7 +183,8 @@ test('bill on WhatsApp from the shop\'s own WhatsApp; Instagram link', () => {
 
 test('every call in dineService matches a dine_* function and its argument names', () => {
   const fns = {};
-  for (const m of SQL.matchAll(/create or replace function public\.(dine_[a-z_]+)\(([^)]*)\)/g)) {
+  // hotel-dine-forward.sql (2026-12-11) adds dine_places, dine_order_pick, dine_pick_status.
+  for (const m of (SQL + read('supabase/hotel-dine-forward.sql')).matchAll(/create or replace function public\.(dine_[a-z_]+)\(([^)]*)\)/g)) {
     fns[m[1]] = m[2].split(',').map((a) => a.trim().split(/\s+/)[0]).filter(Boolean);
   }
   // One exported statement per call.
@@ -266,7 +267,7 @@ test('restaurant main page: dine-in, takeaway, delivery; takeaway needs no addre
 
   const HOME = read('src/pages/Home.jsx');
   assert.match(HOME, /\{isRestaurant \? \(\s*<RestaurantMenu/, 'restaurants get the menu list, not product cards');
-  assert.match(HOME, /readOnly=\{mode === 'dinein'\}/, 'dine-in: order from the table card');
+  assert.match(HOME, /readOnly=\{dineIn && !dine\.ready\}/, 'dine-in: order once a table or room is picked (2026-12-11)');
   assert.match(HOME, /fulfillment: m === 'takeaway' \? 'pickup' : 'delivery'/, 'the choice sets the checkout');
   assert.match(HOME, /\{!isRestaurant && mostLoved\.length > 3/);
   const FORM = read('src/components/form/CustomerDetailsForm.jsx');

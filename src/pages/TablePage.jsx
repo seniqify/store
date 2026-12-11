@@ -18,7 +18,7 @@ import { resolveSelection, variantExtrasOf, hasAnyOptions } from '../utils/varia
 import { payOnline } from '../utils/onlinePayment';
 import {
   codeFromKey, inr, gstHalves, cleanPhone, clock, menuSections, dishAvailable, lineKey, cartTotals,
-  orderPayload, ROUND_LOOK, instagramUrl, mergedLines,
+  orderPayload, ROUND_LOOK, instagramUrl, mergedLines, placeName,
 } from '../utils/dine';
 import { dineTable, dineOrder, dineCall, dinePayStart } from '../utils/dineService';
 
@@ -150,7 +150,7 @@ export default function TablePage() {
   const liveSession = session && session.status === 'open' ? session : null;
   const paidSession = session && session.status === 'paid' && mine.includes(session.id) ? session : null;
   const products = config.products || [];
-  const where = `Table ${data.table.label}${data.table.area ? ` · ${data.table.area}` : ''}`;
+  const where = `${placeName(data.table)}${data.table.area ? ` · ${data.table.area}` : ''}`;
 
   const ctx = {
     slug, code, config, data, colors, where, products, cart, setCart, refresh, setData,
@@ -218,7 +218,7 @@ function HomeScreen({ slug, code, config, data, colors, where, go, liveSession, 
 
         <div className="rounded-[18px] p-4 space-y-3 border" style={{ backgroundColor: `${colors.accent}12`, borderColor: `${colors.accent}33` }}>
           <div>
-            <p className="text-[22px] font-extrabold" style={{ color: colors.button }}>You're at Table {data.table.label}</p>
+            <p className="text-[22px] font-extrabold" style={{ color: colors.button }}>You're at {placeName(data.table)}</p>
             <p className="text-[13.5px] text-gray-700 leading-relaxed mt-1">Order from your phone. It goes straight to the kitchen, and you pay at the end.</p>
           </div>
           <button type="button" onClick={() => go('menu')}
@@ -249,7 +249,7 @@ function HomeScreen({ slug, code, config, data, colors, where, go, liveSession, 
               </button>
             )}
           </div>
-          {data.waiterCalled && <p className="text-[13px] font-bold text-emerald-800 flex items-center gap-1.5"><Check size={16} /> A waiter is coming to Table {data.table.label}.</p>}
+          {data.waiterCalled && <p className="text-[13px] font-bold text-emerald-800 flex items-center gap-1.5"><Check size={16} /> A waiter is coming to {placeName(data.table)}.</p>}
         </div>
 
         <ExtrasCard settings={s} />
@@ -740,7 +740,7 @@ function PayScreen({ slug, code, config, data, colors, where, go, liveSession, p
 
   return (
     <div className="pb-40">
-      <TopBar title={`Bill · Table ${data.table.label}`} sub={session.billNo ? `Bill no. ${session.billNo}` : config.businessName} onBack={() => go('status')} />
+      <TopBar title={`Bill · ${placeName(data.table)}`} sub={session.billNo ? `Bill no. ${session.billNo}` : config.businessName} onBack={() => go('status')} />
       <div className="p-3 space-y-3">
         <div className="bg-white border border-gray-200 rounded-[18px] p-3.5 space-y-2">
           {lines.map((l) => (
@@ -795,7 +795,7 @@ function PayScreen({ slug, code, config, data, colors, where, go, liveSession, p
           </button>
         ) : (
           <>
-            {told && <p className="rounded-xl bg-emerald-50 border border-emerald-300 px-3 py-2.5 text-[13px] text-emerald-900 leading-relaxed"><b>The counter knows: Table {data.table.label}, {inr(total - tipNow)}.</b> Your bill link comes here once they mark it paid.</p>}
+            {told && <p className="rounded-xl bg-emerald-50 border border-emerald-300 px-3 py-2.5 text-[13px] text-emerald-900 leading-relaxed"><b>The counter knows: {placeName(data.table)}, {inr(total - tipNow)}.</b> Your bill link comes here once they mark it paid.</p>}
             <button type="button" onClick={tellCounter} disabled={busy || told}
               className="w-full h-14 rounded-2xl text-white text-base font-extrabold disabled:opacity-60" style={{ backgroundColor: colors.button }}>
               {told ? 'Waiting for the counter…' : 'I will pay at the counter'}
@@ -844,7 +844,7 @@ function DoneScreen({ slug, data, config, colors, go, paidSession }) {
         <span className="w-16 h-16 rounded-full bg-emerald-700 text-white grid place-items-center"><Check size={32} strokeWidth={3} /></span>
         <h1 className="text-2xl font-extrabold text-gray-900 mt-1">Paid {inr(paidSession.total)}</h1>
         <p className="text-sm text-gray-700">Thank you{paidSession.guestName ? `, ${paidSession.guestName}` : ''}. See you again at {config.businessName}.</p>
-        <p className="text-[12.5px] text-gray-600">{paidWith} · Table {data.table.label}{paidSession.billNo ? ` · Bill no. ${paidSession.billNo}` : ''}</p>
+        <p className="text-[12.5px] text-gray-600">{paidWith} · {placeName(data.table)}{paidSession.billNo ? ` · Bill no. ${paidSession.billNo}` : ''}</p>
       </div>
 
       <a href={billHref} className="bg-white border border-gray-200 rounded-[18px] p-3.5 flex gap-3 items-center">
