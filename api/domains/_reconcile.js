@@ -83,7 +83,12 @@ export async function reconcile(deps, { now = () => Date.now(), budgetMs = RECON
       } else if (lease.work === 'health') {
         summary.health++;
         const h = await healthCheck(gd, g);
-        if (h.verdict === null) summary.health_no_verdict++;
+        if (h.verdict === null) {
+          summary.health_no_verdict++;
+          // A fixed short code, never a token or a name: the only sign that
+          // Vercel refuses our key (vercel_http_403) or does not answer.
+          if (String(h.reason || '').startsWith('vercel_')) console.error(`domains/reconcile: ${h.reason}`);
+        }
         if (h.reason === 'lease_lost' || h.outcome === 'lease_lost') summary.lease_lost++;
       } else {
         summary.sync++;
