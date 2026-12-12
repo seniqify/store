@@ -1,13 +1,13 @@
 // One store, with full control: details, shop settings, plan (extend, free
-// days, cash, back to free), pause, delete and restore, and its own log.
+// days, cash, back to free), pause, delete for good, and its own log.
 // Every change asks for a reason (where it matters) and is written to the
 // audit log by the database.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAdmin } from './adminContext.js';
-import { adminStore, storeUpdate, setPlan, setStatus, razorpayStatus, razorpayStop, razorpayRefund, storeCoins, coinsAdjust, resetPin, purgeStore } from './adminService.js';
+import { adminStore, storeUpdate, setPlan, setStatus, razorpayStatus, razorpayStop, razorpayRefund, storeCoins, coinsAdjust, resetPin, deleteForGood, removeLeftoverPhotos } from './adminService.js';
 import {
-  stateOf, planLabel, paysBy, inr, num, dayLabel, whenLabel, daysLeft, extendedEnd, extendedByYears, dateInputEnd, changedKeys, actionLabel, diffLine, isPaid, purgeState,
+  stateOf, planLabel, paysBy, inr, num, dayLabel, whenLabel, daysLeft, extendedEnd, extendedByYears, dateInputEnd, changedKeys, actionLabel, diffLine, isPaid,
 } from './adminLogic.js';
 import { Icon, Chip, Kpi, Panel, Spinner, Notice, Empty } from './ui.jsx';
 import { btn, card, input, label, th, td } from './adminStyles.js';
@@ -147,48 +147,6 @@ function PinTab({ s }) {
   );
 }
 const SHOP = 'https://www.pocketlink.store';
-
-// 30 days after delete the Owner can erase a shop for good. The database
-// does the checks and the erasing; the admin-system function removes photos.
-function RemoveForGood({ s, reason, onDone }) {
-  const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null);
-  const purgedAt = s.config?.purgedAt || null;
-  const readyAt = Number.isFinite(Date.parse(s.admin_status_at || '')) ? new Date(Date.parse(s.admin_status_at) + 30 * 86400000).toISOString() : null;
-  const p = purgeState({ purged_at: purgedAt, ready_at: readyAt });
-  const okReason = reason.trim().length >= 3;
-  const go = async () => {
-    if (!window.confirm(purgedAt ? 'Look for leftover photos of this shop and remove them?' : `Remove ${s.slug} for good? Its content, photos and connected accounts are erased. This cannot be undone.`)) return;
-    setBusy(true); setMsg(null);
-    try {
-      const r = await purgeStore(s.slug, typed, reason);
-      const n = Object.values(r.removed || {}).reduce((a, b) => a + (Number(b) || 0), 0);
-      const text = r.already ? `Leftover photos removed: ${num(r.photos)}.` : `Removed for good: ${num(r.photos)} photos and ${num(n)} saved records (keys, courier logins, carts, settings).`;
-      setMsg(r.photoError ? { kind: 'warn', text: `${text} ${r.photoError}` } : { kind: 'ok', text });
-      setTyped('');
-      await onDone();
-    } catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setBusy(false); }
-  };
-  return (
-    <div className="border-t border-[#4c1d1d] pt-4">
-      <div className="font-bold text-[14px]">{purgedAt ? 'Removed for good' : 'Remove for good'}</div>
-      <p className="m-0 mt-1 mb-2.5 text-[13px] text-[#8fa69a]">{purgedAt
-        ? `On ${whenLabel(purgedAt)}. Its products, photos, details, PIN and connected accounts are gone and it cannot be opened again. Orders, reviews, parcel records, Coins and plan payments are kept.`
-        : 'Erases the shop: products, photos, details, PIN, connected payment, courier and Facebook accounts, cart reminders and settings. Kept: orders, reviews, parcel records, Coins and plan payments. The shop link stays taken. This cannot be undone.'}</p>
-      {!s.can.delete ? <p className="m-0 text-[13px] text-amber-200">Only the Owner can remove a shop for good.</p>
-        : !purgedAt && p.key === 'waiting' ? <Notice kind="warn">{p.label}. A deleted shop is kept 30 days in case it needs to come back.</Notice>
-          : (
-            <div className="flex flex-wrap gap-2.5 items-end max-w-xl">
-              <div className="flex-1 min-w-[200px]"><label className={label} htmlFor="rg-type">Type <b className="text-red-200">{s.slug}</b> to confirm</label><input id="rg-type" className={`${input} border-red-900`} value={typed} onChange={(e) => setTyped(e.target.value.trim())} placeholder={s.slug} /></div>
-              <button type="button" className={purgedAt ? btn.danger : btn.red} disabled={!okReason || typed !== s.slug || busy} onClick={go}>{busy ? 'Removing…' : purgedAt ? 'Remove leftover photos' : 'Remove for good'}</button>
-            </div>
-          )}
-      {s.can.delete && !okReason && !(!purgedAt && p.key === 'waiting') && <p className="m-0 mt-2 text-[12.5px] text-[#8fa69a]">Write a reason at the top first.</p>}
-      {msg && <div className="mt-2.5"><Notice kind={msg.kind}>{msg.text}</Notice></div>}
-    </div>
-  );
-}
 
 function Row({ k, children }) {
   return <div className="flex flex-wrap gap-x-4 gap-y-0.5 py-2 border-b border-[#18231d] text-[14px]"><span className="w-44 text-[#8fa69a]">{k}</span><span className="flex-1 min-w-[160px] break-words">{children || '—'}</span></div>;
@@ -335,26 +293,71 @@ function PlanBox({ s, onSaved }) {
 }
 
 function Danger({ s, onSaved }) {
+  const { path } = useAdmin();
   const [reason, setReason] = useState('');
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
+  const [done, setDone] = useState(null);       // the answer of a delete for good
   const run = async (status, text) => {
     setBusy(status); setMsg(null);
-    try { await setStatus(s.slug, status, reason, status === 'deleted' ? typed : null); setMsg({ kind: 'ok', text }); setReason(''); setTyped(''); await onSaved(); }
+    try { await setStatus(s.slug, status, reason, null); setMsg({ kind: 'ok', text }); setReason(''); await onSaved(); }
     catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setBusy(''); }
   };
   const st = s.admin_status;
   const sub = s.config?.razorpaySubscriptionId;
   const autopay = Boolean(sub) && s.config?.autopayStopped?.sub !== sub && daysLeft(s.config?.planExpiresAt) > 0;
   const okReason = reason.trim().length >= 3;
-  const purged = Boolean(s.config?.purgedAt);
+  const gone = Boolean(s.config?.purgedAt);          // deleted for good (now, or removed for good before)
+  const former = s.config?.formerSlug || null;        // the link it had, when that link was freed
+  const formerName = s.config?.formerName || null;
+
+  const deleteNow = async () => {
+    if (!window.confirm(`Delete ${s.slug} for good? Its page, products, photos and PIN are erased at once, and its link and WhatsApp number become free for a new sign-up. This cannot be undone.`)) return;
+    setBusy('delete'); setMsg(null);
+    try {
+      const r = await deleteForGood(s.slug, typed, reason);
+      if (r.already) { setMsg({ kind: 'ok', text: 'This shop was already deleted for good.' }); await onSaved(); return; }
+      setDone(r);
+      if (!r.link_freed) await onSaved();
+    } catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setBusy(''); }
+  };
+  const leftovers = async () => {
+    setBusy('photos'); setMsg(null);
+    try {
+      const r = await removeLeftoverPhotos(former || s.slug, reason);
+      setMsg(r.photoError ? { kind: 'warn', text: `${num(r.photos)} photos removed. ${r.photoError}` } : { kind: 'ok', text: `Leftover photos removed: ${num(r.photos)}.` });
+    } catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setBusy(''); }
+  };
+
+  if (done) {
+    return (
+      <section aria-label="Deleted for good" className="rounded-2xl border border-red-900 bg-[#1a0f0f] p-4 space-y-3">
+        <div className="font-bold text-[15px] text-red-200">{s.slug} is deleted for good</div>
+        <p className="m-0 text-[13.5px]">
+          {done.link_freed
+            ? <>Its page, products, photos, PIN and connected accounts are gone. The link <b>/{s.slug}</b> and its WhatsApp number are free: a new sign-up with them starts empty.</>
+            : <>Its page, products, photos, PIN and connected accounts are gone, and its WhatsApp number is free. The link <b>/{s.slug}</b> stays taken, because the shop once used its own web address.</>}
+        </p>
+        <p className="m-0 text-[13px] text-[#8fa69a]">
+          Its orders, reviews, parcels, Coins and plan payments are kept out of sight for PocketLink’s books
+          {done.kept_as ? <> under <Link to={path(`stores/${done.kept_as}`)}>Removed shop</Link></> : null}.
+          {' '}{num(done.photos)} photos removed.
+        </p>
+        {done.photoError && <Notice kind="warn">{done.photoError} Open the removed shop and press “Remove leftover photos”.</Notice>}
+        {done.link_freed && <Link to={path('stores')} className={btn.primary}>Back to stores</Link>}
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Pause or delete" className="rounded-2xl border border-red-900 bg-[#1a0f0f]">
-      <div className="px-4 py-3.5 border-b border-[#4c1d1d]"><h2 className="m-0 text-[15px] font-bold text-red-200">Pause or delete</h2></div>
+      <div className="px-4 py-3.5 border-b border-[#4c1d1d]"><h2 className="m-0 text-[15px] font-bold text-red-200">{gone ? 'Deleted for good' : 'Pause or delete'}</h2></div>
       <div className="p-4 space-y-5">
-        <div className="max-w-xl"><label className={label} htmlFor="d-why">Reason (required, goes in the log)</label><input id="d-why" className={input} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Fake orders reported by 3 customers" /></div>
-        {st !== 'deleted' && (
+        {(!gone || s.can.delete) && (
+          <div className="max-w-xl"><label className={label} htmlFor="d-why">Reason (required, goes in the log)</label><input id="d-why" className={input} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Fake orders reported by 3 customers" /></div>
+        )}
+        {!gone && st !== 'deleted' && (
           <div>
             <div className="font-bold text-[14px]">{st === 'paused' ? 'The shop is paused' : 'Pause the shop'}</div>
             <p className="m-0 mt-1 mb-2.5 text-[13px] text-[#8fa69a]">{st === 'paused' ? 'Its page says "closed for now" and it is not in the Marketplace. The owner can still sign in.' : 'The shop page says "closed for now" and leaves the Marketplace. The owner can still sign in. Open it again any time.'}</p>
@@ -364,23 +367,38 @@ function Danger({ s, onSaved }) {
               : <p className="m-0 text-[13px] text-amber-200">Your role cannot pause shops.</p>}
           </div>
         )}
-        <div>
-          <div className="font-bold text-[14px]">{st === 'deleted' ? 'The shop is deleted' : 'Delete the shop'}</div>
-          <p className="m-0 mt-1 mb-2.5 text-[13px] text-[#8fa69a]">{st === 'deleted'
-            ? (purged ? `Deleted ${whenLabel(s.admin_status_at)}, then removed for good.` : `Deleted ${whenLabel(s.admin_status_at)}. Its page and dashboard are closed and it is hidden everywhere. Its data is kept, so you can restore it.`)
-            : 'Closes the shop page and the owner’s dashboard and hides it everywhere. Its data is kept, so you can restore it.'}</p>
-          {!s.can.delete ? <p className="m-0 text-[13px] text-amber-200">Only the Owner can delete or restore shops.</p>
-            : st === 'deleted' ? (purged ? null : <button type="button" className={btn.primary} disabled={!okReason || !!busy} onClick={() => run('open', 'The shop is restored.')}>{busy === 'open' ? 'Restoring…' : 'Restore the shop'}</button>)
+        {gone ? (
+          <div>
+            <p className="m-0 text-[13.5px]">
+              Deleted for good {whenLabel(s.config.purgedAt)}.{' '}
+              {former ? <>It was <b>/{former}</b>{formerName ? <> ({formerName})</> : null}; that link and its WhatsApp number are free for new sign-ups.</> : <>Its link stays taken.</>}
+            </p>
+            <p className="m-0 mt-1 text-[13px] text-[#8fa69a]">Kept here for PocketLink’s books, out of sight: its orders, reviews, parcels, Coins and plan payments.</p>
+            {s.can.delete && (
+              <button type="button" className={`${btn.danger} mt-3`} disabled={!okReason || !!busy} onClick={leftovers}>{busy === 'photos' ? 'Looking…' : 'Remove leftover photos'}</button>
+            )}
+          </div>
+        ) : (
+          <div>
+            <div className="font-bold text-[14px]">Delete for good</div>
+            <p className="m-0 mt-1 mb-2.5 text-[13px] text-[#8fa69a]">
+              {st === 'deleted' ? <>Deleted {whenLabel(s.admin_status_at)} (the old way: hidden, link and number still taken). </> : null}
+              Deletes the shop at once and for good: its page, dashboard, products, photos, details, PIN, and connected payment, courier and Facebook accounts.
+              Its link <b className="text-red-200">/{s.slug}</b> and its WhatsApp number become free, so a new sign-up with them starts empty.
+              Its orders, reviews, parcels, Coins and plan payments are moved out of sight and kept for PocketLink’s books. There is no restore.
+            </p>
+            {!s.can.delete ? <p className="m-0 text-[13px] text-amber-200">Only the Owner can delete shops.</p>
               : autopay ? <Notice kind="warn">This shop still pays by Razorpay auto-pay. Stop it first (Plan and payments → Razorpay auto-pay), then delete.</Notice>
                 : (
                   <div className="flex flex-wrap gap-2.5 items-end max-w-xl">
                     <div className="flex-1 min-w-[200px]"><label className={label} htmlFor="d-type">Type <b className="text-red-200">{s.slug}</b> to confirm</label><input id="d-type" className={`${input} border-red-900`} value={typed} onChange={(e) => setTyped(e.target.value.trim())} placeholder={s.slug} /></div>
-                    <button type="button" className={btn.red} disabled={!okReason || typed !== s.slug || !!busy} onClick={() => run('deleted', 'The shop is deleted. You can restore it from here.')}>{busy === 'deleted' ? 'Deleting…' : 'Delete shop'}</button>
+                    <button type="button" className={btn.red} disabled={!okReason || typed !== s.slug || !!busy} onClick={deleteNow}>{busy === 'delete' ? 'Deleting…' : 'Delete for good'}</button>
                   </div>
                 )}
-        </div>
+          </div>
+        )}
+        {(s.can.delete || !gone) && !okReason && <p className="m-0 text-[12.5px] text-[#8fa69a]">Write a reason at the top first.</p>}
         {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-        {st === 'deleted' && <RemoveForGood s={s} reason={reason} onDone={onSaved} />}
       </div>
     </section>
   );
