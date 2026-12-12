@@ -142,6 +142,9 @@ serve(async (req) => {
         .from('stores')
         .select('slug, config')
         .filter('config->>whatsappNumber', 'ilike', `%${last10}`)
+        // A shop deleted in PocketLink Admin is not the owner's shop any more:
+        // they may have signed up again with this number (2026-12-12).
+        .or('admin_status.is.null,admin_status.neq.deleted')
         .limit(1);
       if (phoneErr) {
         console.error(`razorpay-webhook: store lookup failed for ${type} sub=${sub.id}: ${phoneErr.message}`);

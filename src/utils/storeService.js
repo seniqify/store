@@ -21,6 +21,14 @@ export async function fetchStore(slug) {
   return { ...data.config, plan: data.config?.plan ?? 'free', adminStatus: data.admin_status || null };
 }
 
+/**
+ * A shop deleted in PocketLink Admin no longer counts as the owner's shop: it
+ * is kept 30 days so it can be restored, but its number is free to sign up
+ * again (2026-12-12). A paused shop still counts. Applied to every lookup of a
+ * shop by its WhatsApp number.
+ */
+export const NOT_DELETED = 'admin_status.is.null,admin_status.neq.deleted';
+
 /** Save a brand-new store to DB. Hashes PIN before storing. Throws on error. */
 export async function createStore(config, pin, ownerPhone = null) {
   // Block duplicate stores for the same WhatsApp number
@@ -30,6 +38,7 @@ export async function createStore(config, pin, ownerPhone = null) {
       .from('stores')
       .select('slug')
       .filter('public_config->>whatsappNumber', 'ilike', `%${last10}`)
+      .or(NOT_DELETED)
       .limit(1);
     if (existing?.length) {
       throw new Error(
@@ -151,6 +160,7 @@ export async function findStoreByPhone(phone) {
     .from('stores')
     .select('slug')
     .filter('public_config->>whatsappNumber', 'ilike', `%${last10}`)
+    .or(NOT_DELETED)
     .limit(1);
   return data?.[0]?.slug ?? null;
 }
