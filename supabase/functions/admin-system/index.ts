@@ -10,11 +10,18 @@
 //            and the erasing (admin_purge_store, asked as the signed-in
 //            person: Owner, 2-step, 30 days, typed link), then this removes
 //            the shop's photos from storage and logs how many (admin_note).
+//    delete  deletes a shop for good, straight away (2026-12-12): the DATABASE
+//            erases it and moves its kept records out of sight
+//            (admin_delete_store_now), then this removes its photos.
+//    photos  removes photos left behind in a removed shop's folder -- only
+//            when no live shop uses that link (a new sign-up may have it).
 //
 //  Who may do what is decided by the DATABASE, asked as the signed-in person:
 //  admin_me (team + 2-step) and admin_can('see' | 'delete').
 //  verify_jwt: true. Body: { action: 'keys' } | { action: 'ping' }
 //                        | { action: 'purge', slug, confirm, reason }
+//                        | { action: 'delete', slug, confirm, reason }
+//                        | { action: 'photos', slug, reason }
 // ===========================================================================
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -112,6 +119,74 @@ serve(async (req) => {
       }
     }));
     return json({ ok: true, functions: results });
+  }
+
+  // Every photo in a shop's folder (product-images/<link>/...). Never throws.
+  const removePhotos = async (folder: string) => {
+    const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    const bucket = service.storage.from(BUCKET);
+    const paths: string[] = [];
+    let photos = 0;
+    let photoError = '';
+    try {
+      const walk = async (prefix: string, depth: number) => {
+        for (let offset = 0; offset < 20000; offset += 1000) {
+          const { data, error: e } = await bucket.list(prefix, { limit: 1000, offset });
+          if (e) throw new Error(e.message);
+          for (const f of data || []) {
+            if (f.id) paths.push(`${prefix}/${f.name}`);
+            else if (depth < 3) await walk(`${prefix}/${f.name}`, depth + 1);
+          }
+          if (!data || data.length < 1000) break;
+        }
+      };
+      await walk(folder, 0);
+      for (let i = 0; i < paths.length; i += 100) {
+        const { data, error: e } = await bucket.remove(paths.slice(i, i + 100));
+        if (e) throw new Error(e.message);
+        photos += (data || []).length;
+      }
+    } catch (e) {
+      photoError = `Photos not all removed (${String((e as Error)?.message || e).slice(0, 120)}).`;
+    }
+    return { photos, found: paths.length, photoError };
+  };
+
+  if (body.action === 'delete' || body.action === 'photos') {
+    const { data: canDelete } = await asUser.rpc('admin_can', { p_what: 'delete' });
+    if (canDelete !== true) return json({ error: 'Only the Owner can delete a shop for good.' }, 403);
+    const slug = String(body.slug ?? '');
+    const reason = String(body.reason ?? '').trim().slice(0, 300);
+    if (!SLUG.test(slug)) return json({ error: 'Unknown shop.' }, 400);
+    if (reason.length < 3) return json({ error: 'Write a reason.' }, 400);
+
+    if (body.action === 'delete') {
+      // 1. The database checks everything, erases and moves (as the signed-in person).
+      const { data: res, error } = await asUser.rpc('admin_delete_store_now', { p_slug: slug, p_confirm: String(body.confirm ?? ''), p_reason: reason });
+      if (error) return json({ error: error.message }, 400);
+      if ((res as any)?.already === true) return json({ ok: true, already: true });
+      // 2. Its photos, at once: a new sign-up may take this link any minute.
+      const p = await removePhotos(slug);
+      await asUser.rpc('admin_note', { p_need: 'delete', p_action: 'purge_photos', p_kind: 'store', p_target: slug,
+        p_after: { photos: p.photos, found: p.found, error: p.photoError || null }, p_reason: reason });
+      return json({ ok: true, ...(res as Record<string, unknown>), photos: p.photos, photoError: p.photoError });
+    }
+
+    // photos: only a folder no live shop uses -- its link is free, or its row is a removed shop.
+    const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    const { data: rows, error: e1 } = await service.from('stores').select('slug, config').eq('slug', slug).limit(1);
+    if (e1) return json({ error: e1.message }, 500);
+    const live = rows?.[0];
+    if (live && !(live.config && live.config.purgedAt)) return json({ error: 'A shop uses this link now: its photos stay.' }, 409);
+    if (!live) {
+      const { data: was, error: e2 } = await service.from('stores').select('slug').eq('config->>formerSlug', slug).limit(1);
+      if (e2) return json({ error: e2.message }, 500);
+      if (!was?.length) return json({ error: 'No removed shop had this link.' }, 404);
+    }
+    const p = await removePhotos(slug);
+    await asUser.rpc('admin_note', { p_need: 'delete', p_action: 'purge_photos', p_kind: 'store', p_target: slug,
+      p_after: { photos: p.photos, found: p.found, error: p.photoError || null }, p_reason: reason });
+    return json({ ok: true, photos: p.photos, photoError: p.photoError });
   }
 
   if (body.action === 'purge') {

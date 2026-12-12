@@ -90,8 +90,9 @@ test('remove for good: 30 days, Owner, typed link; orders, reviews, parcels and 
   assert.equal(purgeState({ ready_at: new Date(Date.now() - 1000).toISOString() }).key, 'ready');
   assert.equal(purgeState({ ready_at: new Date(Date.now() + 3 * 86400000).toISOString() }).key, 'waiting');
   const store = read('src/admin/AdminStore.jsx');
-  assert.match(store, /st === 'deleted' \? \(purged \? null : <button/, 'no Restore once removed for good');
-  assert.match(store, /purgeStore\(s\.slug, typed, reason\)/);
+  // 2026-12-12: Admin deletes for good at once (tests/delete-for-good.test.mjs); no Restore at all.
+  assert.doesNotMatch(store, /Restore the shop/);
+  assert.match(store, /deleteForGood\(s\.slug, typed, reason\)/);
   assert.equal(actionLabel('purged'), 'Removed a shop for good');
 });
 
@@ -100,7 +101,7 @@ test('admin-system: database first, then photos; key values never sent; every fu
   assert.match(f, /if \(!me \|\| !me\.mfa\) return json/);
   assert.match(f, /rpc\('admin_can', \{ p_what: 'delete' \}\)/);
   const rpcAt = f.indexOf("rpc('admin_purge_store'");
-  assert.ok(rpcAt > 0 && rpcAt < f.indexOf('bucket.remove('), 'the database checks and erases before any photo goes');
+  assert.ok(rpcAt > 0 && rpcAt < f.indexOf('bucket.remove(', rpcAt), 'the database checks and erases before any photo goes');
   assert.match(f, /if \(error\) return json\(\{ error: error\.message \}, 400\);/);
   assert.match(f, /set: Boolean\(\(Deno\.env\.get\(name\) \|\| ''\)\.trim\(\)\)/, 'only set / not set');
   assert.match(f, /const SLUG = \/\^\[a-z0-9\]\[a-z0-9-\]\{0,63\}\$\/;/);
