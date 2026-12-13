@@ -15,6 +15,7 @@
 // ===========================================================================
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { razorpayAccounts, basicAuth } from '../../../shared/razorpay-accounts.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -37,10 +38,11 @@ serve(async (req) => {
     global: { headers: { Authorization: authz } }, auth: { persistSession: false },
   });
   const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-  const keyId = Deno.env.get('RAZORPAY_KEY_ID') ?? '';
-  const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET') ?? '';
-  if (!keyId || !keySecret) return json({ error: 'Razorpay is not set up.' }, 500);
-  const basic = 'Basic ' + btoa(`${keyId}:${keySecret}`);
+  // PocketLink's own Razorpay accounts (shared/razorpay-accounts.mjs). Every
+  // call below is made on the account that holds this shop's subscription.
+  const accounts = razorpayAccounts((n) => Deno.env.get(n));
+  if (accounts.all.length === 0) return json({ error: 'Razorpay is not set up.' }, 500);
+  let basic = basicAuth(accounts.all[0]);
 
   async function rzp(path: string, method = 'GET', body?: unknown) {
     const ctl = new AbortController();
@@ -75,6 +77,11 @@ serve(async (req) => {
   const sub = String(store.config?.razorpaySubscriptionId ?? '');
   if (!/^sub_[A-Za-z0-9]+$/.test(sub)) {
     return body.action === 'status' ? json({ ok: true, subscription: null, invoices: [] }) : json({ error: 'This shop has no Razorpay auto-pay.' }, 400);
+  }
+  // Which account holds it: the first one that knows the subscription.
+  for (const account of accounts.all) {
+    basic = basicAuth(account);
+    if ((await rzp(`/subscriptions/${sub}`)).ok) break;
   }
 
   if (body.action === 'status') {

@@ -24,6 +24,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { syncDecision, reportLine } from '../../../shared/subscription-sync.mjs';
+import { razorpayAccounts, basicAuth } from '../../../shared/razorpay-accounts.mjs';
 
 const MAX_STORES = 500;
 const RZP_TIMEOUT_MS = 10000;
@@ -80,10 +81,19 @@ serve(async (req: Request) => {
   const dryRun = body.dry_run === true;
   const onlySlug = typeof body.slug === 'string' && body.slug ? body.slug : null;
 
-  const keyId = Deno.env.get('RAZORPAY_KEY_ID') ?? '';
-  const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET') ?? '';
-  if (!keyId || !keySecret) return json({ error: 'razorpay_not_configured' }, 500);
-  const auth = 'Basic ' + btoa(`${keyId}:${keySecret}`);
+  // PocketLink's own Razorpay accounts (shared/razorpay-accounts.mjs). A
+  // subscription lives on one of them: ask each until one knows it.
+  const accounts = razorpayAccounts((n) => Deno.env.get(n));
+  if (accounts.all.length === 0) return json({ error: 'razorpay_not_configured' }, 500);
+  const auths = accounts.all.map(basicAuth);
+  async function fetchFromAccounts(id: string): Promise<Fetched> {
+    let last: Fetched = { sub: null };
+    for (const auth of auths) {
+      last = await fetchSubscription(id, auth);
+      if (last.sub || last.error) return last;
+    }
+    return last;
+  }
 
   let q = supabase
     .from('stores')
@@ -102,7 +112,7 @@ serve(async (req: Request) => {
 
   for (const store of stores ?? []) {
     const subId = String(store.config?.razorpaySubscriptionId ?? '');
-    const { sub, error } = await fetchSubscription(subId, auth);
+    const { sub, error } = await fetchFromAccounts(subId);
     if (error) {
       failed++;
       lines.push({ slug: store.slug, action: 'skip', reason: error });

@@ -36,6 +36,12 @@
  * that switches it over, not in this one.
  */
 export const PLAN_BY_ID = Object.freeze({
+  // PocketLink's own Razorpay account (2026-12-13; shared/razorpay-accounts.mjs):
+  // every 3 months INR 3,999, every 6 months INR 7,499, every year INR 14,999.
+  plan_UBUKhu4HPAg2CM: { plan: 'premium', period: 'quarterly' },
+  plan_UBULcaARmzp9sm: { plan: 'premium', period: 'halfyearly' },
+  plan_UBUMMXzlqgZtgZ: { plan: 'premium', period: 'yearly' },
+  // The first account:
   // Current packages (created 2026-12-13): every 3 months INR 3,999, every 6
   // months INR 7,499; 12 months is the INR 14,999 yearly plan below.
   plan_UBM8TdqtYJuPgm: { plan: 'premium', period: 'quarterly' },

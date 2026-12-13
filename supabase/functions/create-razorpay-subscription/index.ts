@@ -1,11 +1,17 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { razorpayAccounts, accountForPlan, basicAuth } from '../../../shared/razorpay-accounts.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Razorpay Plan IDs. plan -> period -> plan_id.
+// Razorpay Plan IDs. account -> plan -> period -> plan_id.
+//
+// A plan_id belongs to ONE Razorpay account. 2026-12-13: PocketLink's own
+// account ('pocketlink', shared/razorpay-accounts.mjs) takes new subscriptions
+// once its keys are set AND its plan below is real; until then, or for a plan
+// it does not have, the first account sells it as before.
 //
 // 2026-12 pricing: PocketLink is ONE plan with every feature, sold as three
 // packages — 3 months ₹3,999, 6 months ₹7,499, 12 months ₹14,999 — and no
@@ -25,27 +31,41 @@ const CORS = {
 //   business 199 : plan_T8tUVJDyKVHUqA / plan_T8tUVTmHtEauYl
 //   premium  599 : plan_T8tUVd3OJkD8m8 / plan_T8tUVnFLUkTGYl
 //   prem+   1000 : plan_SzqmnPq8JoWcSc / plan_SzqmnZ9M5keufj
-const PLAN_IDS: Record<string, Record<string, string>> = {
-  // THE plan — ₹1,499/mo · ₹14,999/yr (created by the founder 2026-11-10, GST-inclusive).
-  // The amount debited is the plan_id's amount, NEVER the price shown in the UI:
-  // if you change the displayed price, create new plans and swap these ids, and
-  // always deploy this function BEFORE the front-end.
-  //   quarterly  = every 3 months, ₹3,999   (created by the founder 2026-12-13)
-  //   halfyearly = every 6 months, ₹7,499   (created by the founder 2026-12-13)
-  //   yearly     = every 12 months, ₹14,999 (2026-11, unchanged)
-  // The ₹1,499 monthly plan (plan_TyU4ENXi9KxW9n) is no longer sold; mandates
-  // already on it keep renewing inside Razorpay.
-  premium: {
-    quarterly:  'plan_UBM8TdqtYJuPgm',
-    halfyearly: 'plan_UBMBCdQkOBaTol',
-    yearly:     'plan_TyU4sh6IHQeujG',
+const PLAN_IDS: Record<string, Record<string, Record<string, string>>> = {
+  // PocketLink's own account (own name, current account, GST), 2026-12-13.
+  // The founder created these three plans there; ids read from the account's
+  // own API (live mode), not from a screenshot.
+  pocketlink: {
+    premium: {
+      quarterly:  'plan_UBUKhu4HPAg2CM',   // every 3 months, ₹3,999
+      halfyearly: 'plan_UBULcaARmzp9sm',   // every 6 months, ₹7,499
+      yearly:     'plan_UBUMMXzlqgZtgZ',   // every year, ₹14,999
+    },
   },
 
-  // Legacy keys kept so any in-flight/grandfathered checkout still resolves.
-  starter:      { monthly: 'plan_T534Tj7pKAPhOP', yearly: 'plan_T534TvGMXAl18M' },
-  pro:          { monthly: 'plan_Szqmme5MgX3kcg', yearly: 'plan_SzqmmuDV66K4lm' },
-  business:     { monthly: 'plan_T8tUVJDyKVHUqA', yearly: 'plan_T8tUVTmHtEauYl' },
-  premium_plus: { monthly: 'plan_SzqmnPq8JoWcSc', yearly: 'plan_SzqmnZ9M5keufj' },
+  // The first account: everything sold until the switch.
+  first: {
+    // THE plan — ₹1,499/mo · ₹14,999/yr (created by the founder 2026-11-10, GST-inclusive).
+    // The amount debited is the plan_id's amount, NEVER the price shown in the UI:
+    // if you change the displayed price, create new plans and swap these ids, and
+    // always deploy this function BEFORE the front-end.
+    //   quarterly  = every 3 months, ₹3,999   (created by the founder 2026-12-13)
+    //   halfyearly = every 6 months, ₹7,499   (created by the founder 2026-12-13)
+    //   yearly     = every 12 months, ₹14,999 (2026-11, unchanged)
+    // The ₹1,499 monthly plan (plan_TyU4ENXi9KxW9n) is no longer sold; mandates
+    // already on it keep renewing inside Razorpay.
+    premium: {
+      quarterly:  'plan_UBM8TdqtYJuPgm',
+      halfyearly: 'plan_UBMBCdQkOBaTol',
+      yearly:     'plan_TyU4sh6IHQeujG',
+    },
+
+    // Legacy keys kept so any in-flight/grandfathered checkout still resolves.
+    starter:      { monthly: 'plan_T534Tj7pKAPhOP', yearly: 'plan_T534TvGMXAl18M' },
+    pro:          { monthly: 'plan_Szqmme5MgX3kcg', yearly: 'plan_SzqmmuDV66K4lm' },
+    business:     { monthly: 'plan_T8tUVJDyKVHUqA', yearly: 'plan_T8tUVTmHtEauYl' },
+    premium_plus: { monthly: 'plan_SzqmnPq8JoWcSc', yearly: 'plan_SzqmnZ9M5keufj' },
+  },
 };
 
 // How many billing cycles the mandate runs for before it ends (≈10 years each).
@@ -57,37 +77,36 @@ serve(async (req) => {
   try {
     const { plan, period = 'halfyearly', phone } = await req.json();
 
-    const planId = PLAN_IDS[plan]?.[period];
-    if (!planId) throw new Error('Invalid plan or billing period');
-    // Fail loudly rather than silently charging a wrong/stale amount.
-    // A real Razorpay id is plan_ + letters/digits; the placeholders are not.
-    if (!/^plan_[A-Za-z0-9]+$/.test(planId)) {
+    const known = Object.values(PLAN_IDS).some((byPlan) => byPlan[plan]?.[period]);
+    if (!known) throw new Error('Invalid plan or billing period');
+
+    const accounts = razorpayAccounts((n) => Deno.env.get(n));
+    if (accounts.all.length === 0) throw new Error('Razorpay credentials not configured');
+    // Fail loudly rather than silently charging a wrong/stale amount: only a
+    // real plan_id on an account whose keys work (placeholders are refused).
+    const pick = accountForPlan(accounts, PLAN_IDS, plan, period);
+    if (!pick) {
       throw new Error('This package is not ready yet. Please pick another one or try again later.');
     }
+    const { account, planId } = pick;
 
     // The ₹1,000 online tier (premium_plus) grants the same features as Pro, so
     // the store is recorded as 'premium' — only the debited amount differs. The
     // webhook + client read this from notes/echo when provisioning the store.
     const storePlan = plan === 'premium_plus' ? 'premium' : plan;
 
-    const keyId     = Deno.env.get('RAZORPAY_KEY_ID');
-    const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET');
-    if (!keyId || !keySecret) throw new Error('Razorpay credentials not configured');
-
-    const auth = btoa(`${keyId}:${keySecret}`);
-
     const res = await fetch('https://api.razorpay.com/v1/subscriptions', {
       method:  'POST',
       headers: {
         'Content-Type':  'application/json',
-        'Authorization': `Basic ${auth}`,
+        'Authorization': basicAuth(account),
       },
       body: JSON.stringify({
         plan_id:         planId,
         total_count:     TOTAL_COUNT[period] ?? 120,
         quantity:        1,
         customer_notify: 1,
-        notes:           { plan: storePlan, period, phone: String(phone) },
+        notes:           { plan: storePlan, period, phone: String(phone), account: account.name },
       }),
     });
 
@@ -98,7 +117,7 @@ serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ subscription_id: data.id, key_id: keyId, plan: storePlan, period }),
+      JSON.stringify({ subscription_id: data.id, key_id: account.keyId, plan: storePlan, period }),
       { status: 200, headers: { ...CORS, 'Content-Type': 'application/json' } },
     );
   } catch (err) {

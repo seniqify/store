@@ -52,20 +52,32 @@ test('the copy tells the truth about packages, messages, GST and not paying', ()
 
 test('the subscription function: one plan_id per package, placeholders refused, old plans still mapped', () => {
   const fn = read('supabase/functions/create-razorpay-subscription/index.ts');
-  const block = fn.slice(fn.indexOf('premium: {'), fn.indexOf('},', fn.indexOf('premium: {')));
-  const ids = Object.fromEntries([...block.matchAll(/(\w+):\s+'([^']+)'/g)].map((m) => [m[1], m[2]]));
+  // One premium block per account: PocketLink's own account first, then the first account.
+  const premiumOf = (account) => {
+    const at = fn.indexOf(`  ${account}: {`);
+    const start = fn.indexOf('premium: {', at);
+    return Object.fromEntries([...fn.slice(start, fn.indexOf('},', start)).matchAll(/(\w+):\s+'([^']+)'/g)].map((m) => [m[1], m[2]]));
+  };
+  const ids = premiumOf('first');
   assert.deepEqual(Object.keys(ids), ['quarterly', 'halfyearly', 'yearly'], 'no monthly key: new shops cannot buy monthly');
   assert.equal(ids.yearly, 'plan_TyU4sh6IHQeujG', 'the Rs 14,999 yearly plan');
   assert.equal(ids.quarterly, 'plan_UBM8TdqtYJuPgm', 'every 3 months, Rs 3,999 (founder, 2026-12-13)');
   assert.equal(ids.halfyearly, 'plan_UBMBCdQkOBaTol', 'every 6 months, Rs 7,499 (founder, 2026-12-13)');
+  const pl = premiumOf('pocketlink');
+  assert.deepEqual(Object.keys(pl), ['quarterly', 'halfyearly', 'yearly'], 'the PocketLink account sells the same three packages');
+  assert.deepEqual(pl, { quarterly: 'plan_UBUKhu4HPAg2CM', halfyearly: 'plan_UBULcaARmzp9sm', yearly: 'plan_UBUMMXzlqgZtgZ' },
+    'the PocketLink account\'s plans, read from its API 2026-12-13');
   const REAL = /^plan_[A-Za-z0-9]+$/;
-  for (const k of ['quarterly', 'halfyearly']) {
-    // Either the founder's real plan, mapped back to premium for the right period,
-    // or a placeholder the function refuses (so a wrong amount is never charged).
-    if (REAL.test(ids[k])) assert.deepEqual(PLAN_BY_ID[ids[k]], { plan: 'premium', period: k }, k);
-    else assert.match(ids[k], /^plan_needed_/, k);
+  for (const [k, id] of [...Object.entries(ids), ...Object.entries(pl)]) {
+    // Either a real plan, mapped back to premium for the right period, or a
+    // placeholder accountForPlan skips (so a wrong amount is never charged).
+    if (REAL.test(id)) assert.deepEqual(PLAN_BY_ID[id], { plan: 'premium', period: k }, `${k} ${id}`);
+    else assert.match(id, /^plan_needed_/, k);
   }
-  assert.match(fn, /if \(!\/\^plan_\[A-Za-z0-9\]\+\$\/\.test\(planId\)\) \{\n\s+throw new Error/);
+  assert.ok(Object.values(pl).every((id) => !Object.values(ids).includes(id)), 'a plan_id belongs to one account');
+  assert.match(fn, /const pick = accountForPlan\(accounts, PLAN_IDS, plan, period\);\n\s+if \(!pick\) \{\n\s+throw new Error/);
+  assert.match(fn, /'Authorization': basicAuth\(account\)/);
+  assert.match(fn, /key_id: account\.keyId/, 'the browser opens Razorpay with the same account the subscription is on');
   assert.match(fn, /const \{ plan, period = 'halfyearly', phone \} = await req\.json\(\);/);
   assert.match(fn, /TOTAL_COUNT: Record<string, number> = \{ monthly: 120, quarterly: 40, halfyearly: 20, yearly: 10 \}/);
   // Mandates on the old prices keep renewing: they stay mapped.

@@ -1,6 +1,7 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { crypto }       from 'https://deno.land/std@0.168.0/crypto/mod.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { razorpayAccounts } from '../../../shared/razorpay-accounts.mjs';
 
 const GRACE_MS = 3 * 86400 * 1000; // 3-day cushion so a slightly-late charge never downgrades a store
 
@@ -14,6 +15,11 @@ const GRACE_MS = 3 * 86400 * 1000; // 3-day cushion so a slightly-late charge ne
 //
 // Keep in sync with create-razorpay-subscription/index.ts.
 const PLAN_BY_ID: Record<string, { plan: string; period: string }> = {
+  // PocketLink's own Razorpay account (2026-12-13): 3 / 6 / 12 months
+  plan_UBUKhu4HPAg2CM: { plan: 'premium', period: 'quarterly'  },
+  plan_UBULcaARmzp9sm: { plan: 'premium', period: 'halfyearly' },
+  plan_UBUMMXzlqgZtgZ: { plan: 'premium', period: 'yearly'  },
+  // The first account:
   // Current plan — ₹1,499/mo · ₹14,999/yr (2026-11-10)
   plan_TyU4ENXi9KxW9n: { plan: 'premium', period: 'monthly' },
   plan_TyU4sh6IHQeujG: { plan: 'premium', period: 'yearly'  },
@@ -49,18 +55,31 @@ async function hmacHex(secret: string, message: string): Promise<string> {
   return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Constant-time comparison of two hex strings.
+function timingSafeEqual(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
   try {
     const raw       = await req.text();
     const signature = req.headers.get('x-razorpay-signature') ?? '';
-    const secret    = Deno.env.get('RAZORPAY_WEBHOOK_SECRET');
-    if (!secret) throw new Error('Webhook secret not configured');
+    // Both of PocketLink's Razorpay accounts send here (shared/razorpay-accounts.mjs):
+    // the new one for new subscriptions, the first one for the mandates already on it.
+    const secrets   = razorpayAccounts((n) => Deno.env.get(n)).webhookSecrets;
+    if (secrets.length === 0) throw new Error('Webhook secret not configured');
 
-    // Verify the webhook came from Razorpay
-    const expected = await hmacHex(secret, raw);
-    if (expected !== signature) return new Response('Invalid signature', { status: 401 });
+    // Verify the webhook came from Razorpay (from either account)
+    let signed = false;
+    for (const secret of secrets) {
+      if (timingSafeEqual(await hmacHex(secret, raw), signature)) { signed = true; break; }
+    }
+    if (!signed) return new Response('Invalid signature', { status: 401 });
 
     const event = JSON.parse(raw);
     const type  = event.event as string;

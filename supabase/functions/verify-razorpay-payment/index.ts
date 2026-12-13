@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { crypto } from 'https://deno.land/std@0.168.0/crypto/mod.ts';
+import { razorpayAccounts } from '../../../shared/razorpay-accounts.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -22,6 +23,14 @@ async function hmacHex(secret: string, message: string): Promise<string> {
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Constant-time comparison of two hex strings.
+function timingSafeEqual(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 // Verify a Razorpay payment by signature ONLY.
 //
 // Why no further Razorpay API calls: the signature is what proves the payment is
@@ -41,8 +50,10 @@ serve(async (req) => {
       razorpay_signature,
     } = await req.json();
 
-    const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET');
-    if (!keySecret) throw new Error('Razorpay secret not configured');
+    // PocketLink's own accounts (shared/razorpay-accounts.mjs): a payment on
+    // either is signed with that account's key secret.
+    const accounts = razorpayAccounts((n) => Deno.env.get(n));
+    if (accounts.all.length === 0) throw new Error('Razorpay secret not configured');
 
     if (!razorpay_payment_id || !razorpay_signature) {
       return json({ verified: false, error: 'Missing payment details' });
@@ -58,8 +69,11 @@ serve(async (req) => {
 
     if (!message) return json({ verified: false, error: 'Missing order or subscription id' });
 
-    const computed = await hmacHex(keySecret, message);
-    const ok = computed === razorpay_signature;
+    let ok = false;
+    for (const account of accounts.all) {
+      const computed = await hmacHex(account.keySecret, message);
+      if (timingSafeEqual(computed, String(razorpay_signature))) { ok = true; break; }
+    }
 
     return json(ok ? { verified: true } : { verified: false, error: 'Payment signature mismatch' });
   } catch (err) {
