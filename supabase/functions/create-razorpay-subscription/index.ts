@@ -33,12 +33,13 @@ const CORS = {
 //   prem+   1000 : plan_SzqmnPq8JoWcSc / plan_SzqmnZ9M5keufj
 const PLAN_IDS: Record<string, Record<string, Record<string, string>>> = {
   // PocketLink's own account (own name, current account, GST), 2026-12-13.
-  // The founder creates the same three plans there and pastes the ids here.
+  // The founder created these three plans there; ids read from the account's
+  // own API (live mode), not from a screenshot.
   pocketlink: {
     premium: {
-      quarterly:  'plan_needed_pl_3_months',
-      halfyearly: 'plan_needed_pl_6_months',
-      yearly:     'plan_needed_pl_12_months',
+      quarterly:  'plan_UBUKhu4HPAg2CM',   // every 3 months, ₹3,999
+      halfyearly: 'plan_UBULcaARmzp9sm',   // every 6 months, ₹7,499
+      yearly:     'plan_UBUMMXzlqgZtgZ',   // every year, ₹14,999
     },
   },
 

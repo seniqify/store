@@ -15,6 +15,11 @@ const GRACE_MS = 3 * 86400 * 1000; // 3-day cushion so a slightly-late charge ne
 //
 // Keep in sync with create-razorpay-subscription/index.ts.
 const PLAN_BY_ID: Record<string, { plan: string; period: string }> = {
+  // PocketLink's own Razorpay account (2026-12-13): 3 / 6 / 12 months
+  plan_UBUKhu4HPAg2CM: { plan: 'premium', period: 'quarterly'  },
+  plan_UBULcaARmzp9sm: { plan: 'premium', period: 'halfyearly' },
+  plan_UBUMMXzlqgZtgZ: { plan: 'premium', period: 'yearly'  },
+  // The first account:
   // Current plan — ₹1,499/mo · ₹14,999/yr (2026-11-10)
   plan_TyU4ENXi9KxW9n: { plan: 'premium', period: 'monthly' },
   plan_TyU4sh6IHQeujG: { plan: 'premium', period: 'yearly'  },

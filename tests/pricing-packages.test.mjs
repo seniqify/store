@@ -65,6 +65,8 @@ test('the subscription function: one plan_id per package, placeholders refused, 
   assert.equal(ids.halfyearly, 'plan_UBMBCdQkOBaTol', 'every 6 months, Rs 7,499 (founder, 2026-12-13)');
   const pl = premiumOf('pocketlink');
   assert.deepEqual(Object.keys(pl), ['quarterly', 'halfyearly', 'yearly'], 'the PocketLink account sells the same three packages');
+  assert.deepEqual(pl, { quarterly: 'plan_UBUKhu4HPAg2CM', halfyearly: 'plan_UBULcaARmzp9sm', yearly: 'plan_UBUMMXzlqgZtgZ' },
+    'the PocketLink account\'s plans, read from its API 2026-12-13');
   const REAL = /^plan_[A-Za-z0-9]+$/;
   for (const [k, id] of [...Object.entries(ids), ...Object.entries(pl)]) {
     // Either a real plan, mapped back to premium for the right period, or a
