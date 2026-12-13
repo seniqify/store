@@ -162,6 +162,10 @@ export const jobPause = (id, active, reason) => rpc('admin_job_pause', { p_job: 
 export const purgeList = async () => (await rpc('admin_purge_list')) || [];
 /** Remove a deleted shop for good: the database checks and erases, then its photos go. */
 export const purgeStore = (slug, confirm, reason) => fn('admin-system', { action: 'purge', slug, confirm, reason });
+// Deletes a shop for good, straight away; its link and number are free after.
+export const deleteForGood = (slug, confirm, reason) => fn('admin-system', { action: 'delete', slug, confirm, reason });
+// Photos left in a removed shop's folder (only while no live shop uses the link).
+export const removeLeftoverPhotos = (folder, reason) => fn('admin-system', { action: 'photos', slug: folder, reason });
 export const systemKeys = () => fn('admin-system', { action: 'keys' });
 export const systemPing = () => fn('admin-system', { action: 'ping' });
 

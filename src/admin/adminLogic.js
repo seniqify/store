@@ -227,7 +227,7 @@ export const ACTION_LABEL = Object.freeze({
   password: 'Made a new password', reset_2step: 'Reset 2-step sign-in', review_kept: 'Kept a reported review', review_removed: 'Removed a reported review',
   switch_on: 'Turned a switch on', switch_off: 'Turned a switch off', switch_text: 'Changed a switch’s text',
   job_run: 'Ran a job now', job_paused: 'Paused a job', job_resumed: 'Resumed a job',
-  purged: 'Removed a shop for good', purge_photos: 'Removed a shop’s photos',
+  purged: 'Removed a shop for good', purge_photos: 'Removed a shop’s photos', deleted_for_good: 'Deleted a shop for good',
   salary_drafts: 'Made the salary drafts', salary_draft_removed: 'Removed a salary draft', salary_line_added: 'Added a bonus or deduction',
   salary_line_removed: 'Removed a bonus or deduction', salary_approved: 'Approved salaries', salary_unapproved: 'Sent a salary back to draft',
   salary_paid: 'Marked a salary paid', salary_unpaid: 'Undid a salary payment', salary_rules: 'Changed the salary rules',
