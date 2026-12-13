@@ -2,6 +2,7 @@ import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { crypto }       from 'https://deno.land/std@0.168.0/crypto/mod.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { razorpayAccounts } from '../../../shared/razorpay-accounts.mjs';
+import { planDescription } from '../../../shared/invoice.mjs';
 
 const GRACE_MS = 3 * 86400 * 1000; // 3-day cushion so a slightly-late charge never downgrades a store
 
@@ -71,15 +72,16 @@ serve(async (req) => {
     const signature = req.headers.get('x-razorpay-signature') ?? '';
     // Both of PocketLink's Razorpay accounts send here (shared/razorpay-accounts.mjs):
     // the new one for new subscriptions, the first one for the mandates already on it.
-    const secrets   = razorpayAccounts((n) => Deno.env.get(n)).webhookSecrets;
-    if (secrets.length === 0) throw new Error('Webhook secret not configured');
+    const hooks     = razorpayAccounts((n) => Deno.env.get(n)).webhooks;
+    if (hooks.length === 0) throw new Error('Webhook secret not configured');
 
-    // Verify the webhook came from Razorpay (from either account)
-    let signed = false;
-    for (const secret of secrets) {
-      if (timingSafeEqual(await hmacHex(secret, raw), signature)) { signed = true; break; }
+    // Verify the webhook came from Razorpay (from either account), and note
+    // which account it was: only PocketLink's own account is invoiced.
+    let account = '';
+    for (const hook of hooks) {
+      if (timingSafeEqual(await hmacHex(hook.secret, raw), signature)) { account = hook.name; break; }
     }
-    if (!signed) return new Response('Invalid signature', { status: 401 });
+    if (!account) return new Response('Invalid signature', { status: 401 });
 
     const event = JSON.parse(raw);
     const type  = event.event as string;
@@ -177,6 +179,26 @@ serve(async (req) => {
       matchedBy = 'phone';
     }
 
+    // Every charge is a payment to PocketLink: record it for its GST invoice
+    // (supabase/invoices-forward.sql). Idempotent by payment id, so Razorpay's
+    // retries and the other events of the same charge never make a second one.
+    async function recordInvoice(db: ReturnType<typeof createClient>, slug: string | null): Promise<boolean> {
+      if (type !== 'subscription.charged' || !pay?.id || pay?.status !== 'captured') return true;
+      const day = (sec: unknown) => (Number(sec) > 0 ? new Date(Number(sec) * 1000 + 330 * 60000).toISOString().slice(0, 10) : null);
+      const { error } = await db.rpc('pl_invoice_record', {
+        p_payment_id: pay.id, p_account: account, p_slug: slug, p_kind: 'plan',
+        p_description: planDescription(period), p_amount_paise: Number(pay.amount),
+        p_paid_at: pay.created_at ? new Date(Number(pay.created_at) * 1000).toISOString() : new Date().toISOString(),
+        p_method: pay.method ?? null, p_ref: sub.id, p_period_from: day(sub.current_start), p_period_to: day(sub.current_end),
+        p_buyer_phone: last10,
+      });
+      if (error) {
+        console.error(`razorpay-webhook: invoice record failed for ${pay.id}: ${error.message}`);
+        return false;   // 500: Razorpay retries; everything above is safe to redo
+      }
+      return true;
+    }
+
     if (store) {
       // A paid event never shortens what the store already has: events can
       // arrive out of order, and the daily subscription-sync may already have
@@ -203,6 +225,7 @@ serve(async (req) => {
         `razorpay-webhook: ${type} → ${store.slug} plan=${plan} until=${planExpiresAt} ` +
         `(matched by ${matchedBy}; phone from ${fromNotes ? 'notes' : 'payment.contact'})`,
       );
+      if (!(await recordInvoice(supabase, store.slug))) return new Response('db_error', { status: 500 });
     } else if (active && plan) {
       // No store yet → a first-time subscriber who paid but hasn't built their
       // store (or whose browser failed after paying). Record the paid plan by
@@ -215,6 +238,7 @@ serve(async (req) => {
           { onConflict: 'phone' },
         );
       console.log(`razorpay-webhook: ${type} → no store for ${last10}, parked in pending_signups`);
+      if (!(await recordInvoice(supabase, null))) return new Response('db_error', { status: 500 });
     } else {
       console.error(
         `razorpay-webhook: ${type} sub=${sub.id} phone=${last10} matched NO store and ` +

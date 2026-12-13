@@ -18,7 +18,7 @@ import {
   ChevronUp, ChevronLeft, ChevronRight, Copy, Check, Trash2, QrCode, Star, Minus,
   Percent, Sparkles, Users, Bot, Search, Lock,
   Truck, ShoppingCart, LayoutDashboard, LayoutGrid,
-  Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle, UtensilsCrossed,
+  Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle, UtensilsCrossed, ListChecks,
 } from 'lucide-react';
 import { openStorePoster } from '../utils/storePoster';
 import { isValidUpiVpa } from '../utils/upiLink';
@@ -63,6 +63,9 @@ import TablesTab                                            from '../components/
 import ShipUpdates                                          from '../components/manage/ShipUpdates';
 import PinGate                                              from '../components/manage/PinGate';
 import { PlanBanner, RenewPopup, PausedScreen, LockedScreen } from '../components/manage/PlanBanner';
+import BillingInvoicesCard from '../components/manage/BillingInvoicesCard';
+import SetupTab from '../components/manage/SetupTab';
+import SetupCard from '../components/manage/SetupCard';
 import { popupDue, last30, LIMITED_LOCKED_TABS, PAUSED_OPEN_TABS } from '../utils/planLadder';
 import { planStage, planLimited } from '../../shared/plan-stage.mjs';
 import { rtoSettings }                                      from '../utils/rtoRisk';
@@ -2557,6 +2560,9 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
       {/* New-order alerts — badge/pop-up always on; toggle the chime + buzz */}
       <OrderAlertsCard themeColor={themeColor} />
 
+      {/* GST invoices for what the shop pays PocketLink, and the details on them */}
+      {pin && <BillingInvoicesCard slug={config.slug} pin={pin} themeColor={themeColor} />}
+
       {/* Remove-branding upsell — shown only on the Free plan */}
       {showBrandBadge(effectivePlan(config)) && (
         <a href="/plans"
@@ -3423,6 +3429,7 @@ export default function ManageStore() {
     { key: 'products',   label: isRestaurant ? 'Menu' : 'Products', icon: Package  },
     { key: 'offers',     label: 'Offers',      icon: Percent  },
     ...(isService ? [] : [{ key: 'delivery', label: 'Delivery', icon: Truck }]),
+    { key: 'setup',      label: 'Shop setup',  icon: ListChecks },
     { key: 'settings',   label: 'Settings',    icon: Settings2 },
   ];
 
@@ -3550,8 +3557,18 @@ export default function ManageStore() {
           <div className="animate-pl-fade-up">{gateScreen}</div>
         ) : tab === 'home' ? (
           <div className="animate-pl-fade-up">
+            {storePin && (
+              <SetupCard slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
+                         isService={isService} onOpen={() => goTab('setup')} />
+            )}
             <OverviewTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} />
+          </div>
+        ) : tab === 'setup' ? (
+          <div className="animate-pl-fade-up">
+            <SetupTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} isService={isService}
+                      onConfig={handleChange} onSaveWith={saveWith} saveStatus={saveStatus}
+                      liveHost={liveDomain} onGoTab={goTab} />
           </div>
         ) : tab === 'tables' && isRestaurant ? (
           <div className="animate-pl-fade-up">

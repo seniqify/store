@@ -127,9 +127,11 @@ serve(async (req: Request) => {
         return json({ error: 'Could not start the payment. Please try again.' });
       }
 
+      // account: which Razorpay account took it. Only PocketLink's own account
+      // is invoiced under PocketLink's GSTIN (supabase/invoices-forward.sql).
       const { error: insErr } = await supabase.from('wallet_topups').insert({
         store_slug: slug, razorpay_order_id: order.id, amount_paise: amount, messages,
-        bonus_paise: bonus,
+        bonus_paise: bonus, account: accounts.preferred.name,
       });
       if (insErr) {
         console.error('wallet-topup: could not record the top-up', insErr.message);

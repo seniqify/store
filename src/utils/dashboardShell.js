@@ -9,7 +9,7 @@ export const NAV_GROUPS = [
   { title: 'Run',        keys: ['home', 'tables', 'orders', 'payments', 'products', 'delivery'] },
   { title: 'Grow',       keys: ['whatsapp', 'customers', 'reviews', 'offers', 'ads', 'abandoned'] },
   { title: 'Understand', keys: ['analytics', 'insights', 'assistant'] },
-  { title: 'Set up',     keys: ['settings'] },
+  { title: 'Set up',     keys: ['setup', 'settings'] },
 ];
 
 /** The groups with the tabs this shop has, empty groups dropped. */
@@ -115,6 +115,7 @@ const SUBTITLES = {
   ads: 'Facebook and Instagram',
   abandoned: 'Added to cart but did not buy',
   analytics: 'Sales, profit and visits',
+  setup: 'Email, GST, payments, delivery and invoices, in one place',
   insights: 'Ideas from your own shop data',
   assistant: 'Ask anything about your shop',
   settings: 'Shop details, delivery, payments and plan',

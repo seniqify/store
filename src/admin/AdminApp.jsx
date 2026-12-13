@@ -21,6 +21,7 @@ import AdminManagerLog from './AdminManagerLog.jsx';
 import AdminOrders from './AdminOrders.jsx';
 import AdminPeople from './AdminPeople.jsx';
 import AdminCoins from './AdminCoins.jsx';
+import AdminInvoices from './AdminInvoices.jsx';
 import AdminSystem from './AdminSystem.jsx';
 import AdminSalary, { AdminSalaryPerson } from './AdminSalary.jsx';
 import AdminSalarySetup from './AdminSalarySetup.jsx';
@@ -132,7 +133,7 @@ function NotAdmin() {
 
 const MENU = [
   ['', 'Home', 'home'], ['stores', 'Stores', 'store'], ['orders', 'Orders and delivery', 'box'], ['billing', 'Billing and plans', 'card'],
-  ['coins', 'Coins and WhatsApp', 'coin'], ['people', 'People and access', 'people'], ['team', 'Sales team', 'people'], ['requests', 'Requests', 'list'],
+  ['invoices', 'Invoices', 'list'], ['coins', 'Coins and WhatsApp', 'coin'], ['people', 'People and access', 'people'], ['team', 'Sales team', 'people'], ['requests', 'Requests', 'list'],
   ['salary', 'Salary', 'wallet'], ['incentives', 'Incentives', 'coin'], ['manager-log', 'CRM manager log', 'list'], ['system', 'System and switches', 'server'],
   ['log', 'Audit log', 'list'],
 ];
@@ -255,6 +256,7 @@ export default function AdminApp({ base = '' }) {
           <Route path="orders" element={<AdminOrders />} />
           <Route path="people" element={<AdminPeople />} />
           <Route path="coins" element={<AdminCoins />} />
+          <Route path="invoices" element={<AdminInvoices />} />
           <Route path="system" element={<AdminSystem />} />
           <Route path="team" element={<AdminSalesTeam />} />
           <Route path="team/new" element={<AdminAddPerson />} />
