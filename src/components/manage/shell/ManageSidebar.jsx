@@ -68,7 +68,7 @@ export default function ManageSidebar({ config, tabs, tab, onSelect, badges = {}
           <LogOut size={18} className="flex-shrink-0 text-white/70" />
           Lock &amp; exit
         </button>
-        <img src="/pocketlink-logo.svg" alt="PocketLink" className="h-5 w-auto ml-3 mt-1 brightness-0 invert opacity-80" />
+        <img src="/pocketlink-logo-white.svg" alt="PocketLink" className="h-7 w-auto ml-3 mt-1 opacity-80" />
       </div>
     </aside>
   );

@@ -228,7 +228,7 @@ export default function PinGate({ slug, config, onVerified }) {
 
       {/* ── Computer: the PocketLink panel ─────────────────────────────────── */}
       <aside className="hidden lg:flex w-[540px] flex-shrink-0 flex-col gap-10 px-14 py-12 text-white" style={AURORA}>
-        <img src="/pocketlink-logo.svg" alt="PocketLink" className="h-8 w-auto self-start brightness-0 invert" />
+        <img src="/pocketlink-logo-white.svg" alt="PocketLink" className="h-11 w-auto self-start" />
         <div className="space-y-4 mt-7">
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-300">Shop dashboard</p>
           <h2 className="text-[40px] leading-[1.12] font-extrabold tracking-tight">Everything your shop needs, behind one PIN.</h2>
@@ -272,7 +272,7 @@ export default function PinGate({ slug, config, onVerified }) {
               <ArrowLeft size={20} />
             </Link>
           )}
-          <img src="/pocketlink-logo.svg" alt="PocketLink" className="h-[22px] w-auto brightness-0 invert" />
+          <img src="/pocketlink-logo-white.svg" alt="PocketLink" className="h-[30px] w-auto" />
           <span className="w-11" aria-hidden="true" />
         </div>
         {!recovering && (
