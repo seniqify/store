@@ -206,6 +206,7 @@ export const plSeller = () => rpc('admin_pl_seller');
 export const plSellerSave = (data, reason) => rpc('admin_pl_seller_set', { p_data: data, p_reason: reason });
 export const plInvoices = (from, to) => rpc('admin_pl_invoices', { p_from: from, p_to: to });
 export const plIssueWaiting = () => rpc('admin_pl_issue_waiting');
+export const plInvoiceResend = (id) => rpc('admin_pl_invoice_resend', { p_id: id });
 /** The PDF of one issued invoice, as the signed-in admin. */
 export async function plInvoicePdf(id, invoiceNo) {
   const { data } = await supabase.auth.getSession();

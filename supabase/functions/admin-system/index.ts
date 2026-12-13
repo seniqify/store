@@ -36,7 +36,7 @@ const json = (body: unknown, status = 200) =>
 // Every server function in supabase/functions (this one excluded).
 export const FUNCTIONS = [
   'admin-billing', 'admin-people', 'admin-salary', 'cart-reminders', 'cart-reminders-now', 'console-assistant', 'console-team',
-  'create-razorpay-subscription', 'invoice-pdf', 'meta-capi', 'meta-insights-snapshot', 'order-create', 'payments-connect',
+  'create-razorpay-subscription', 'invoice-pdf', 'invoice-send', 'meta-capi', 'meta-insights-snapshot', 'order-create', 'payments-connect',
   'payments-create-order', 'payments-link', 'payments-verify', 'plan-activate', 'razorpay-webhook', 'review-asks',
   'review-asks-now', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
   'ship-updates', 'shipping-book', 'shipping-connect', 'shipping-ops', 'shipping-rate', 'shipping-sync',
@@ -52,6 +52,7 @@ export const KEYS: [string, string][] = [
   ['RAZORPAY_PL_KEY_SECRET', 'PocketLink plan payments and Coins (PocketLink account, from 2026-12)'],
   ['RAZORPAY_PL_WEBHOOK_SECRET', 'Payment messages from Razorpay (PocketLink account)'],
   ['SENIQIFY_API_KEY', 'Every WhatsApp message'],
+  ['SENIQIFY_INVOICE_TEMPLATE_URL', 'GST invoices on WhatsApp (template pocketlink_invoice)'],
   ['SENIQIFY_TEMPLATE_URL', 'Sign-in codes on WhatsApp'],
   ['SENIQIFY_WELCOME_TEMPLATE_URL', 'Welcome message to a new shop'],
   ['SENIQIFY_ORDER_SELLER_TEMPLATE_URL', 'New order message to the shop'],

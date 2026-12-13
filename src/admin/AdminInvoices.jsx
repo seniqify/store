@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdmin } from './adminContext.js';
-import { plSeller, plSellerSave, plInvoices, plIssueWaiting, plInvoicePdf } from './adminService.js';
+import { plSeller, plSellerSave, plInvoices, plIssueWaiting, plInvoicePdf, plInvoiceResend } from './adminService.js';
 import { inr, num, canDo } from './adminLogic.js';
 import { Kpi, Panel, Spinner, Notice, Empty, Chip } from './ui.jsx';
 import { btn, input, label, th, td } from './adminStyles.js';
@@ -98,6 +98,12 @@ export default function AdminInvoices() {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 10000);
   };
+  const resend = async (r) => {
+    setPdfBusy(r.id); setMsg(null);
+    try { await plInvoiceResend(r.id); setMsg({ kind: 'ok', text: `${r.invoice_no} will be sent on WhatsApp again in a few minutes.` }); await load(); }
+    catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setPdfBusy(''); }
+  };
+  const WA = { sent: ['ok', 'Sent'], failed: ['bad', 'Failed'], pending: ['warn', 'Sending'], off: ['off', 'Off'] };
   const pdf = async (r) => {
     setPdfBusy(r.id);
     try { await plInvoicePdf(r.id, r.invoice_no); } catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setPdfBusy(''); }
@@ -150,7 +156,7 @@ export default function AdminInvoices() {
               <thead><tr>
                 <th scope="col" className={th}>Invoice</th><th scope="col" className={th}>Date</th><th scope="col" className={th}>Shop</th>
                 <th scope="col" className={th}>For</th><th scope="col" className={`${th} text-right`}>Taxable</th><th scope="col" className={`${th} text-right`}>GST</th>
-                <th scope="col" className={`${th} text-right`}>Total</th><th scope="col" className={th}><span className="sr-only">PDF</span></th>
+                <th scope="col" className={`${th} text-right`}>Total</th><th scope="col" className={th}>WhatsApp</th><th scope="col" className={th}><span className="sr-only">PDF</span></th>
               </tr></thead>
               <tbody>{rows.map((r) => (
                 <tr key={r.id}>
@@ -161,6 +167,12 @@ export default function AdminInvoices() {
                   <td className={`${td} text-right`}>{r.status === 'issued' ? rupees(r.taxable_paise) : ''}</td>
                   <td className={`${td} text-right`}>{r.status === 'issued' ? `${rupees((r.cgst_paise || 0) + (r.sgst_paise || 0) + (r.igst_paise || 0))} ${r.igst_paise ? 'IGST' : 'C+S'}` : ''}</td>
                   <td className={`${td} text-right font-bold`}>{rupees(r.amount_paise)}</td>
+                  <td className={td} title={r.wa_error || ''}>
+                    {r.status === 'issued' && <Chip tone={(WA[r.wa_status] || WA.pending)[0]}>{(WA[r.wa_status] || WA.pending)[1]}</Chip>}
+                    {r.status === 'issued' && canIssue && (r.wa_status === 'failed' || r.wa_status === 'sent') && (
+                      <button type="button" className={`${btn.small} ml-2`} onClick={() => resend(r)} disabled={pdfBusy === r.id}>Send again</button>
+                    )}
+                  </td>
                   <td className={td}>{r.status === 'issued' && <button type="button" className={btn.small} onClick={() => pdf(r)} disabled={pdfBusy === r.id} aria-label={`PDF of ${r.invoice_no}`}>{pdfBusy === r.id ? '…' : 'PDF'}</button>}</td>
                 </tr>
               ))}</tbody>

@@ -47,3 +47,18 @@ export async function downloadInvoice({ id, invoiceNo, slug, pin, accessToken })
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 10000);
 }
+
+/** The shop's email and invoice switches; setup_done marks the setup finished. */
+export async function setStoreContact(slug, pin, data) {
+  const { data: r, error } = await supabase.rpc('set_store_contact', { p_slug: slug, p_hashed_pin: await hashPin(pin), p_data: data });
+  if (error) throw new Error(error.message || 'Could not save. Please try again.');
+  if (!r?.ok) throw new Error('Could not save. Lock and open the dashboard again.');
+  return r;
+}
+
+/** Send an invoice on WhatsApp again. false when it was just sent or is already on its way. */
+export async function resendInvoice(slug, pin, id) {
+  const { data, error } = await supabase.rpc('store_invoice_resend', { p_slug: slug, p_hashed_pin: await hashPin(pin), p_id: id });
+  if (error) throw new Error('Could not ask for it again. Please try again.');
+  return Boolean(data?.ok);
+}

@@ -283,3 +283,16 @@ export function invoicesCsv(rows) {
   return [head, ...lines].map((l) => l.map(csvCell).join(',')).join('\r\n');
 }
 
+
+/**
+ * The line under an invoice in the shop's list: its number and date, and how
+ * the WhatsApp copy is going (only when the shop gets invoices on WhatsApp).
+ */
+export function invoiceStatusLine(inv, sendWhatsapp = true) {
+  if (inv?.status !== 'issued') return `Paid ${indiaDate(inv?.paid_at)} · invoice coming soon`;
+  const base = `${inv.invoice_no} · ${indiaDate(inv.issued_at)}`;
+  if (!sendWhatsapp) return base;
+  if (inv.wa_status === 'sent') return `${base} · sent on WhatsApp`;
+  if (inv.wa_status === 'failed') return `${base} · WhatsApp did not go through`;
+  return `${base} · on its way on WhatsApp`;
+}

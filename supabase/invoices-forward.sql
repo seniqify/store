@@ -5,8 +5,11 @@
 --  renewal, Coins) gets a GST invoice. Part 1 is the engine: a gapless invoice
 --  number per financial year, the tax worked out (prices include 18% GST),
 --  the shop's billing details, the shop's own list, and Admin's register.
---  Sending by WhatsApp and email comes in parts 2 and 3; the PDF is drawn on
---  request from the stored invoice (supabase/functions/invoice-pdf).
+--  Part 3 (same file): each issued invoice is sent on WhatsApp with its PDF
+--  by the invoice-send function (every 5 minutes, retried with a growing
+--  wait), the PDF kept in the private 'invoices' bucket. Part 4: the shop's
+--  email, its invoice switches and "setup finished" (the one-time setup).
+--  Email sending (part 2) uses the email_* columns added here.
 --
 --  Only payments into PocketLink's OWN Razorpay account (account 'pocketlink',
 --  shared/razorpay-accounts.mjs) are invoiced under PocketLink's GSTIN. A
@@ -57,8 +60,10 @@ create table if not exists public.store_billing (
   email_verified_at timestamptz,
   send_whatsapp     boolean not null default true,
   send_email        boolean not null default true,
+  setup_done_at     timestamptz,
   updated_at        timestamptz not null default now()
 );
+alter table public.store_billing add column if not exists setup_done_at timestamptz;
 
 create table if not exists public.pl_invoice_counters (
   fy   text primary key,
@@ -99,7 +104,21 @@ create table if not exists public.pl_invoices (
       and taxable_paise + cgst_paise + sgst_paise + igst_paise = amount_paise)),
   constraint pl_invoices_fy_seq unique (fy, seq)
 );
+-- Delivery (part 3 WhatsApp, part 2 email): null = not tried yet.
+alter table public.pl_invoices add column if not exists pdf_path      text;
+alter table public.pl_invoices add column if not exists wa_status     text check (wa_status in ('pending', 'sent', 'failed', 'off'));
+alter table public.pl_invoices add column if not exists wa_tries      integer not null default 0;
+alter table public.pl_invoices add column if not exists wa_next_at    timestamptz;
+alter table public.pl_invoices add column if not exists wa_error      text;
+alter table public.pl_invoices add column if not exists wa_sent_at    timestamptz;
+alter table public.pl_invoices add column if not exists email_status  text check (email_status in ('pending', 'sent', 'failed', 'off'));
+alter table public.pl_invoices add column if not exists email_tries   integer not null default 0;
+alter table public.pl_invoices add column if not exists email_next_at timestamptz;
+alter table public.pl_invoices add column if not exists email_error   text;
+alter table public.pl_invoices add column if not exists email_sent_at timestamptz;
+
 create index if not exists pl_invoices_store_idx   on public.pl_invoices (store_slug, paid_at desc);
+create index if not exists pl_invoices_wa_due_idx  on public.pl_invoices (wa_next_at) where status = 'issued' and (wa_status is null or wa_status in ('pending', 'failed'));
 create index if not exists pl_invoices_issued_idx  on public.pl_invoices (issued_at);
 create index if not exists pl_invoices_waiting_idx on public.pl_invoices (paid_at) where status = 'waiting';
 
@@ -417,13 +436,20 @@ begin
       'address',       b.address,
       'pincode',       b.pincode,
       'state_code',    b.state_code,
-      'saved',         b.store_slug is not null,
+      'saved',         b.store_slug is not null and b.business_name is not null,
+      'email',         b.email,
+      'email_verified', b.email_verified_at is not null,
+      'send_whatsapp', coalesce(b.send_whatsapp, true),
+      'send_email',    coalesce(b.send_email, true),
+      'setup_done',    b.setup_done_at is not null,
+      'whatsapp',      right(regexp_replace(coalesce(s.config->>'whatsappNumber', ''), '[^0-9]', '', 'g'), 10),
       'invoices', coalesce((
         select jsonb_agg(jsonb_build_object(
                  'id', i.id, 'invoice_no', i.invoice_no, 'status', i.status, 'kind', i.kind,
                  'description', i.description, 'amount_paise', i.amount_paise,
                  'gst_paise', coalesce(i.cgst_paise, 0) + coalesce(i.sgst_paise, 0) + coalesce(i.igst_paise, 0),
-                 'paid_at', i.paid_at, 'issued_at', i.issued_at)
+                 'paid_at', i.paid_at, 'issued_at', i.issued_at,
+                 'wa_status', i.wa_status, 'wa_sent_at', i.wa_sent_at)
                order by i.paid_at desc, i.id)
           from public.pl_invoices i
          where i.store_slug = p_slug and i.status in ('issued', 'waiting')), '[]'::jsonb))
@@ -610,13 +636,146 @@ begin
                  'store_slug', r.store_slug, 'buyer', r.buyer, 'kind', r.kind, 'description', r.description,
                  'amount_paise', r.amount_paise, 'taxable_paise', r.taxable_paise, 'cgst_paise', r.cgst_paise,
                  'sgst_paise', r.sgst_paise, 'igst_paise', r.igst_paise, 'place_of_supply', r.place_of_supply,
-                 'sac', r.sac, 'payment_id', r.payment_id, 'account', r.account)
+                 'sac', r.sac, 'payment_id', r.payment_id, 'account', r.account,
+                 'wa_status', r.wa_status, 'wa_error', r.wa_error, 'wa_tries', r.wa_tries)
                order by r.seq desc nulls first, r.paid_at desc) from sel r), '[]'::jsonb),
       'totals', (select jsonb_build_object(
                    'count', count(*), 'amount', coalesce(sum(amount_paise), 0), 'taxable', coalesce(sum(taxable_paise), 0),
                    'cgst', coalesce(sum(cgst_paise), 0), 'sgst', coalesce(sum(sgst_paise), 0), 'igst', coalesce(sum(igst_paise), 0))
                    from sel where status = 'issued'),
       'waiting', (select count(*) from sel where status = 'waiting')));
+end;
+$fn$;
+
+-- ---------------------------------------------------------------------------
+-- 5b. The shop's email and invoice switches; "setup finished" (part 4)
+-- ---------------------------------------------------------------------------
+create or replace function public.set_store_contact(p_slug text, p_hashed_pin text, p_data jsonb)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_email text := lower(btrim(coalesce(p_data->>'email', '')));
+begin
+  if not public.verify_store_pin(p_slug, p_hashed_pin) then
+    return jsonb_build_object('ok', false, 'error', 'pin');
+  end if;
+  if p_data ? 'email' and v_email <> '' and (length(v_email) > 120 or v_email !~ '^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$') then
+    raise exception 'That email does not look right.' using errcode = '22023';
+  end if;
+  insert into public.store_billing (store_slug, email, send_whatsapp, send_email, setup_done_at, updated_at)
+  values (p_slug, nullif(v_email, ''), coalesce((p_data->>'send_whatsapp')::boolean, true), coalesce((p_data->>'send_email')::boolean, true),
+          case when coalesce((p_data->>'setup_done')::boolean, false) then now() end, now())
+  on conflict (store_slug) do update set
+    email = case when p_data ? 'email' then nullif(v_email, '') else store_billing.email end,
+    -- A new address must be confirmed again (part 2).
+    email_verified_at = case when p_data ? 'email' and nullif(v_email, '') is distinct from store_billing.email then null else store_billing.email_verified_at end,
+    send_whatsapp = coalesce((p_data->>'send_whatsapp')::boolean, store_billing.send_whatsapp),
+    send_email    = coalesce((p_data->>'send_email')::boolean, store_billing.send_email),
+    setup_done_at = case when coalesce((p_data->>'setup_done')::boolean, false) then coalesce(store_billing.setup_done_at, now()) else store_billing.setup_done_at end,
+    updated_at    = now();
+  return jsonb_build_object('ok', true);
+end;
+$fn$;
+
+-- The shop asks for an invoice on WhatsApp again (at most once in 10 minutes).
+create or replace function public.store_invoice_resend(p_slug text, p_hashed_pin text, p_id uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_n int;
+begin
+  if not public.verify_store_pin(p_slug, p_hashed_pin) then
+    return jsonb_build_object('ok', false, 'error', 'pin');
+  end if;
+  update public.pl_invoices
+     set wa_status = 'pending', wa_tries = 0, wa_next_at = now(), wa_error = null
+   where id = p_id and store_slug = p_slug and status = 'issued'
+     and (wa_sent_at is null or wa_sent_at < now() - interval '10 minutes')
+     and (wa_status is distinct from 'pending' or wa_next_at is null or wa_next_at < now() - interval '10 minutes');
+  get diagnostics v_n = row_count;
+  return jsonb_build_object('ok', v_n = 1);
+end;
+$fn$;
+
+-- ---------------------------------------------------------------------------
+-- 5c. Sending invoices on WhatsApp (part 3): the invoice-send function asks
+--     for what is due and reports each result. Waits 10, 20, 40, 80, 160 min
+--     between tries, and stops after 6 ('failed', shown in Admin).
+-- ---------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('invoices', 'invoices', false, 2097152, array['application/pdf'])
+on conflict (id) do nothing;
+
+insert into public.automation_secrets (name, secret)
+values ('invoice-send', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
+on conflict (name) do nothing;
+
+create or replace function public.pl_invoice_wa_due(p_limit integer default 20)
+returns setof public.pl_invoices
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+  select i.*
+    from public.pl_invoices i
+    left join public.store_billing b on b.store_slug = i.store_slug
+   where i.status = 'issued'
+     and (i.wa_status is null or i.wa_status = 'pending')
+     and i.wa_tries < 6
+     and coalesce(i.wa_next_at, i.issued_at) <= now()
+     and coalesce(i.buyer->>'phone', '') ~ '^[6-9][0-9]{9}$'
+     and coalesce(b.send_whatsapp, true)
+   order by coalesce(i.wa_next_at, i.issued_at), i.seq
+   limit greatest(1, least(coalesce(p_limit, 20), 50))
+$fn$;
+
+create or replace function public.pl_invoice_wa_result(p_id uuid, p_sent boolean, p_error text, p_pdf_path text)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+begin
+  update public.pl_invoices set
+    wa_tries   = wa_tries + 1,
+    wa_status  = case when p_sent then 'sent' when wa_tries + 1 >= 6 then 'failed' else 'pending' end,
+    wa_sent_at = case when p_sent then now() else wa_sent_at end,
+    wa_error   = case when p_sent then null else left(p_error, 300) end,
+    wa_next_at = case when p_sent then null else now() + (interval '10 minutes' * power(2, least(wa_tries, 5))) end,
+    pdf_path   = coalesce(p_pdf_path, pdf_path)
+  where id = p_id;
+end;
+$fn$;
+
+create or replace function public.admin_pl_invoice_resend(p_id uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_no text;
+begin
+  perform public.admin_require('plan');
+  update public.pl_invoices set wa_status = 'pending', wa_tries = 0, wa_next_at = now(), wa_error = null
+   where id = p_id and status = 'issued'
+  returning invoice_no into v_no;
+  if v_no is null then
+    raise exception 'No such invoice.' using errcode = 'P0002';
+  end if;
+  perform public.admin_log('pl_invoice_resend', 'billing', v_no, null, null, 'send the invoice on WhatsApp again');
+  return jsonb_build_object('ok', true, 'invoice_no', v_no);
 end;
 $fn$;
 
@@ -638,6 +797,11 @@ revoke all on function public.admin_pl_seller()                  from public, an
 revoke all on function public.admin_pl_seller_set(jsonb, text)   from public, anon;
 revoke all on function public.admin_pl_issue_waiting()           from public, anon;
 revoke all on function public.admin_pl_invoices(date, date)      from public, anon;
+revoke all on function public.set_store_contact(text, text, jsonb) from public;
+revoke all on function public.store_invoice_resend(text, text, uuid) from public;
+revoke all on function public.pl_invoice_wa_due(integer)         from public, anon, authenticated;
+revoke all on function public.pl_invoice_wa_result(uuid, boolean, text, text) from public, anon, authenticated;
+revoke all on function public.admin_pl_invoice_resend(uuid)      from public, anon;
 
 grant execute on function public.pl_invoice_record(text, text, text, text, text, integer, timestamptz, text, text, date, date, text) to service_role;
 grant execute on function public.pl_invoice_issue(uuid)          to service_role;
@@ -648,5 +812,10 @@ grant execute on function public.admin_pl_seller()               to authenticate
 grant execute on function public.admin_pl_seller_set(jsonb, text) to authenticated;
 grant execute on function public.admin_pl_issue_waiting()        to authenticated;
 grant execute on function public.admin_pl_invoices(date, date)   to authenticated;
+grant execute on function public.set_store_contact(text, text, jsonb) to anon, authenticated, service_role;
+grant execute on function public.store_invoice_resend(text, text, uuid) to anon, authenticated, service_role;
+grant execute on function public.pl_invoice_wa_due(integer)      to service_role;
+grant execute on function public.pl_invoice_wa_result(uuid, boolean, text, text) to service_role;
+grant execute on function public.admin_pl_invoice_resend(uuid)   to authenticated;
 
 commit;

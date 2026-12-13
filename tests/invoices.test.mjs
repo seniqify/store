@@ -190,3 +190,95 @@ test('screens: Settings › Billing and invoices, and Admin › Invoices', () =>
   assert.match(page, /plSellerSave\(/);
   assert.match(page, /invoicesCsv\(d\.rows \|\| \[\]\)/);
 });
+
+// ── Part 3: on WhatsApp ─────────────────────────────────────────────────────
+import { invoiceStatusLine } from '../shared/invoice.mjs';
+import { setupSteps, stepDone, setupProgress, showSetupCard, emailLooksRight, SETUP_HIDE_DAYS } from '../src/utils/shopSetup.js';
+
+test('the shop list says how WhatsApp is going', () => {
+  const inv = { status: 'issued', invoice_no: 'PL/26-27/000001', issued_at: '2026-12-13T11:00:00Z' };
+  assert.equal(invoiceStatusLine({ ...inv, wa_status: 'sent' }), 'PL/26-27/000001 · 13 Dec 2026 · sent on WhatsApp');
+  assert.equal(invoiceStatusLine({ ...inv, wa_status: 'failed' }), 'PL/26-27/000001 · 13 Dec 2026 · WhatsApp did not go through');
+  assert.equal(invoiceStatusLine({ ...inv, wa_status: null }), 'PL/26-27/000001 · 13 Dec 2026 · on its way on WhatsApp');
+  assert.equal(invoiceStatusLine({ ...inv, wa_status: 'sent' }, false), 'PL/26-27/000001 · 13 Dec 2026', 'WhatsApp off: no word about it');
+  assert.equal(invoiceStatusLine({ status: 'waiting', paid_at: '2026-12-13T11:00:00Z' }), 'Paid 13 Dec 2026 · invoice coming soon');
+});
+
+test('database: sending is queued, retried with a growing wait, and switchable', () => {
+  assert.match(FWD, /insert into storage\.buckets \(id, name, public, file_size_limit, allowed_mime_types\)\nvalues \('invoices', 'invoices', false, 2097152, array\['application\/pdf'\]\)/);
+  assert.match(FWD, /values \('invoice-send', replace\(gen_random_uuid\(\)::text \|\| gen_random_uuid\(\)::text, '-', ''\)\)/);
+  assert.match(FWD, /and coalesce\(b\.send_whatsapp, true\)/, 'a shop can turn WhatsApp invoices off');
+  assert.match(FWD, /and coalesce\(i\.buyer->>'phone', ''\) ~ '\^\[6-9\]\[0-9\]\{9\}\$'/);
+  assert.match(FWD, /wa_status  = case when p_sent then 'sent' when wa_tries \+ 1 >= 6 then 'failed' else 'pending' end,/);
+  assert.match(FWD, /now\(\) \+ \(interval '10 minutes' \* power\(2, least\(wa_tries, 5\)\)\)/);
+  assert.match(FWD, /and \(wa_sent_at is null or wa_sent_at < now\(\) - interval '10 minutes'\)/, 'the shop cannot flood itself');
+  assert.match(FWD, /where id = p_id and store_slug = p_slug and status = 'issued'/, 'only its own invoice');
+  assert.match(FWD, /email_verified_at = case when p_data \? 'email' and nullif\(v_email, ''\) is distinct from store_billing\.email then null/, 'a changed email is confirmed again');
+  assert.match(FWD, /grant execute on function public\.pl_invoice_wa_due\(integer\)      to service_role;/);
+  assert.ok(!/grant execute on function public\.pl_invoice_wa_(due|result)[^;]*(anon|authenticated)/.test(FWD));
+  assert.match(RB, /perform cron\.unschedule\(jobid\) from cron\.job where jobname = 'pocketlink-invoice-send';/);
+  assert.match(RB, /delete from public\.automation_secrets where name = 'invoice-send';/);
+  assert.ok(VER.includes("'I10"));
+  const sched = read('supabase/invoices-send-schedule.sql');
+  assert.match(sched, /'pocketlink-invoice-send',\n  '\*\/5 \* \* \* \*'/);
+  assert.match(sched, /\(select secret from public\.automation_secrets where name = 'invoice-send'\)/);
+});
+
+test('invoice-send: secret first, waits for the template, PDF kept private, a 7-day link', () => {
+  const fn = read('supabase/functions/invoice-send/index.ts');
+  const secretAt = fn.indexOf("if (!sameSecret(String(cfg?.secret || ''), req.headers.get('x-sweep-secret') || ''))");
+  assert.ok(secretAt > 0 && secretAt < fn.indexOf("rpc('pl_invoice_wa_due'"));
+  assert.match(fn, /if \(!templateUrl\) return json\(\{ ok: true, waiting: 'template_not_set' \}\);/);
+  assert.ok(fn.indexOf("if (!templateUrl)") < fn.indexOf("rpc('pl_invoice_wa_due'"), 'nothing is touched before the template exists');
+  assert.match(fn, /const LINK_SECONDS = 7 \* 86400;/);
+  assert.match(fn, /storage\.from\(BUCKET\)\.upload\(path, bytes, \{ contentType: 'application\/pdf', upsert: true \}\)/);
+  assert.match(fn, /receiver: `91\$\{row\.buyer\.phone\}`,\n\s+values: templateValues\(row\),\n\s+media_url: signed\.data\.signedUrl,\n\s+filename: view\.fileName,/);
+  assert.match(fn, /rpc\('pl_invoice_wa_result', \{ p_id: row\.id, p_sent: sent, p_error: error \|\| null, p_pdf_path: path \}\)/);
+  assert.match(fn, /'5': row\?\.store_slug \? `\$\{row\.store_slug\}\/manage` : 'start'/);
+  const sys = read('supabase/functions/admin-system/index.ts');
+  assert.match(sys, /'invoice-send'/);
+  assert.match(sys, /\['SENIQIFY_INVOICE_TEMPLATE_URL', 'GST invoices on WhatsApp \(template pocketlink_invoice\)'\]/);
+});
+
+// ── Part 4: the one-time shop setup ─────────────────────────────────────────
+test('setup: five steps (three for a service business), done from real settings', () => {
+  assert.deepEqual(setupSteps().map((s) => s.key), ['you', 'gst', 'pay', 'ship', 'msgs']);
+  assert.deepEqual(setupSteps({ isService: true }).map((s) => s.key), ['you', 'gst', 'msgs']);
+  const config = { payments: { razorpay: true }, shipping: { shadowfax: { connected: true } } };
+  assert.equal(stepDone('you', config, { email: 'a@b.in' }), true);
+  assert.equal(stepDone('you', config, {}), false);
+  assert.equal(stepDone('gst', config, { saved: true }), true);
+  assert.equal(stepDone('pay', config, {}), true);
+  assert.equal(stepDone('pay', {}, {}), false);
+  assert.equal(stepDone('ship', config, {}), true);
+  assert.equal(stepDone('ship', { shipping: {} }, {}), false);
+  assert.equal(stepDone('msgs', config, { setup_done: true }), true);
+  const p = setupProgress({}, { email: 'a@b.in' });
+  assert.deepEqual([p.done, p.total, p.next, p.finished], [1, 5, 1, false]);
+  const all = setupProgress(config, { email: 'a@b.in', saved: true, setup_done: true });
+  assert.deepEqual([all.done, all.next, all.finished], [5, 0, true]);
+});
+
+test('setup: the Home card shows until finished, and can be hidden for a few days', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  assert.equal(showSetupCard(null, 0, now), false, 'not before the shop data loads');
+  assert.equal(showSetupCard({ setup_done: true }, 0, now), false);
+  assert.equal(showSetupCard({}, 0, now), true);
+  assert.equal(showSetupCard({}, now - 86400000, now), false, 'hidden yesterday');
+  assert.equal(showSetupCard({}, now - (SETUP_HIDE_DAYS * 86400000 + 1), now), true, 'back after a few days');
+  assert.ok(emailLooksRight('Sai.Masala@gmail.com') && emailLooksRight('a@shop.co.in'));
+  for (const e of ['', 'a@b', 'a b@c.in', 'a@b.c', 'x'.repeat(121) + '@a.in']) assert.equal(emailLooksRight(e), false, e);
+});
+
+test('setup: wired into the dashboard, reusing the cards that already exist', () => {
+  const manage = read('src/pages/ManageStore.jsx');
+  assert.match(manage, /\{ key: 'setup',      label: 'Shop setup',  icon: ListChecks \},/);
+  assert.match(manage, /<SetupCard slug=\{businessSlug\} pin=\{storePin\} config=\{config\} themeColor=\{themeColor\}\n\s+isService=\{isService\} onOpen=\{\(\) => goTab\('setup'\)\} \/>/);
+  assert.match(manage, /\) : tab === 'setup' \? \(/);
+  assert.match(read('src/utils/dashboardShell.js'), /\{ title: 'Set up',     keys: \['setup', 'settings'\] \},/);
+  const tab = read('src/components/manage/SetupTab.jsx');
+  for (const c of ['<PaymentsConnect ', '<ShippingConnect ', '<ShipUpdates ', '<BillingDetailsForm ']) assert.ok(tab.includes(c), c);
+  assert.match(tab, /setStoreContact\(slug, pin, \{ send_whatsapp: sendWa, send_email: sendEmail, setup_done: true \}\)/);
+  assert.match(read('src/components/manage/BillingInvoicesCard.jsx'), /<BillingDetailsForm slug=\{slug\} pin=\{pin\} initial=\{data\} themeColor=\{themeColor\} \/>/);
+  assert.match(read('src/admin/AdminInvoices.jsx'), /plInvoiceResend\(r\.id\)/);
+});

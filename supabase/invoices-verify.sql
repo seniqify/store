@@ -49,7 +49,8 @@ select 'I7', 'I7 every new function runs with a fixed search_path',
                          where n.nspname = 'public'
                            and p.proname in ('pl_state_name', 'pl_gstin_valid', 'pl_fy', 'pl_tax_split', 'pl_seller_missing', 'pl_invoice_issue',
                                              'pl_invoices_issue_waiting', 'pl_invoice_record', 'pl_invoice_from_topup', 'get_store_billing',
-                                             'set_store_billing', 'admin_pl_seller', 'admin_pl_seller_set', 'admin_pl_issue_waiting', 'admin_pl_invoices')
+                                             'set_store_billing', 'admin_pl_seller', 'admin_pl_seller_set', 'admin_pl_issue_waiting', 'admin_pl_invoices',
+                                             'set_store_contact', 'store_invoice_resend', 'pl_invoice_wa_due', 'pl_invoice_wa_result', 'admin_pl_invoice_resend')
                            and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'))
         and (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname = 'public' and p.proname in ('pl_invoice_issue', 'pl_invoice_record', 'get_store_billing', 'set_store_billing', 'admin_pl_invoices')
@@ -60,6 +61,17 @@ select 'I8', 'I8 every issued invoice adds up and has a unique number',
   case when not exists (select 1 from public.pl_invoices where status = 'issued'
                          and taxable_paise + cgst_paise + sgst_paise + igst_paise <> amount_paise)
         and (select count(*) from public.pl_invoices where status = 'issued') = (select count(distinct invoice_no) from public.pl_invoices where status = 'issued')
+       then 'PASS' else 'FAIL' end
+union all
+select 'I10', 'I10 sending: a private PDF bucket, the sender''s secret, server-only due/result, PIN-checked shop calls',
+  case when exists (select 1 from storage.buckets where id = 'invoices' and not public)
+        and exists (select 1 from public.automation_secrets where name = 'invoice-send' and length(secret) >= 40)
+        and has_function_privilege('service_role', 'public.pl_invoice_wa_due(integer)', 'execute')
+        and not has_function_privilege('anon', 'public.pl_invoice_wa_due(integer)', 'execute')
+        and not has_function_privilege('authenticated', 'public.pl_invoice_wa_result(uuid, boolean, text, text)', 'execute')
+        and has_function_privilege('anon', 'public.store_invoice_resend(text, text, uuid)', 'execute')
+        and has_function_privilege('anon', 'public.set_store_contact(text, text, jsonb)', 'execute')
+        and not has_function_privilege('anon', 'public.admin_pl_invoice_resend(uuid)', 'execute')
        then 'PASS' else 'FAIL' end
 union all
 select 'I9', 'I9 info: seller switched on / missing / waiting / issued / skipped',
