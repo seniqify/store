@@ -17,8 +17,11 @@ import { PRICE } from '../utils/planLimits.js';
 import { LESSONS_V3 } from './trainingLessons.js';
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-const M = inr(PRICE.monthly);
+// 2026-12: three packages, no monthly plan.
+const Q3 = inr(PRICE.quarterly);
+const Q6 = inr(PRICE.halfyearly);
 const Y = inr(PRICE.yearly);
+const PACKS = `${Q3} for 3 months, ${Q6} for 6 months or ${Y} for 12 months`;
 
 export const MODULES = Object.freeze([
   {
@@ -36,17 +39,17 @@ export const MODULES = Object.freeze([
         'Real profit per order and product, and sales statements in PDF and Excel.',
         'The shop’s own brand with a verified badge, and no PocketLink branding.',
       ] },
-      { h: 'Price', p: `${M} a month, or ${Y} a year (two months free). Prices include GST. No setup fee, no contract, no commission on sales. The shop can cancel anytime; the page stays online and only the paid features stop. An optional ₹299 a month boost lifts a shop inside the PocketLink Marketplace.` },
+      { h: 'Price', p: `${PACKS}, from ₹1,250 a month. Prices include GST. No setup fee, no contract, no commission on sales. Packages renew by auto-pay. If a shop does not renew, everything works for 7 days, then products, offers, marketing messages and Stats pause, and after 30 days the shop page closes until it renews. An optional ₹299 a month boost lifts a shop inside the PocketLink Marketplace.` },
       { h: 'Who it is for', p: 'Any business that sells and talks to customers on WhatsApp: clothing and sarees, sweets and spices, kirana, restaurants and cafés, bakeries, mobiles, jewellery, salons and other services, lodges. Most of our shops are in Solapur and nearby towns, and we are growing across Maharashtra.' },
       { h: 'Say it in one breath', p: '“PocketLink gives your shop its own online page. Customers see every product with the price, order in one tap, and the order comes to your WhatsApp. Payments and delivery are built in, and there is no commission.”' },
     ],
     mistakes: [
-      `Quoting old prices. Today it is ${M} a month or ${Y} a year, nothing else.`,
+      `Quoting old prices. Today it is ${PACKS}, nothing else. There is no monthly plan any more.`,
       'Calling it an app. Nobody downloads anything: it is a link.',
       'Promising a feature you are not sure of. Check FAQ & help, or ask the manager.',
     ],
     check: { q: 'What does PocketLink take from each order a shop gets?', options: ['5% of the order', 'Nothing: 0% commission', '₹10 per order', 'Only on online payments'], answer: 1, why: 'There is no commission. Online money goes straight to the shop’s own Razorpay.' },
-    points: [`${M} a month or ${Y} a year, GST included`, '0% commission; online money goes to the shop’s own Razorpay', 'No app for anyone: a link that opens in the browser, orders on WhatsApp', 'Cancel anytime'],
+    points: [`${PACKS}, GST included`, '0% commission; online money goes to the shop’s own Razorpay', 'No app for anyone: a link that opens in the browser, orders on WhatsApp', 'Cancel anytime'],
   },
   {
     key: 'day', title: 'A day in the job', minutes: 10,
@@ -144,7 +147,7 @@ export const MODULES = Object.freeze([
         'Open your own sign-up link on their phone (My account → My sign-up link). The shop is then yours when it pays.',
         'Make the shop together: name, WhatsApp number, three products with photos and prices.',
         'Share their new link to their WhatsApp status. Seeing their own shop live is the moment they decide.',
-        `Close: ${M} a month or ${Y} a year, paid at pocketlink.store/plans by UPI, card or net banking (the module “Taking the payment” shows every step).`,
+        `Close: ${PACKS}, paid at pocketlink.store/plans by UPI, card or net banking (the module “Taking the payment” shows every step).`,
       ] },
       { shot: 'mylink', h: 'Your own sign-up link', caption: 'On Today and in My account.', steps: [
         'Your code. A shop owner can also type it when signing up.', 'Send the link on WhatsApp.', 'Copy the code to say or write it.',
@@ -175,7 +178,7 @@ export const MODULES = Object.freeze([
     intro: 'Most “no” answers are questions. Answer honestly and never promise what PocketLink does not do.',
     sections: [
       { h: 'The usual ones', list: [
-        `“Too costly”: ${M} a month is about ₹50 a day. One extra order a day pays for it, and there is no commission.`,
+        `“Too costly”: from ₹1,250 a month, which is about ₹40 a day. One extra order a day pays for it, and there is no commission.`,
         '“I already sell on WhatsApp”: keep WhatsApp! Orders still come there, without sending photos and prices one by one.',
         '“My customers do not pay online”: cash on delivery works, and the “Confirm my order” message catches fake orders before they ship.',
         '“I am not good with technology”: we set it up together. If they can use WhatsApp, they can use PocketLink.',

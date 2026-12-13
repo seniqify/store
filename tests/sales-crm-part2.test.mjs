@@ -43,9 +43,9 @@ test('KPI targets: own target > column > usual; money = paid shops x price', () 
   assert.equal(kpiTarget(calls, row()), 80);
   assert.equal(kpiTarget(calls, row({ daily_target: 60 })), 60);
   assert.equal(kpiTarget(calls, row({ daily_target: 60, targets: { calls_per_day: 70 } })), 70);
-  assert.equal(kpiTarget(money, row(), PRICE.monthly), 10 * PRICE.monthly);
-  assert.equal(kpiTarget(money, row({ monthly_target: 4 }), PRICE.monthly), 4 * PRICE.monthly);
-  assert.equal(kpiTarget(money, row({ targets: { money: 20000 } }), PRICE.monthly), 20000);
+  assert.equal(kpiTarget(money, row(), PRICE.quarterly), 10 * PRICE.quarterly);
+  assert.equal(kpiTarget(money, row({ monthly_target: 4 }), PRICE.quarterly), 4 * PRICE.quarterly);
+  assert.equal(kpiTarget(money, row({ targets: { money: 20000 } }), PRICE.quarterly), 20000);
   assert.deepEqual(KPA.map((a) => a.weight), [20, 15, 30, 25, 10]);
   assert.equal(KPA.reduce((s, a) => s + a.weight, 0), 100);
 });
@@ -57,8 +57,8 @@ test('period share: monthly targets counted by today', () => {
 });
 
 test('score: KPI capped at 100, KPA average, weighted, no-data areas left out', () => {
-  const r = row({ calls: 160, answered: 72, answered_noted: 72, days_present: 2, demos: 20, won: 10, money: 10 * PRICE.monthly, open_followups: 10, late_followups: 1 });
-  const s = scorePerson(r, { share: 1, price: PRICE.monthly });
+  const r = row({ calls: 160, answered: 72, answered_noted: 72, days_present: 2, demos: 20, won: 10, money: 10 * PRICE.quarterly, open_followups: 10, late_followups: 1 });
+  const s = scorePerson(r, { share: 1, price: PRICE.quarterly });
   const k = Object.fromEntries(s.kpis.map((x) => [x.key, x]));
   assert.equal(k.calls_per_day.actual, 80);
   assert.equal(k.calls_per_day.pct, 100);
@@ -69,10 +69,10 @@ test('score: KPI capped at 100, KPA average, weighted, no-data areas left out', 
   const empty = scorePerson(row(), { share: 1 });
   assert.equal(empty.kpa.activity, null);
   assert.equal(empty.kpa.revenue, 0, 'nothing won is a real 0, not missing');
-  const half = scorePerson(row({ won: 5, money: 5 * PRICE.monthly }), { share: 1, price: PRICE.monthly });
+  const half = scorePerson(row({ won: 5, money: 5 * PRICE.quarterly }), { share: 1, price: PRICE.quarterly });
   assert.equal(half.kpa.revenue, 50);
   assert.equal(half.weakest.key, 'demos', 'no demos booked is the biggest gap');
-  const byToday = scorePerson(row({ won: 5, money: 5 * PRICE.monthly }), { share: 0.5, price: PRICE.monthly });
+  const byToday = scorePerson(row({ won: 5, money: 5 * PRICE.quarterly }), { share: 0.5, price: PRICE.quarterly });
   assert.equal(byToday.kpa.revenue, 100, 'half way through the month, 5 of 10 is on track');
 });
 
@@ -147,7 +147,7 @@ test('scripts: three languages, same steps, prices from the plan, no sample name
   }
   for (const l of ['en', 'mr', 'hi']) assert.equal(OBJECTIONS[l].length, 7);
   const all = JSON.stringify([SCRIPTS, OBJECTIONS, MESSAGES, BUSINESS_HOOKS, CUSTOMER_FAQ, TEAM_FAQ]);
-  assert.ok(all.includes(`₹${PRICE.monthly.toLocaleString('en-IN')}`) && all.includes(`₹${PRICE.yearly.toLocaleString('en-IN')}`));
+  assert.ok(all.includes(`₹${PRICE.quarterly.toLocaleString('en-IN')}`) && all.includes(`₹${PRICE.yearly.toLocaleString('en-IN')}`));
   assert.ok(!/Sneha|Rahul|स्नेहा|राहुल/.test(all), 'the mockup names are replaced by {me}');
   assert.ok(!/₹(699|1,099|999)\b/.test(all), 'no old prices');
   assert.equal(fillScript('Hi {owner}, I am {me} about {shop}', { me: 'Rohit', owner: 'Ramesh' }), 'Hi Ramesh, I am Rohit about {shop}');

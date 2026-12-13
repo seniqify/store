@@ -130,7 +130,7 @@ test('a paused or deleted shop is closed everywhere, and the owner cannot undo i
   assert.match(svc, /const \{ adminStatus: _adminStatus, \.\.\.clean \} = config \|\| \{\};/, 'never saved back into config');
   assert.match(svc, /not\('admin_status', 'is', null\)/, 'left out of the Marketplace');
   const app = read('src/App.jsx');
-  assert.match(app, /config\?\.adminStatus === 'paused'\) return <ShopClosed/);
+  assert.match(app, /config\?\.adminStatus === 'paused' \|\| planPaused\(config\)\) return <ShopClosed/);
   assert.match(read('src/pages/ManageStore.jsx'), /config\?\.adminStatus === 'deleted'/);
   const sm = read('api/sitemap.js');
   assert.match(sm, /select=slug,updated_at&admin_status=is\.null/);

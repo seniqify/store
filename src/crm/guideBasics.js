@@ -5,8 +5,9 @@
 import { PRICE } from '../utils/planLimits.js';
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-const M = inr(PRICE.monthly);
-const PER_DAY = inr(Math.round(PRICE.monthly / 30));
+// 2026-12: three packages, no monthly plan.
+const FROM = inr(Math.round(PRICE.yearly / 12));
+const PER_DAY = inr(Math.round(PRICE.yearly / 12 / 30));
 
 export const CHAPTERS_BASICS = [
   {
@@ -144,7 +145,7 @@ export const CHAPTERS_BASICS = [
             ['Razorpay', 'The payment company the shop connects, so customers can pay online by UPI, card or net banking. The money goes to the shop’s own account.'],
             ['Courier', 'The company that carries the parcel. PocketLink has Delhivery and Shadowfax built in.'],
             ['Coins', 'The small credits that pay for WhatsApp messages PocketLink sends for the shop. 1 Coin = ₹0.50.'],
-            ['Plan', `What the shop pays PocketLink: ${M} a month, or a yearly plan with two months free.`],
+            ['Plan', `What the shop pays PocketLink: ${inr(PRICE.quarterly)} for 3 months, ${inr(PRICE.halfyearly)} for 6 months or ${inr(PRICE.yearly)} for 12 months.`],
           ] } },
           { try: 'Say each word aloud and explain it in your own language, as if to a shop owner.' },
         ],
@@ -167,7 +168,7 @@ export const CHAPTERS_BASICS = [
           { h: '4. “I can send parcels anywhere”', p: 'Delhivery and Shadowfax are built in. The owner books, prints the label, and the customer tracks the parcel on a page with the shop’s own name.' },
           { h: '5. “Fewer fake orders”', p: 'Cash-on-delivery buyers get a “Confirm my order” message on WhatsApp. Fake orders show up before the parcel leaves. RTO protection warns about risky orders.' },
           { h: '6. “I look like a big brand”', p: 'The shop’s own name, logo and colours, a verified badge, real reviews from buyers and no PocketLink branding.' },
-          { say: `In money terms: ${M} a month is about ${PER_DAY} a day. One extra order a day pays for it.` },
+          { say: `In money terms: from ${FROM} a month, which is about ${PER_DAY} a day. One extra order a day pays for it.` },
           { try: 'Pick the one reason you would care about most if you owned a shop. Practise saying it in one sentence.' },
         ],
         recap: ['Time saved', 'Orders while closed', 'No commission', 'Delivery anywhere', 'Fewer fake orders', 'Looks professional'],

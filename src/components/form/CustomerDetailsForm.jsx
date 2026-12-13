@@ -21,6 +21,7 @@ import { codTurnedOff, onlineOnly } from '../../utils/codChoice';
 import { useBusinessConfig } from '../../contexts/BusinessContext';
 import { buildUpiLink, hasUpi } from '../../utils/upiLink';
 import { restaurantDeliveryMode } from '../../utils/dine';
+import { shopCoupons } from '../../../shared/plan-stage.mjs';
 
 /**
  * CustomerDetailsForm
@@ -258,7 +259,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     return () => { alive = false; };
   }, [config?.slug]);
 
-  const coupons        = config.coupons || [];
+  const coupons        = shopCoupons(config);   // none while the plan is limited
   const couponDiscount = appliedCoupon ? couponDiscountFor(appliedCoupon, subtotal) : 0;
   const finalTotal     = Math.max(0, total - couponDiscount);
 

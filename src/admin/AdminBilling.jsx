@@ -89,8 +89,10 @@ export default function AdminBilling() {
         <div className="flex-[2_1_360px] min-w-0 space-y-5">
           <Panel title="Prices today">
             <div className="p-4 space-y-3 text-[14px]">
-              <div className="flex items-center gap-3"><span className="flex-1">PocketLink Pro · monthly</span><b className="text-[18px]">{inr(PRICE.monthly)}</b></div>
-              <div className="flex items-center gap-3"><span className="flex-1">PocketLink Pro · yearly</span><b className="text-[18px]">{inr(PRICE.yearly)}</b></div>
+              <div className="flex items-center gap-3"><span className="flex-1">PocketLink · 3 months</span><b className="text-[18px]">{inr(PRICE.quarterly)}</b></div>
+              <div className="flex items-center gap-3"><span className="flex-1">PocketLink · 6 months</span><b className="text-[18px]">{inr(PRICE.halfyearly)}</b></div>
+              <div className="flex items-center gap-3"><span className="flex-1">PocketLink · 12 months</span><b className="text-[18px]">{inr(PRICE.yearly)}</b></div>
+              <p className="m-0 text-[12.5px] text-[#8fa69a]">Shops that already pay ₹1,499 a month keep that price until they stop.</p>
               <p className="m-0 text-[12.5px] text-[#8fa69a]">GST included. Changing a price also needs a new Razorpay plan; that comes in a later part.</p>
             </div>
           </Panel>

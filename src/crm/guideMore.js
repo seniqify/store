@@ -3,12 +3,13 @@
 // it, the questions owners ask, the glossary). Facts follow pricingCopy.js /
 // planLimits.js. See guideContent.js for the section types.
 import { PRICE } from '../utils/planLimits.js';
-import { FREE_ORDER_MESSAGES, YEARLY_SAVING, YEARLY_PER_MONTH, COIN_PACKS } from '../utils/pricingCopy.js';
+import { FREE_ORDER_MESSAGES, COIN_PACKS } from '../utils/pricingCopy.js';
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-const M = inr(PRICE.monthly);
-const Y = inr(PRICE.yearly);
-const PER_DAY = inr(Math.round(PRICE.monthly / 30));
+// 2026-12: three packages, no monthly plan.
+const PACKS = `${inr(PRICE.quarterly)} for 3 months, ${inr(PRICE.halfyearly)} for 6 months or ${inr(PRICE.yearly)} for 12 months`;
+const FROM = inr(Math.round(PRICE.yearly / 12));
+const PER_DAY = inr(Math.round(PRICE.yearly / 12 / 30));
 const FIRST_PACK = COIN_PACKS[0]?.price || '';
 
 export const CHAPTERS_MORE = [
@@ -74,19 +75,19 @@ export const CHAPTERS_MORE = [
         key: 'g_price', title: 'One plan, everything inside', minutes: 6,
         sections: [
           { p: 'Price is simple at PocketLink, and simple is easy to trust. Learn it by heart.' },
-          { say: `One plan, every feature: ${M} a month, or ${Y} a year. GST included.` },
+          { say: `One plan, every feature: ${PACKS}. GST included.` },
           { list: [
-            `Yearly is ${inr(YEARLY_PER_MONTH)} a month: you save ${inr(YEARLY_SAVING)}, about two months free.`,
+            `6 and 12 months both come to ${FROM} a month; 3 months is ${inr(Math.round(PRICE.quarterly / 3))} a month.`,
             'No tiers, no feature locks, no setup fee, no contract.',
             '0% commission on sales.',
             `${FREE_ORDER_MESSAGES} free WhatsApp order confirmations every month.`,
             'Every new feature comes at no extra cost.',
             'Optional: Featured Store at ₹299 a month.',
           ] },
-          { h: 'Make the price feel real', p: `${M} a month is about ${PER_DAY} a day. If PocketLink brings one extra order a day, it has paid for itself.` },
+          { h: 'Make the price feel real', p: `From ${FROM} a month, which is about ${PER_DAY} a day. If PocketLink brings one extra order a day, it has paid for itself.` },
           { note: 'Only the prices on pocketlink.store/plans. Any offer or trial is the manager’s rule (see FAQ & help); never make up a discount.' },
         ],
-        recap: [`${M} a month or ${Y} a year`, 'Everything included, 0% commission', `About ${PER_DAY} a day`],
+        recap: [`${PACKS}`, 'Everything included, 0% commission', `About ${PER_DAY} a day`],
         check: { q: 'How many plans does PocketLink have?', options: ['Three tiers', 'One plan with every feature (monthly or yearly)', 'Five', 'It depends on the city'], answer: 1, why: 'One plan; the only choice is monthly or yearly.' },
       },
       {
@@ -136,7 +137,7 @@ export const CHAPTERS_MORE = [
         sections: [
           { p: 'You now know PocketLink better than most shop owners ever will. The last skill is to explain it simply. Here is a ladder: start short, go longer only when they ask.' },
           { h: 'In one breath (5 seconds)', p: '“PocketLink gives your shop its own online page. Customers see everything with the price and order in one tap, and the order comes to your WhatsApp.”' },
-          { h: 'In 30 seconds', p: `“Today you send photos and prices one by one. With PocketLink you share one link. Customers see every product, order themselves, and pay online or cash on delivery. Orders come to your WhatsApp, delivery is built in, and there is no commission. It is ${M} a month, about ${PER_DAY} a day.”` },
+          { h: 'In 30 seconds', p: `“Today you send photos and prices one by one. With PocketLink you share one link. Customers see every product, order themselves, and pay online or cash on delivery. Orders come to your WhatsApp, delivery is built in, and there is no commission. It starts from ${FROM} a month, about ${PER_DAY} a day.”` },
           { h: 'In 2 minutes', how: [
             'Ask how they sell today, and listen.',
             'Show the example shop for their trade.',
@@ -155,7 +156,7 @@ export const CHAPTERS_MORE = [
         sections: [
           { p: 'These are the questions you will hear again and again, with short, true answers. Read them aloud.' },
           { qa: { h: 'Questions and answers', items: [
-            ['How much does it cost?', `${M} a month or ${Y} a year (two months free). GST included. No setup fee.`],
+            ['How much does it cost?', `${PACKS}. GST included. No setup fee.`],
             ['Are there different plans?', 'No. One plan with every feature.'],
             ['Do you take a commission?', 'Never. 0%.'],
             ['Where does online money go?', 'Straight into your own Razorpay account.'],
@@ -204,7 +205,7 @@ export const CHAPTERS_MORE = [
             ['Meta Pixel', 'A small Facebook code that helps ads find buyers.'],
             ['Payment link', 'A link with an amount that the owner sends a buyer to pay.'],
             ['PIN', 'The owner’s secret number to open Manage.'],
-            ['Plan', `The PocketLink subscription: ${M} a month or ${Y} a year.`],
+            ['Plan', `The PocketLink subscription: ${PACKS}.`],
             ['QR poster', 'A printed “Scan to order on WhatsApp” poster for the counter.'],
             ['Razorpay', 'The payment company the shop connects for online payments.'],
             ['Real profit', 'What the shop keeps after product cost, packaging, courier and ads.'],

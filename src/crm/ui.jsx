@@ -92,7 +92,9 @@ export function OutcomePanel({ lead, onSave, busy, saveLabel = 'Save', callSecs 
   const [demoAt, setDemoAt] = useState('');
   const [demoHow, setDemoHow] = useState('Field visit');
   const [lost, setLost] = useState(LOST_REASONS[0]);
-  const [wonPlan, setWonPlan] = useState('monthly');
+  // Which package they paid for. 3 and 6 months count as 'monthly' for incentives, 12 months as 'yearly'.
+  const [wonPack, setWonPack] = useState('halfyearly');
+  const WON = { quarterly: ['monthly', 3999, '₹3,999 · 3 months'], halfyearly: ['monthly', 7499, '₹7,499 · 6 months'], yearly: ['yearly', 14999, '₹14,999 · 12 months'] };
   const [note, setNote] = useState('');
   const [err, setErr] = useState('');
   const o = CALL_OUTCOMES.find((x) => x.key === out);
@@ -104,7 +106,7 @@ export function OutcomePanel({ lead, onSave, busy, saveLabel = 'Save', callSecs 
       const when = whenKey === 'custom' ? (custom ? Date.parse(custom) : null) : presets[whenKey];
       if (o?.ask === 'when' && !when) { setErr('Pick when to call again.'); return; }
       const r = callResult(lead, out, { when, demoAt: demoAt ? Date.parse(demoAt) : null, demoHow, lostReason: lost });
-      onSave({ ...r, note, duration: out === 'no_answer' ? null : callSecs, wonPlan: out === 'won' ? wonPlan : null, wonAmount: out === 'won' ? (wonPlan === 'yearly' ? 14999 : 1499) : null });
+      onSave({ ...r, note, duration: out === 'no_answer' ? null : callSecs, wonPlan: out === 'won' ? WON[wonPack][0] : null, wonAmount: out === 'won' ? WON[wonPack][1] : null });
     } catch (e) {
       setErr(e.message === 'pick the demo time' ? 'Pick the demo day and time.' : e.message);
     }
@@ -156,10 +158,10 @@ export function OutcomePanel({ lead, onSave, busy, saveLabel = 'Save', callSecs 
       {o?.ask === 'won' && (
         <div>
           <p className="text-[13px] font-bold text-gray-700 mb-1.5">Which plan did they pay for?</p>
-          <div className="flex gap-2">
-            {[['monthly', '₹1,499 a month'], ['yearly', '₹14,999 a year']].map(([k, label]) => (
-              <button key={k} type="button" aria-pressed={wonPlan === k} onClick={() => setWonPlan(k)}
-                className={`h-10 px-3 rounded-lg border text-[13px] font-bold ${wonPlan === k ? 'border-green-700 bg-green-50' : 'border-gray-200 bg-white'}`}>{label}</button>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(WON).map(([k, [, , label]]) => (
+              <button key={k} type="button" aria-pressed={wonPack === k} onClick={() => setWonPack(k)}
+                className={`h-10 px-3 rounded-lg border text-[13px] font-bold ${wonPack === k ? 'border-green-700 bg-green-50' : 'border-gray-200 bg-white'}`}>{label}</button>
             ))}
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { marketingAllowed } from '../../../shared/plan-stage.mjs';
 
 // cart-reminders-now — the shop presses "Send reminder" (one cart) or "Send
 // reminder to all" in the Abandoned tab (supabase/messages-v2-forward.sql).
@@ -40,6 +41,15 @@ serve(async (req: Request) => {
     const { data: pinOk, error: pinErr } = await supabase.rpc('verify_store_pin', { p_slug: slug, p_hashed_pin: hashedPin });
     if (pinErr) return json({ error: 'Could not check your PIN right now. Please try again.' });
     if (pinOk !== true) return json({ error: 'Unauthorized.' }, 403);
+
+    // A shop whose plan ended more than 7 days ago sends no marketing messages
+    // (shared/plan-stage.mjs, founder 2026-12-12). Order confirmations and
+    // shipping updates go out from other functions and are not stopped.
+    const { data: shopPlan } = await supabase.from('stores')
+      .select('plan:config->>plan, planExpiresAt:config->>planExpiresAt').eq('slug', slug).maybeSingle();
+    if (!marketingAllowed(shopPlan)) {
+      return json({ error: 'Your PocketLink plan has ended. Renew to send WhatsApp messages to customers again.', plan_ended: true });
+    }
 
     const templateUrl = Deno.env.get('SENIQIFY_CART_REMINDER_TEMPLATE_URL') ?? '';
     if (!templateUrl) return json({ error: 'Reminders are not set up yet. Please contact PocketLink.' });

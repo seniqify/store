@@ -85,7 +85,7 @@ export default function CrmMyTeam() {
   }, [from, to, today]);
   const rules = settings?.work;
   const rule = useMemo(() => workRule(rules), [rules]);
-  const board = useMemo(() => (d ? rankBoard(d.sb, { price: PRICE.monthly, weights: weightsFrom(settings?.score), teamTargets: settings?.score?.targets || null, share: periodShare(from, to, today) }) : []), [d, settings, from, to, today]);
+  const board = useMemo(() => (d ? rankBoard(d.sb, { price: PRICE.quarterly, weights: weightsFrom(settings?.score), teamTargets: settings?.score?.targets || null, share: periodShare(from, to, today) }) : []), [d, settings, from, to, today]);
 
   if (err) return <div className="px-4 lg:px-7 py-5 max-w-4xl"><Notice>{err}</Notice></div>;
   if (!d) return <Spinner />;

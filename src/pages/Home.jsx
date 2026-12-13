@@ -29,6 +29,7 @@ import { initMetaPixel, pixelTrack } from '../utils/metaPixel';
 import { resolveCategory, categoryLinkId } from '../../api/_categoryLink.js';
 import { storePath } from '../utils/storeUrls';
 import { onlineOnly } from '../utils/codChoice';
+import { shopOffers } from '../../shared/plan-stage.mjs';
 import { takeRestoreIntent, restoreCartLines } from '../utils/cartRestore';
 
 /**
@@ -101,7 +102,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // Scheduled sales (Premium): bake live sale prices into the products customers
   // see + add to cart, and surface a live sale banner with countdown.
-  const offers       = config.offers || [];
+  const offers       = shopOffers(config);   // none while the plan is limited
   const liveOffers   = offers.filter((o) => isOfferLive(o));
   const saleProducts = applyOffersToProducts(products, offers);
   // "Buy X Get Y free" sales: the cart's free units become their own ₹0 lines.

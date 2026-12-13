@@ -16,7 +16,7 @@ import {
   ArrowLeft, Package, Tag, Settings2, ShoppingBag, BarChart3,
   Plus, X, Pencil, ImagePlus, Link2, CheckCircle2,
   ChevronUp, ChevronLeft, ChevronRight, Copy, Check, Trash2, QrCode, Star, Minus,
-  Percent, Sparkles, Users, Bot, Search,
+  Percent, Sparkles, Users, Bot, Search, Lock,
   Truck, ShoppingCart, LayoutDashboard, LayoutGrid,
   Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle, UtensilsCrossed,
 } from 'lucide-react';
@@ -62,10 +62,14 @@ import WhatsAppTab                                          from '../components/
 import TablesTab                                            from '../components/manage/TablesTab';
 import ShipUpdates                                          from '../components/manage/ShipUpdates';
 import PinGate                                              from '../components/manage/PinGate';
+import { PlanBanner, RenewPopup, PausedScreen, LockedScreen } from '../components/manage/PlanBanner';
+import { popupDue, last30, LIMITED_LOCKED_TABS, PAUSED_OPEN_TABS } from '../utils/planLadder';
+import { planStage, planLimited } from '../../shared/plan-stage.mjs';
 import { rtoSettings }                                      from '../utils/rtoRisk';
 import { walletLow, clearWalletLow, onWalletLowChange }    from '../utils/courierAlerts';
 import HeroBanner, { BANNER_STYLES }                      from '../components/store/HeroBanner';
 import NewOrderToast                                       from '../components/manage/NewOrderToast';
+import { fetchOrderFacts } from '../utils/orderService';
 import { useNewOrders }                                    from '../hooks/useNewOrders';
 import { fetchReviewAskAuto }                              from '../utils/reviewService';
 import { useStoreDomain }                                  from '../hooks/useStoreDomain';
@@ -381,7 +385,9 @@ function SaveBar({ status, error, onSave, dirty, themeColor }) {
 // ── PIN Gate: src/components/manage/PinGate.jsx ───────────────────────────────
 
 // ── Products Tab ─────────────────────────────────────────────────────────────
-function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatus, saveError, searchSeed = null }) {
+// `locked`: the plan ladder (shared/plan-stage.mjs) has limited the shop: adding,
+// editing and deleting products wait for a renewal; in or out of stock still works.
+function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatus, saveError, searchSeed = null, locked = false }) {
   const themeColor  = config.theme?.primary || '#0d9488';
   const userCats    = (config.categories || []).filter(c => c.id !== 'all');
   const products    = config.products || [];
@@ -503,6 +509,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
   }
 
   function openAdd() {
+    if (locked) return;
     setForm(EMPTY_PROD);
     setBaseline(EMPTY_PROD);
     setSub(null); setCloseAsk(false);
@@ -513,6 +520,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
   }
 
   function openEdit(product) {
+    if (locked) return;
     const unitIsStandard = STANDARD_UNITS.includes(product.unit);
     const next = {
       name:        product.name        || '',
@@ -680,6 +688,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
 
   // From a card: waits for Save changes. From the pop-up (now): saves straight away.
   function removeProduct(id, now = false) {
+    if (locked) return;
     const next = products.filter(p => p.id !== id);
     if (now && onSaveWith) { onSaveWith({ products: next }); setDirty(false); }
     else { onChange({ products: next }); setDirty(true); }
@@ -732,7 +741,12 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
                    className={`${iCls(false)} !pl-9`} />
           </div>
         ) : <div className="flex-1" />}
-        {atProdLimit ? (
+        {locked ? (
+          <a href="/plans" onClick={() => sessionStorage.setItem('pocketlink_verified_phone', String(config.whatsappNumber || '').replace(/\D/g, ''))}
+             className="flex items-center gap-1.5 text-sm font-bold h-11 px-4 rounded-xl flex-shrink-0 border border-dashed border-gray-300 bg-gray-50 text-gray-600">
+            <Lock size={15} /> Add product
+          </a>
+        ) : atProdLimit ? (
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-lg">
               Limit: {limits.products} products
@@ -753,6 +767,13 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
           </button>
         )}
       </div>
+
+      {locked && (
+        <div role="note" className="rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-3 text-sm text-orange-900">
+          <b>Adding, editing and deleting products is locked until you renew.</b> You can still mark products in or out of stock, so customers never order something you don’t have.{' '}
+          <a href="/plans" onClick={() => sessionStorage.setItem('pocketlink_verified_phone', String(config.whatsappNumber || '').replace(/\D/g, ''))} className="font-extrabold underline underline-offset-2 whitespace-nowrap">Renew →</a>
+        </div>
+      )}
 
       {/* Category tabs, with how many products each holds */}
       {userCats.length > 0 && products.length > 0 && (
@@ -871,14 +892,22 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
                     </span>
                     <span className="hidden sm:inline truncate">{p.inStock === false ? 'Out of stock' : 'In stock'}</span>
                   </button>
-                  <button type="button" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`}
-                          className="w-8 h-8 rounded-lg border border-gray-200 grid place-items-center text-gray-600 hover:bg-gray-50">
-                    <Pencil size={14} />
-                  </button>
-                  <button type="button" onClick={() => removeProduct(p.id)} aria-label={`Delete ${p.name}`}
-                          className="w-8 h-8 rounded-lg border border-gray-200 grid place-items-center text-gray-400 hover:text-red-600 hover:bg-red-50">
-                    <X size={14} />
-                  </button>
+                  {locked ? (
+                    <span className="w-8 h-8 rounded-lg border border-dashed border-gray-200 grid place-items-center text-gray-300" title="Locked until you renew" aria-label="Editing is locked until you renew">
+                      <Lock size={14} />
+                    </span>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`}
+                              className="w-8 h-8 rounded-lg border border-gray-200 grid place-items-center text-gray-600 hover:bg-gray-50">
+                        <Pencil size={14} />
+                      </button>
+                      <button type="button" onClick={() => removeProduct(p.id)} aria-label={`Delete ${p.name}`}
+                              className="w-8 h-8 rounded-lg border border-gray-200 grid place-items-center text-gray-400 hover:text-red-600 hover:bg-red-50">
+                        <X size={14} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -3166,6 +3195,26 @@ export default function ManageStore() {
     slug: businessSlug, pin: storePin, enabled: pinVerified, onArrive: handleOrderArrive,
   });
 
+  // The plan ladder's renew pop-up (shared/plan-stage.mjs): once a day per device
+  // while the plan is in grace or limited, with what PocketLink brought in the
+  // last 30 days.
+  const renewKey = `pl_renew_seen_${businessSlug}`;
+  const [renewClosed, setRenewClosed] = useState(false);
+  const [renewNumbers, setRenewNumbers] = useState(null);
+  let renewSeen = null;
+  try { renewSeen = localStorage.getItem(renewKey); } catch { /* blocked: show it */ }
+  const renewOpen = !renewClosed && pinVerified && Boolean(config) && popupDue(config, renewSeen);
+  useEffect(() => {
+    if (!renewOpen || !storePin) return undefined;
+    let alive = true;
+    fetchOrderFacts(businessSlug, storePin).then((r) => { if (alive && r?.ok) setRenewNumbers(last30(r.data)); });
+    return () => { alive = false; };
+  }, [renewOpen, businessSlug, storePin]);
+  function closeRenew() {
+    try { localStorage.setItem(renewKey, new Date().toISOString().slice(0, 10)); } catch { /* blocked */ }
+    setRenewClosed(true);
+  }
+
   // The orange number next to Reviews: delivered orders nobody has asked for a
   // review yet (get_review_ask_auto). The Reviews tab keeps it up to date.
   const [reviewToAsk, setReviewToAsk] = useState(0);
@@ -3346,7 +3395,6 @@ export default function ManageStore() {
   // so a paying store whose expiry is ≤3 days away means the renewal charge
   // hasn't landed — warn before it lapses. Once it lapses, effectivePlan
   // reverts to 'free' silently; subEnded surfaces that downgrade to the owner.
-  const renewalDue = isPaying && rawPlan !== 'free' && daysLeft !== null && daysLeft > 0 && daysLeft <= 3;
   const subEnded   = isPaying && rawPlan !== 'free' && config.planExpiresAt && effectivePlan(config) === 'free';
   const planLapsed = trialEnded || subEnded;
   const planName   = getPlanLimits(rawPlan).name;
@@ -3378,6 +3426,16 @@ export default function ManageStore() {
     { key: 'settings',   label: 'Settings',    icon: Settings2 },
   ];
 
+  // The plan ladder: a paused shop opens only its orders, their delivery and the
+  // money; a limited shop cannot open Stats, AI, Ads, Offers, abandoned carts or
+  // the assistant until it renews.
+  const stageNow   = planStage(config).stage;
+  const gateScreen = stageNow === 'paused' && !PAUSED_OPEN_TABS.includes(tab)
+    ? <PausedScreen config={config} themeColor={themeColor} onOrders={() => goTab('orders')} />
+    : stageNow === 'limited' && LIMITED_LOCKED_TABS.includes(tab)
+      ? <LockedScreen config={config} what={TABS.find((t) => t.key === tab)?.label || 'This section'} />
+      : null;
+
   // Mobile bottom bar: the daily screens one thumb-tap away. Stores that ship get
   // Delivery in the bar (Products moves under "More"); service stores keep
   // Products since they have no Delivery tab.
@@ -3402,8 +3460,10 @@ export default function ManageStore() {
   const badges    = { orders: newCount, reviews: reviewToAsk };
   const viewHref  = publicStoreUrl(businessSlug, {}, liveDomain, window.location.origin);
   const address   = liveDomain || `pocketlink.store/${businessSlug}`;
-  const planTitle = rawPlan === 'free' || planLapsed ? 'Free plan' : `${planName} plan`;
-  const planText  = planLine({ plan: rawPlan, isPaying, onTrial, daysLeft, planExpiresAt: config.planExpiresAt, lapsed: planLapsed });
+  // The plan ladder: once a plan has ended (grace, limited, paused) the card says so.
+  const planEnded = stageNow === 'grace' || stageNow === 'limited' || stageNow === 'paused';
+  const planTitle = planEnded ? 'Plan ended' : rawPlan === 'free' || planLapsed ? 'Free plan' : `${planName} plan`;
+  const planText  = planEnded ? 'Renew now' : planLine({ plan: rawPlan, isPaying, onTrial, daysLeft, planExpiresAt: config.planExpiresAt, lapsed: planLapsed });
   const ordersNoun = isService ? 'lead' : 'order';
   const current   = tab === 'more' ? 'home' : tab;
   const tabLabel  = TABS.find((t) => t.key === current)?.label || 'Manage';
@@ -3413,7 +3473,7 @@ export default function ManageStore() {
     window.location.href = '/plans';
   };
   // A trial shop's plan card leads to the plans page (to subscribe before it ends).
-  const openPlan  = () => (rawPlan === 'free' || planLapsed || onTrial ? goPlans() : goTab('settings'));
+  const openPlan  = () => (rawPlan === 'free' || planLapsed || planEnded || onTrial ? goPlans() : goTab('settings'));
   const lock      = () => { setPinVerified(false); setStorePin(''); goTab('home'); };
   async function shareStore() {
     if (navigator.share) {
@@ -3462,25 +3522,9 @@ export default function ManageStore() {
         </div>
       )}
 
-      {/* ── Plan warnings (a running trial shows on the plan card, not here) ── */}
-      {trialEnded && (
-        <div className="bg-amber-500 text-white text-center text-xs font-semibold px-4 py-2">
-          Your free {planName} trial ended — page is on Free now.{' '}
-          <a href="/plans" onClick={() => sessionStorage.setItem('pocketlink_verified_phone', String(config.whatsappNumber || '').replace(/\D/g, ''))} className="underline underline-offset-2">Renew {planName} →</a>
-        </div>
-      )}
-      {renewalDue && (
-        <div className="bg-amber-500 text-white text-center text-xs font-semibold px-4 py-2">
-          ⚠️ Your {planName} renewal payment hasn’t gone through — {daysLeft} {daysLeft === 1 ? 'day' : 'days'} before your page moves to Free.{' '}
-          <a href="/plans" onClick={() => sessionStorage.setItem('pocketlink_verified_phone', String(config.whatsappNumber || '').replace(/\D/g, ''))} className="underline underline-offset-2">Renew now →</a>
-        </div>
-      )}
-      {subEnded && (
-        <div className="bg-amber-500 text-white text-center text-xs font-semibold px-4 py-2">
-          Your {planName} subscription has ended — page is on Free now.{' '}
-          <a href="/plans" onClick={() => sessionStorage.setItem('pocketlink_verified_phone', String(config.whatsappNumber || '').replace(/\D/g, ''))} className="underline underline-offset-2">Renew {planName} →</a>
-        </div>
-      )}
+      {/* ── Plan ladder: one strip per stage (ending, grace, limited, paused) ── */}
+      <PlanBanner config={config} />
+      {renewOpen && <RenewPopup config={config} themeColor={themeColor} numbers={renewNumbers} onClose={closeRenew} />}
 
       {/* ── Computer side menu (dark, shop-colour glow) ─────────────────────── */}
       <ManageSidebar config={config} tabs={TABS} tab={current} onSelect={goTab} badges={badges}
@@ -3497,50 +3541,14 @@ export default function ManageStore() {
         {/* Reach hook — only on the Orders tab (the default landing). Settings has
             its own "share your page" hero and Stats has its own views number, so
             showing it everywhere would stack duplicate share cards. */}
-        {/* Downgrade explainer — shown once a paid plan (trial or subscription)
-            has lapsed and the page is running on Free. Same card idiom as
-            ReachCard; reassures that nothing was deleted + one-tap renew. */}
-        {tab === 'orders' && planLapsed && (
-          <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden mb-5">
-            <div className="px-4 pt-3.5 pb-3" style={{ background: `linear-gradient(135deg, ${themeColor}14, transparent)` }}>
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <Sparkles size={14} style={{ color: themeColor }} />
-                <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: themeColor }}>
-                  Plan update
-                </span>
-              </div>
-              <p className="text-base font-extrabold text-gray-900">
-                Your {planName} {subEnded ? 'subscription' : 'trial'} has ended
-              </p>
-            </div>
-            <div className="px-4 pt-3 pb-4">
-              <p className="text-sm text-gray-600">
-                Your page is on the <span className="font-semibold text-gray-800">Free</span> plan now.
-                Nothing has been deleted — your page and products are still live.
-              </p>
-              <div className="mt-3 space-y-1.5 text-xs text-gray-500">
-                <p>· “Powered by PocketLink” badge is back on your page</p>
-                <p>· Verified badge, AI assistant, Stats &amp; Offers are paused</p>
-                {(config.products || []).length > getPlanLimits('free').products && (
-                  <p>· You have {(config.products || []).length} products — Free includes {getPlanLimits('free').products}, so adding more is locked</p>
-                )}
-              </div>
-              <a href="/plans"
-                 onClick={() => sessionStorage.setItem('pocketlink_verified_phone', String(config.whatsappNumber || '').replace(/\D/g, ''))}
-                 className="mt-4 w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-bold
-                            text-white shadow-sm transition-all hover:opacity-90 active:scale-[0.98]"
-                 style={{ backgroundColor: themeColor }}>
-                Renew {planName} →
-              </a>
-            </div>
-          </div>
-        )}
         {/* On a computer Orders is a list + detail screen; Share page sits in the top bar. */}
         {tab === 'orders' && !isDesktop && (
           <ReachCard slug={businessSlug} themeColor={themeColor} businessName={config.businessName}
                      upgrade={!analyticsEnabled} phone={config.whatsappNumber} domain={liveDomain} />
         )}
-        {tab === 'more' ? null : tab === 'home' ? (
+        {tab === 'more' ? null : gateScreen ? (
+          <div className="animate-pl-fade-up">{gateScreen}</div>
+        ) : tab === 'home' ? (
           <div className="animate-pl-fade-up">
             <OverviewTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} />
@@ -3642,6 +3650,7 @@ export default function ManageStore() {
           <div className="space-y-6 animate-pl-fade-up">
             <ManageProducts
               config={config}
+              locked={planLimited(config)}
               onChange={handleChange}
               onSave={handleSave}
               onSaveWith={saveWith}

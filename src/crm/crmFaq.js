@@ -10,7 +10,7 @@ export const TEAM_CATS = Object.freeze([['all', 'All'], ['crm', 'Using the CRM']
 
 // [category, question, answer]; a `policy` key means the manager fills the answer.
 export const CUSTOMER_FAQ = Object.freeze([
-  ['price', 'How much does PocketLink cost?', `One plan with every feature: ${inr(PRICE.monthly)} a month, or ${inr(PRICE.yearly)} a year (${inr(Math.round(PRICE.yearly / 12))} a month, two months free). Prices include GST. No setup fee, no contract, cancel anytime.`],
+  ['price', 'How much does PocketLink cost?', `One plan with every feature, in three packages: ${inr(PRICE.quarterly)} for 3 months, ${inr(PRICE.halfyearly)} for 6 months or ${inr(PRICE.yearly)} for 12 months. Prices include GST. No setup fee, no contract.`],
   ['price', 'Are there different plans or tiers?', 'No. There is one plan and it includes everything: unlimited products, online payments, Delhivery and Shadowfax, WhatsApp automation, Facebook and Instagram ads, profit tracking, AI insights and priority support.'],
   ['price', 'Do you take a commission on my sales?', 'Never. 0% commission: online payments go straight into the shop’s own Razorpay account, and cash on delivery is theirs.'],
   ['price', 'Can I cancel anytime?', 'Anytime, with no lock-in. The page stays online; only the paid features stop.'],
@@ -55,6 +55,6 @@ export const POLICY_LABELS = Object.freeze({
   cash: 'Rule for cash payments',
 });
 export const POLICY_HINTS = Object.freeze({
-  discount: `Never promise a price that is not on pocketlink.store/plans (${inr(PRICE.monthly)} a month, ${inr(PRICE.yearly)} a year).`,
+  discount: `Never promise a price that is not on pocketlink.store/plans (${inr(PRICE.quarterly)} for 3 months, ${inr(PRICE.halfyearly)} for 6 months, ${inr(PRICE.yearly)} for 12 months).`,
   cash: 'Never take cash. The shop pays at pocketlink.store/plans by UPI, card or net banking, and gets a GST invoice.',
 });

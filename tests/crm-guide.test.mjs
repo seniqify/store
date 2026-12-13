@@ -34,8 +34,8 @@ test('12 chapters, every lesson complete and well formed', () => {
 
 test('facts: the live price, never an old one; covers the main tools', () => {
   const text = JSON.stringify(GUIDE);
-  assert.ok(text.includes(`₹${PRICE.monthly.toLocaleString('en-IN')}`) && text.includes(`₹${PRICE.yearly.toLocaleString('en-IN')}`), 'today’s prices');
-  for (const old of ['₹699', '₹1,099', '₹9,999']) assert.ok(!text.includes(old), `no old price ${old}`);
+  assert.ok(text.includes(`₹${PRICE.quarterly.toLocaleString('en-IN')}`) && text.includes(`₹${PRICE.yearly.toLocaleString('en-IN')}`), 'today’s prices');
+  for (const old of ['₹699', '₹1,099', '₹9,999', '₹1,499']) assert.ok(!text.includes(old), `no old price ${old}`);
   for (const word of ['Razorpay', 'Delhivery', 'Shadowfax', 'Coins', 'RTO', 'Hisaab', 'kitchen screen', 'Marketplace', 'Manage', 'abandoned', 'review', 'coupon', 'QR']) {
     assert.ok(text.toLowerCase().includes(word.toLowerCase()), `covers ${word}`);
   }

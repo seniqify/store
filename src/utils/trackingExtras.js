@@ -8,6 +8,7 @@
  */
 import { isOfferLive, isCouponLive, describeDiscount, offerEndsAt, applyOffersToProducts } from './offers.js';
 import { hasAnyOptions, resolveSelection, variantExtrasOf } from './variants.js';
+import { shopOffers, shopCoupons } from '../../shared/plan-stage.mjs';
 
 const day = (iso) => {
   const t = new Date(iso);
@@ -23,7 +24,7 @@ const day = (iso) => {
  *      a code private (staff, one customer), and this page reaches every buyer.
  */
 export function pickShopOffer(config, now = new Date()) {
-  const live = (Array.isArray(config?.offers) ? config.offers : []).filter((o) => o && isOfferLive(o, now));
+  const live = shopOffers(config, now).filter((o) => o && isOfferLive(o, now));
   if (live.length) {
     const ending = live.map((o) => ({ o, end: offerEndsAt(o, now) })).filter((x) => x.end).sort((a, b) => a.end - b.end)[0];
     const o = ending ? ending.o : live[0];
@@ -35,7 +36,7 @@ export function pickShopOffer(config, now = new Date()) {
       note: ending ? `Ends ${day(ending.end)}` : '',
     };
   }
-  const c = (Array.isArray(config?.coupons) ? config.coupons : [])
+  const c = shopCoupons(config, now)
     .find((x) => x && x.showOnOrderPage === true && String(x.code || '').trim() && isCouponLive(x, now));
   if (c) {
     return {
@@ -67,7 +68,7 @@ export function suggestProducts(config, orderItems, sales, { max = 4, now = new 
   const ids = new Set(items.map((i) => String(i?.productId ?? '')).filter(Boolean));
   const names = new Set(items.map((i) => String(i?.name ?? '').trim().toLowerCase()).filter(Boolean));
   const products = applyOffersToProducts((Array.isArray(config?.products) ? config.products : []).filter(Boolean),
-    Array.isArray(config?.offers) ? config.offers : [], now);
+    shopOffers(config, now), now);
   const soldOf = (p) => Number(sales?.get?.(p.name)?.sold) || 0;
   return products
     .map((p, i) => ({ p, i }))

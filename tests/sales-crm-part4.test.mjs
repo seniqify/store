@@ -35,7 +35,7 @@ test('the recommended incentive rule, and what the team reads', () => {
   assert.equal(incentiveRule({ per_paid: 250 }).monthly, 250, 'the old single amount still works');
   assert.equal(incentiveRule({ monthly: 350, yearly: 'x' }).yearly, 1500);
   const lines = incentiveRuleLines({}).join(' ');
-  assert.match(lines, /₹300 for each shop that pays for the monthly plan, ₹1,500 for the yearly plan/);
+  assert.match(lines, /₹300 for each shop that pays for 3 or 6 months, ₹1,500 for 12 months/);
   assert.match(lines, /From your 11th paid shop/);
   assert.match(lines, /still paying 30 days later \(checked automatically on day 34/);
   assert.match(lines, /own link or code/);
@@ -46,8 +46,8 @@ test('score weights and team targets come from Settings', () => {
   assert.deepEqual(weightsFrom({ weights: { activity: 50, reach: 10, conversion: 40, revenue: 30, discipline: 10 } }), { ...DEFAULT_WEIGHTS }, 'not 100: the usual weights');
   assert.deepEqual(weightsFrom(null), { ...DEFAULT_WEIGHTS });
   const calls = KPI_DEFS.caller.find((d) => d.key === 'calls_per_day');
-  assert.equal(kpiTarget(calls, { role: 'caller' }, PRICE.monthly, { caller: { calls_per_day: 60 } }), 60);
-  assert.equal(kpiTarget(calls, { role: 'caller', daily_target: 90 }, PRICE.monthly, { caller: { calls_per_day: 60 } }), 90, 'a person’s own target wins');
+  assert.equal(kpiTarget(calls, { role: 'caller' }, PRICE.quarterly, { caller: { calls_per_day: 60 } }), 60);
+  assert.equal(kpiTarget(calls, { role: 'caller', daily_target: 90 }, PRICE.quarterly, { caller: { calls_per_day: 60 } }), 90, 'a person’s own target wins');
   const r = { role: 'caller', calls: 80, answered: 0, answered_noted: 0, days_present: 1, demos: 0, won: 0, money: 0, open_followups: 0, late_followups: 0 };
   assert.equal(scorePerson(r, { weights: { activity: 100, reach: 0, conversion: 0, revenue: 0, discipline: 0 } }).score, 100, 'only Activity weighted');
 });
@@ -88,7 +88,7 @@ test('training: the first ten modules are still there, accurate prices, exam siz
   assert.equal(new Set(MODULES.map((m) => m.key)).size, MODULES.length);
   for (const m of MODULES) assert.ok(/^[a-z0-9_]{2,40}$/.test(m.key) && m.sections.length && m.points.length, m.key);
   const all = JSON.stringify(MODULES);
-  assert.ok(all.includes(`₹${PRICE.monthly.toLocaleString('en-IN')}`) && all.includes(`₹${PRICE.yearly.toLocaleString('en-IN')}`));
+  assert.ok(all.includes(`₹${PRICE.quarterly.toLocaleString('en-IN')}`) && all.includes(`₹${PRICE.yearly.toLocaleString('en-IN')}`));
   assert.ok(!/₹(699|1,099)\b/.test(all), 'no old prices');
   assert.equal(EXAM_SIZE, 15);
   const sql = read('supabase/sales-crm-part4-forward.sql');

@@ -1,5 +1,6 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { marketingAllowed } from '../../../shared/plan-stage.mjs';
 
 // review-asks-now — "Ask all N on WhatsApp" in Manage → Reviews
 // (supabase/review-asks-auto-forward.sql; mockup 4G4RXkGPxexuUZYPDdwZeH).
@@ -58,6 +59,15 @@ serve(async (req: Request) => {
     const templateUrl = Deno.env.get('SENIQIFY_REVIEW_ASK_TEMPLATE_URL') ?? '';
     const mrUrl = Deno.env.get('SENIQIFY_REVIEW_ASK_MR_TEMPLATE_URL') ?? '';
     if (body.check) return json({ ready: Boolean(templateUrl), ready_mr: Boolean(mrUrl) });
+
+    // A shop whose plan ended more than 7 days ago sends no marketing messages
+    // (shared/plan-stage.mjs, founder 2026-12-12). Order confirmations and
+    // shipping updates go out from other functions and are not stopped.
+    const { data: shopPlan } = await supabase.from('stores')
+      .select('plan:config->>plan, planExpiresAt:config->>planExpiresAt').eq('slug', slug).maybeSingle();
+    if (!marketingAllowed(shopPlan)) {
+      return json({ error: 'Your PocketLink plan has ended. Renew to send WhatsApp messages to customers again.', plan_ended: true });
+    }
     if (!templateUrl) {
       return json({ error: 'This starts when WhatsApp approves the review message.', not_ready: true });
     }

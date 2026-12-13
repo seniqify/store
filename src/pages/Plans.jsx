@@ -4,18 +4,11 @@ import {
   Check, ChevronDown, ShieldCheck, Sparkles, Star, ArrowRight, Zap,
   Store, ShoppingBag, Truck, MessageCircle, Megaphone, TrendingUp, Coins,
 } from 'lucide-react';
-import { PRICE } from '../utils/planLimits';
+import { PACKAGES, FROM_PER_MONTH, packageFor, packagePerMonth } from '../utils/planLimits';
 import { supportLink } from '../utils/support';
 import {
-  FEATURE_GROUPS, CARD_FEATURES, COIN_PRICES, COIN_PACKS, PRICING_FAQS,
-  YEARLY_SAVING, YEARLY_PER_MONTH, FREE_ORDER_MESSAGES,
+  FEATURE_GROUPS, CARD_FEATURES, COIN_PRICES, COIN_PACKS, PRICING_FAQS, FREE_ORDER_MESSAGES,
 } from '../utils/pricingCopy';
-
-// ── Billing periods ───────────────────────────────────────────────────────────
-const PERIODS = [
-  { key: 'monthly', label: 'Monthly' },
-  { key: 'yearly',  label: 'Yearly'  },
-];
 
 // Front-end price DISPLAY only (PRICE in planLimits.js). The amount actually
 // debited comes from the Razorpay plan_id in
@@ -56,7 +49,8 @@ export default function Plans() {
   const navigate = useNavigate();
   const phone    = sessionStorage.getItem('pocketlink_verified_phone');
 
-  const [period, setPeriod] = useState('monthly');
+  // The package picked (its key is the billing period sent to Razorpay). 6 months by default.
+  const [period, setPeriod] = useState('halfyearly');
   const [faq,    setFaq]    = useState(null);
 
   function choosePlan() {
@@ -72,8 +66,8 @@ export default function Plans() {
     window.open(supportLink('Hi PocketLink — I’d like to add the Featured Store boost (₹299/mo) to my shop.'), '_blank', 'noopener');
   }
 
-  const yearly   = period === 'yearly';
-  const effMonth = yearly ? YEARLY_PER_MONTH : PRICE.monthly;
+  const pack     = packageFor(period) || PACKAGES[1];
+  const effMonth = packagePerMonth(pack);
   const perDay   = Math.max(1, Math.round(effMonth / 30));
 
   return (
@@ -121,19 +115,19 @@ export default function Plans() {
           </p>
         </div>
 
-        {/* Billing toggle */}
+        {/* Package picker: 3, 6 or 12 months */}
         <div className="flex justify-center mb-11">
-          <div className="inline-flex items-center bg-white/5 border border-white/10 rounded-2xl p-1 gap-1">
-            {PERIODS.map((p) => (
-              <button key={p.key} type="button" onClick={() => setPeriod(p.key)}
+          <div role="group" aria-label="How long" className="inline-flex items-center bg-white/5 border border-white/10 rounded-2xl p-1 gap-1">
+            {PACKAGES.map((p) => (
+              <button key={p.key} type="button" onClick={() => setPeriod(p.key)} aria-pressed={period === p.key}
                 className={[
-                  'relative px-5 py-2 rounded-xl text-sm font-semibold transition-all duration-150',
+                  'relative px-4 sm:px-5 py-2 rounded-xl text-sm font-semibold transition-all duration-150',
                   period === p.key ? 'bg-white text-gray-900 shadow-sm' : 'text-white/55 hover:text-white',
                 ].join(' ')}>
                 {p.label}
-                {p.key === 'yearly' && (
-                  <span className={`ml-2 text-[10px] font-bold ${yearly ? 'text-emerald-600' : 'text-emerald-300'}`}>
-                    2 months free
+                {p.tag && (
+                  <span className={`block sm:inline sm:ml-2 text-[10px] font-bold ${period === p.key ? 'text-emerald-600' : 'text-emerald-300'}`}>
+                    {p.tag}
                   </span>
                 )}
               </button>
@@ -158,18 +152,16 @@ export default function Plans() {
             <div className="pb-5 mb-5 border-b border-white/10">
               <div className="flex items-baseline gap-2">
                 <p className="text-4xl font-extrabold text-white">
-                  {inr(effMonth)}<span className="text-base font-normal text-white/45">/mo</span>
+                  {inr(pack.price)}<span className="text-base font-normal text-white/45"> for {pack.label}</span>
                 </p>
-                {yearly && <span className="text-lg font-semibold text-white/35 line-through">{inr(PRICE.monthly)}</span>}
               </div>
               <div className="flex items-center gap-2 mt-2 flex-wrap">
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: `${ACCENT}22`, color: ACCENT }}>
-                  ≈ {inr(perDay)}/day
+                  {inr(effMonth)} a month · ≈ {inr(perDay)}/day
                 </span>
-                {yearly && <span className="text-[11px] font-bold text-emerald-300">save {inr(YEARLY_SAVING)} a year</span>}
               </div>
               <p className="text-xs text-white/40 mt-2">
-                {yearly ? `${inr(PRICE.yearly)} billed yearly · incl. GST` : 'billed monthly · incl. GST · cancel anytime'}
+                incl. GST · renews every {pack.label} by auto-pay · stop any time
               </p>
             </div>
 
@@ -374,7 +366,7 @@ export default function Plans() {
           <button type="button" onClick={choosePlan}
             className="inline-flex items-center gap-1.5 px-6 py-3.5 rounded-xl text-sm font-bold text-white shadow-lg active:scale-[0.98]"
             style={{ backgroundColor: ACCENT, boxShadow: `0 10px 30px ${ACCENT}40` }}>
-            Start with PocketLink · {inr(PRICE.monthly)}/mo <ArrowRight size={15} />
+            Start with PocketLink · from {inr(FROM_PER_MONTH)} a month <ArrowRight size={15} />
           </button>
           <p className="inline-flex items-center gap-2 text-sm font-semibold text-white/80">
             <ShieldCheck size={16} className="text-emerald-400" />
