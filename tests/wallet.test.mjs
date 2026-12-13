@@ -262,7 +262,9 @@ test('a wallet is credited only when Razorpay reports a captured payment on that
   assert.match(src, /\.eq\('store_slug', slug\)/, 'only this store\'s top-ups');
   assert.match(src, /p_amount_paise: Number\(t\.amount_paise\)/, 'the amount credited is the top-up row\'s');
   // PocketLink's own account, not the merchant's.
-  assert.match(src, /Deno\.env\.get\('RAZORPAY_KEY_SECRET'\)/);
+  assert.match(src, /razorpayAccounts\(\(n\) => Deno\.env\.get\(n\)\)/);
+  assert.match(src, /const rzpAuth = basicAuth\(accounts\.preferred\);/, 'new top-ups go to the preferred account');
+  assert.match(src, /for \(const account of accounts\.all\)/, 'an older top-up is checked on the account it was made on');
   assert.ok(!src.includes('store_payment_accounts'));
 });
 

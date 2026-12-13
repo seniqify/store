@@ -1,10 +1,13 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { razorpayAccounts, basicAuth } from '../../../shared/razorpay-accounts.mjs';
 
 // wallet-topup — a shop buys WhatsApp messages from PocketLink.
 //
-// Money goes to PocketLink's OWN Razorpay account (the same RAZORPAY_KEY_ID /
-// RAZORPAY_KEY_SECRET that bill plans), never to the merchant's.
+// Money goes to PocketLink's OWN Razorpay account (the one that bills plans,
+// shared/razorpay-accounts.mjs: PocketLink's own account once its keys are set,
+// the first account before that), never to the merchant's. A top-up started on
+// the first account is still checked there.
 //
 //   action 'create'  { slug, hashedPin, messages }
 //      PIN check -> look the pack up HERE (the browser never names a price) ->
@@ -60,10 +63,21 @@ serve(async (req: Request) => {
     const { action, slug, hashedPin } = body ?? {};
     if (!slug || !hashedPin) return json({ error: 'Missing store or PIN.' }, 400);
 
-    const keyId     = Deno.env.get('RAZORPAY_KEY_ID');
-    const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET');
-    if (!keyId || !keySecret) return json({ error: 'Payments are not set up yet.' }, 500);
-    const rzpAuth = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
+    const accounts = razorpayAccounts((n) => Deno.env.get(n));
+    if (!accounts.preferred) return json({ error: 'Payments are not set up yet.' }, 500);
+    const keyId   = accounts.preferred.keyId;
+    const rzpAuth = basicAuth(accounts.preferred);
+    // An order's payments, from the account the order was made on. null = ask again later.
+    async function orderPayments(orderId: string): Promise<{ items?: Record<string, unknown>[] } | null> {
+      for (const account of accounts.all) {
+        const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`, {
+          headers: { Authorization: basicAuth(account) },
+        });
+        if (res.ok) return await res.json();
+        if (res.status >= 500 || res.status === 429) return null;   // Razorpay blip
+      }
+      return null;
+    }
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
@@ -141,11 +155,8 @@ serve(async (req: Request) => {
       let credited = 0;
       let waiting = 0;
       for (const t of pending ?? []) {
-        const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(t.razorpay_order_id)}/payments`, {
-          headers: { Authorization: rzpAuth },
-        });
-        if (!res.ok) { waiting += 1; continue; }            // Razorpay blip: try again next time
-        const list = await res.json();
+        const list = await orderPayments(t.razorpay_order_id);
+        if (!list) { waiting += 1; continue; }              // Razorpay blip: try again next time
         // A real, captured payment of exactly this top-up's amount, in rupees,
         // on exactly this order. Nothing else credits a wallet.
         const paid = (list?.items ?? []).find((p: Record<string, unknown>) =>

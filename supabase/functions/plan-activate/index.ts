@@ -59,6 +59,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   resolveActivation, isPaymentId, isSubscriptionId, isSignature,
 } from '../../../shared/razorpay-plans.mjs';
+import { razorpayAccounts } from '../../../shared/razorpay-accounts.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -156,11 +157,12 @@ serve(async (req) => {
     return refuse();
   }
 
-  const keyId = Deno.env.get('RAZORPAY_KEY_ID');
-  const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET');
+  // PocketLink's own Razorpay accounts (shared/razorpay-accounts.mjs): the new
+  // one and the first one, whose mandates keep renewing there.
+  const accounts = razorpayAccounts((n) => Deno.env.get(n));
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!keyId || !keySecret || !supabaseUrl || !serviceKey) {
+  if (accounts.all.length === 0 || !supabaseUrl || !serviceKey) {
     // Fail closed and say nothing useful. Never name which secret is missing.
     console.error('plan-activate: required configuration is absent');
     return unavailable();
@@ -168,8 +170,19 @@ serve(async (req) => {
 
   try {
     // -- [1] CRYPTOGRAPHIC VERIFICATION ------------------------------------
-    const expected = await hmacHex(keySecret, `${paymentId}|${subscriptionId}`);
-    if (!timingSafeEqual(expected, signature as string)) {
+    // The signature also names the account: only the account the subscription
+    // was created on signs with its key secret. That account is then asked.
+    let keyId = '';
+    let keySecret = '';
+    for (const account of accounts.all) {
+      const expected = await hmacHex(account.keySecret, `${paymentId}|${subscriptionId}`);
+      if (timingSafeEqual(expected, signature as string)) {
+        keyId = account.keyId;
+        keySecret = account.keySecret;
+        break;
+      }
+    }
+    if (!keySecret) {
       console.error(`plan-activate: signature mismatch for ${subscriptionId}`);
       return refuse();
     }

@@ -45,9 +45,12 @@ export const FUNCTIONS = [
 
 // Connection keys the functions read, and what each one is for.
 export const KEYS: [string, string][] = [
-  ['RAZORPAY_KEY_ID', 'PocketLink plan payments and Coins'],
-  ['RAZORPAY_KEY_SECRET', 'PocketLink plan payments and Coins'],
-  ['RAZORPAY_WEBHOOK_SECRET', 'Payment messages from Razorpay'],
+  ['RAZORPAY_KEY_ID', 'PocketLink plan payments and Coins (first account; old auto-pay)'],
+  ['RAZORPAY_KEY_SECRET', 'PocketLink plan payments and Coins (first account; old auto-pay)'],
+  ['RAZORPAY_WEBHOOK_SECRET', 'Payment messages from Razorpay (first account)'],
+  ['RAZORPAY_PL_KEY_ID', 'PocketLink plan payments and Coins (PocketLink account, from 2026-12)'],
+  ['RAZORPAY_PL_KEY_SECRET', 'PocketLink plan payments and Coins (PocketLink account, from 2026-12)'],
+  ['RAZORPAY_PL_WEBHOOK_SECRET', 'Payment messages from Razorpay (PocketLink account)'],
   ['SENIQIFY_API_KEY', 'Every WhatsApp message'],
   ['SENIQIFY_TEMPLATE_URL', 'Sign-in codes on WhatsApp'],
   ['SENIQIFY_WELCOME_TEMPLATE_URL', 'Welcome message to a new shop'],

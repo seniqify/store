@@ -178,7 +178,9 @@ test('the signature is verified before anything else happens', () => {
   const rpc = FN_CODE.indexOf("supabase.rpc('apply_plan_entitlement'");
   assert.ok(sig > -1 && fetchSub > sig, 'the fetch happens only after the signature matches');
   assert.ok(rpc > fetchSub, 'the write happens only after the authoritative fetch');
-  assert.match(FN, /hmacHex\(keySecret, `\$\{paymentId\}\|\$\{subscriptionId\}`\)/);
+  // Each of PocketLink's accounts is tried; the one whose secret signed it is the one asked.
+  assert.match(FN, /hmacHex\(account\.keySecret, `\$\{paymentId\}\|\$\{subscriptionId\}`\)/);
+  assert.match(FN, /for \(const account of accounts\.all\)/);
 });
 
 test('signature comparison is constant time', () => {
@@ -188,10 +190,12 @@ test('signature comparison is constant time', () => {
 });
 
 test('an invalid payment proof is rejected and nothing is written', () => {
-  const mismatch = FN_CODE.slice(FN_CODE.indexOf('if (!timingSafeEqual'),
+  // No account's secret matched: keySecret stays empty and the request is refused.
+  const mismatch = FN_CODE.slice(FN_CODE.indexOf('if (!keySecret) {'),
                                  FN_CODE.indexOf('api.razorpay.com'));
   assert.match(mismatch, /return refuse\(\)/);
-  assert.ok(FN_CODE.indexOf('if (!timingSafeEqual')
+  assert.ok(FN_CODE.indexOf('if (!keySecret) {') > FN_CODE.indexOf('timingSafeEqual(expected, signature'));
+  assert.ok(FN_CODE.indexOf('if (!keySecret) {')
             < FN_CODE.indexOf("supabase.rpc('apply_plan_entitlement'"));
 });
 
@@ -458,9 +462,9 @@ test('the writer is SECURITY INVOKER with a pinned search_path', () => {
 // ── F. secrets and error hygiene ─────────────────────────────────────────────
 
 test('no secret is ever returned or logged', () => {
-  for (const secret of ['RAZORPAY_KEY_SECRET', 'SUPABASE_SERVICE_ROLE_KEY', 'RAZORPAY_KEY_ID']) {
-    assert.match(FN, new RegExp(`Deno\\.env\\.get\\('${secret}'\\)`), `${secret} is read server-side`);
-  }
+  // The Razorpay keys come through shared/razorpay-accounts.mjs, read from Deno.env.
+  assert.match(FN, /razorpayAccounts\(\(n\) => Deno\.env\.get\(n\)\)/, 'Razorpay keys are read server-side');
+  assert.match(FN, /Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\)/);
   // A secret leaks only when it is INTERPOLATED into the message. The word
   // "signature" appearing in prose is fine -- `${signature}` would not be.
   for (const log of FN_CODE.match(/console\.(log|error)\([^;]*\);/g) ?? []) {
@@ -490,7 +494,7 @@ test('external errors are generic and never name the internal reason', () => {
 });
 
 test('missing configuration fails closed without naming what is missing', () => {
-  assert.match(FN, /if \(!keyId \|\| !keySecret \|\| !supabaseUrl \|\| !serviceKey\)/);
+  assert.match(FN, /if \(accounts\.all\.length === 0 \|\| !supabaseUrl \|\| !serviceKey\)/);
   assert.match(FN, /plan-activate: required configuration is absent/);
 });
 
