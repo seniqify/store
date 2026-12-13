@@ -232,7 +232,8 @@ test('invoice-send: secret first, waits for the template, PDF kept private, a 7-
   assert.ok(fn.indexOf("if (!templateUrl)") < fn.indexOf("rpc('pl_invoice_wa_due'"), 'nothing is touched before the template exists');
   assert.match(fn, /const LINK_SECONDS = 7 \* 86400;/);
   assert.match(fn, /storage\.from\(BUCKET\)\.upload\(path, bytes, \{ contentType: 'application\/pdf', upsert: true \}\)/);
-  assert.match(fn, /receiver: `91\$\{row\.buyer\.phone\}`,\n\s+values: templateValues\(row\),\n\s+media_url: signed\.data\.signedUrl,\n\s+filename: view\.fileName,/);
+  assert.match(fn, /receiver: `91\$\{row\.buyer\.phone\}`,\n\s+values: templateValues\(row\),\n[\s\S]*?media: signed\.data\.signedUrl,\n\s+filename: view\.fileName,/, "Seniqify's document field is 'media'");
+  assert.ok(!/media_url:/.test(fn), 'not the image field');
   assert.match(fn, /rpc\('pl_invoice_wa_result', \{ p_id: row\.id, p_sent: sent, p_error: error \|\| null, p_pdf_path: path \}\)/);
   assert.match(fn, /'5': row\?\.store_slug \? `\$\{row\.store_slug\}\/manage` : 'start'/);
   const sys = read('supabase/functions/admin-system/index.ts');

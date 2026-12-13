@@ -6,7 +6,7 @@
 //  For each invoice that is due (pl_invoice_wa_due): draw its PDF from the
 //  stored invoice, keep it in the private 'invoices' bucket, and send the
 //  Meta-approved template pocketlink_invoice with the PDF as the document
-//  header (a signed link that lasts 7 days). The result is recorded either
+//  header ('media', a signed link that lasts 7 days, and 'filename'). The result is recorded either
 //  way (pl_invoice_wa_result): a failure waits 10, 20, 40... minutes, and
 //  after 6 tries it shows as failed in Admin.
 //
@@ -91,7 +91,10 @@ serve(async (req: Request) => {
         body: JSON.stringify({
           receiver: `91${row.buyer.phone}`,
           values: templateValues(row),
-          media_url: signed.data.signedUrl,
+          // Seniqify's document header: 'media' (a link) + 'filename'. Tested
+          // 2026-12-13: 'media_url' (the image-header field) is refused with
+          // "media is required".
+          media: signed.data.signedUrl,
           filename: view.fileName,
         }),
         signal: AbortSignal.timeout(15000),
