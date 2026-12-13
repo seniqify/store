@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Megaphone, Send, Loader2, Plus, X, Check, Languages } from 'lucide-react';
 import { listTemplates, requestTemplate, offerAudience, sendOffer } from '../../utils/offerService';
 import { fetchOfferSummary } from '../../utils/cartReminderService';
 import {
   OFFER_FIELDS, OFFER_LANGS, OFFER_BUTTONS, offerLanguage, placeholdersIn, fieldError, requestError, fillOffer,
 } from '../../utils/offerText';
-import { formatPaise } from '../../utils/walletPacks';
+import { formatCoins, coinsOf } from '../../utils/walletPacks';
 import { formatINR } from '../../utils/currency';
 
 /**
@@ -36,11 +36,13 @@ function hint(t) {
   return f ? OFFER_FIELDS[f].label : 'Ready to send';
 }
 
-export default function OffersPanel({ slug, pin, businessName = '', audience = [], audienceLabel = 'all', themeColor = '#0d9488' }) {
+export default function OffersPanel({ slug, pin, businessName = '', audience = [], audienceLabel = 'all', themeColor = '#0d9488', initialFields = null }) {
   const [templates, setTemplates] = useState(null);     // null = loading; [] or array; false = failed
   const [results, setResults]     = useState(null);
   const [pickedId, setPickedId]   = useState('');
-  const [fields, setFields]       = useState({});
+  // A coupon sent here from Offers arrives already filled in.
+  const [fields, setFields]       = useState(() => ({ ...(initialFields || {}) }));
+  const rootRef = useRef(null);
   const [check, setCheck]         = useState(null);     // offer_audience result, shown before sending
   const [busy, setBusy]           = useState('');       // '' | 'checking' | 'sending' | 'requesting'
   const [progress, setProgress]   = useState(null);
@@ -63,10 +65,19 @@ export default function OffersPanel({ slug, pin, businessName = '', audience = [
     return () => { alive = false; };
   }, [slug, pin]);
 
+  const loaded = templates !== null;
+  useEffect(() => {
+    if (initialFields && loaded) rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [initialFields, loaded]);
+
   const approved = useMemo(() => (templates || []).filter((t) => t.status === 'approved'), [templates]);
   const own = useMemo(() => (templates || []).filter((t) => t.own && t.status !== 'approved'), [templates]);
   const bothLangs = new Set(approved.map((t) => offerLanguage(t.body))).size > 1;
-  const shown = bothLangs ? approved.filter((t) => offerLanguage(t.body) === lang) : approved;
+  const inLang = bothLangs ? approved.filter((t) => offerLanguage(t.body) === lang) : approved;
+  // With a coupon handed over (Offers → Send), the messages with a coupon code
+  // come first, so the one picked by default can carry it.
+  const hasCode = (t) => placeholdersIn(t.body).keys.includes('code');
+  const shown = initialFields?.code ? [...inLang.filter(hasCode), ...inLang.filter((t) => !hasCode(t))] : inLang;
   const picked = shown.find((t) => t.id === pickedId) || shown[0] || null;
   const pickedLang = picked ? offerLanguage(picked.body) : 'en';
   const uniqueFields = picked ? [...new Set(placeholdersIn(picked.body).keys.filter((k) => k in OFFER_FIELDS))] : [];
@@ -128,7 +139,7 @@ export default function OffersPanel({ slug, pin, businessName = '', audience = [
   const sent = Number(results?.sent_30d) || 0;
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
+    <div ref={rootRef} className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden scroll-mt-24">
       <div className="px-4 py-3 flex items-center gap-2" style={{ background: `linear-gradient(135deg, ${themeColor}1f, transparent)` }}>
         <Megaphone size={15} style={{ color: themeColor }} />
         <span className="text-[11px] font-extrabold uppercase tracking-widest text-gray-700">Send an offer</span>
@@ -139,6 +150,11 @@ export default function OffersPanel({ slug, pin, businessName = '', audience = [
 
       <div className="px-4 pt-3 pb-4 space-y-3">
         {templates === false && <p className="text-[12px] text-rose-600">Could not load your messages. Refresh to try again.</p>}
+        {initialFields?.code && (
+          <p className="text-[12.5px] rounded-xl bg-emerald-50 text-emerald-800 px-3 py-2">
+            Coupon <b className="font-mono">{initialFields.code}</b> is filled in. Check the message below, then send.
+          </p>
+        )}
 
         {bothLangs && (
           <div className="flex justify-end">
@@ -212,7 +228,7 @@ export default function OffersPanel({ slug, pin, businessName = '', audience = [
               <div className="rounded-xl border border-gray-200 px-3 py-2.5 space-y-2">
                 <p className="text-xs text-gray-700">
                   <b>{check.eligible}</b> of {phones.length} {who} can receive it
-                  {check.eligible > 0 && <> · <b>{formatPaise(check.cost_paise)}</b> from your wallet ({formatPaise(check.balance_paise)} left)</>}.
+                  {check.eligible > 0 && <> · <b>{formatCoins(coinsOf(check.cost_paise))}</b> (3 Coins each; you have {formatCoins(coinsOf(check.balance_paise))})</>}.
                 </p>
                 {(check.opted_out > 0 || check.recent > 0) && (
                   <p className="text-[11.5px] text-gray-500">
@@ -221,7 +237,7 @@ export default function OffersPanel({ slug, pin, businessName = '', audience = [
                   </p>
                 )}
                 {check.eligible > 0 && Number(check.balance_paise) < Number(check.cost_paise) && (
-                  <p className="text-[11.5px] text-amber-700">Your wallet covers {Math.floor(Number(check.balance_paise) / Number(check.price_paise))} — top it up to reach everyone.</p>
+                  <p className="text-[11.5px] text-amber-700">Your Coins cover {Math.floor(Number(check.balance_paise) / Number(check.price_paise))}. Add Coins to reach everyone.</p>
                 )}
                 {busy === 'sending' && progress && (
                   <p className="text-[11.5px] text-gray-500">Sending… {progress.done} of {progress.total}</p>
@@ -250,7 +266,7 @@ export default function OffersPanel({ slug, pin, businessName = '', audience = [
         {sent > 0 && (
           <p className="text-[11.5px] text-gray-500">
             Last 30 days: <b>{sent}</b> sent · <b>{Number(results.clicked_30d) || 0}</b> opened · <b>{Number(results.ordered_30d) || 0}</b> ordered
-            {Number(results.ordered_value_30d) > 0 && <> · spent {formatPaise(results.spent_paise_30d)} → <b className="text-emerald-700">{formatINR(Number(results.ordered_value_30d))}</b></>}
+            {Number(results.ordered_value_30d) > 0 && <> · used {formatCoins(coinsOf(results.spent_paise_30d))} → <b className="text-emerald-700">{formatINR(Number(results.ordered_value_30d))}</b></>}
           </p>
         )}
 

@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { validateCoupon } from '../utils/coupons';
 import { findStoreByPhone, upgradePlan, savePendingSignup } from '../utils/storeService';
 import { activatePaidPlan, logActivation } from '../utils/planActivation';
-import { PRICE } from '../utils/planLimits';
+import { PRICE, packageFor } from '../utils/planLimits';
 
 // Display names follow the pricing page: internal key 'business' = Growth,
 // 'premium' = Pro. ('pro' key is the retired ₹249 tier — grandfathered only.)
@@ -33,16 +33,28 @@ const PLAN_INFO = {
 };
 
 const PERIOD_LABEL = {
-  monthly: 'Monthly',
-  yearly:  '1 Year',
+  monthly:    'Monthly',
+  quarterly:  '3 months',
+  halfyearly: '6 months',
+  yearly:     '12 months',
 };
+
+// One paid term, in days, with a few days' cushion: the razorpay-webhook moves
+// the end forward on each successful renewal (shared/razorpay-plans.mjs CYCLE_DAYS).
+const TERM_DAYS = { monthly: 33, quarterly: 95, halfyearly: 186, yearly: 368 };
+
+/** An ISO time `days` from now (outside the component: it reads the clock). */
+function daysFromNow(days) {
+  return new Date(Date.now() + days * 86400000).toISOString();
+}
 
 // Display only — the amount actually debited comes from the Razorpay plan_id on
 // the backend (create-razorpay-subscription). These MUST match those plan_ids.
 const CHARGES = {
   pro:          { monthly: 249,  yearly: 2490 },   // legacy, grandfathered
   business:     { monthly: 199,  yearly: 1999 },   // Growth — grandfathered renewals only
-  premium:      { monthly: PRICE.monthly, yearly: PRICE.yearly },  // THE plan — ₹1,099 / ₹9,999
+  // THE plan — PRICE in planLimits.js. No monthly for new shops (2026-12).
+  premium:      { quarterly: PRICE.quarterly, halfyearly: PRICE.halfyearly, yearly: PRICE.yearly },
   premium_plus: { monthly: 1000, yearly: 10000 },  // retired tier — grandfathered links only
 };
 
@@ -78,7 +90,7 @@ export default function Checkout() {
   const { plan: planKey }  = useParams();
   const [searchParams]     = useSearchParams();
   const navigate           = useNavigate();
-  const period             = searchParams.get('period') || 'monthly';
+  const period             = searchParams.get('period') || 'halfyearly';
   const plan               = PLAN_INFO[planKey];
 
   const [paying,   setPaying]   = useState(false);
@@ -93,14 +105,15 @@ export default function Checkout() {
   // so the store is provisioned as 'premium'. planKey stays for the Razorpay call.
   const storePlan = planKey === 'premium_plus' ? 'premium' : planKey;
 
-  if (!plan || !amount) { navigate('/plans'); return null; }
-  if (!phone)           { navigate('/start'); return null; }
+  // An old or unknown link (e.g. ?period=monthly, no longer sold) goes to the
+  // packages. <Navigate>, not navigate(): a navigate() during render is ignored.
+  if (!plan || !amount) return <Navigate to="/plans" replace />;
+  if (!phone)           return <Navigate to="/start" replace />;
 
   // How long a paid term stays active before the next auto-charge (+grace).
   // The razorpay-webhook pushes this forward on each successful renewal.
   function termExpiry(per) {
-    const days = per === 'yearly' ? 368 : 33;
-    return new Date(Date.now() + days * 86400000).toISOString();
+    return daysFromNow(TERM_DAYS[per] ?? 33);
   }
 
   async function handlePay() {
@@ -295,7 +308,7 @@ export default function Checkout() {
     setPaying(true);
     setPayError('');
     try {
-      const expires = new Date(Date.now() + applied.days * 86400000).toISOString();
+      const expires = daysFromNow(applied.days);
       const existing = await findStoreByPhone(phone);
       if (existing) {
         await retry(() => upgradePlan(existing, applied.plan, expires));
@@ -312,10 +325,10 @@ export default function Checkout() {
     }
   }
 
-  const yearSave    = (CHARGES[planKey]?.monthly ?? 0) * 12 - (CHARGES[planKey]?.yearly ?? 0);
-  const billingNote = period === 'monthly'
-    ? `₹${amount} billed monthly`
-    : `₹${amount.toLocaleString('en-IN')} billed yearly${yearSave > 0 ? ` · save ₹${yearSave.toLocaleString('en-IN')}` : ''}`;
+  const pack        = planKey === 'premium' ? packageFor(period) : null;
+  const billingNote = pack
+    ? `₹${amount.toLocaleString('en-IN')} for ${pack.label} · ₹${Math.round(amount / pack.months).toLocaleString('en-IN')} a month`
+    : `₹${amount.toLocaleString('en-IN')} billed ${period === 'yearly' ? 'yearly' : 'monthly'}`;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -441,7 +454,7 @@ export default function Checkout() {
 
           {!applied && (
             <p className="text-center text-[11px] text-gray-400 mt-4">
-              Secured by Razorpay · 0% commission · Auto-renews {period === 'yearly' ? 'yearly' : 'monthly'} · Cancel anytime
+              Secured by Razorpay · 0% commission · Renews every {(PERIOD_LABEL[period] || 'month').toLowerCase()} by auto-pay · Stop any time
             </p>
           )}
         </div>

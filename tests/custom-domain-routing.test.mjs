@@ -26,6 +26,7 @@ import {
 import { VERCEL_NOT_FOUND } from './helpers/vercelRouter.mjs';
 import { makeFetch, runHandler, POCKETLINK_CASES } from './helpers/renderHarness.mjs';
 import renderHandler from '../api/render.js';
+import { createMiddleware } from '../middleware.js';
 import { interpretResolve, createResolver, RESOLVE_CACHE_MS, RESOLVE_MISS_CACHE_MS } from '../api/_resolve.js';
 import { classifyHost, routingEnabled, validHostname, normalizeHost } from '../api/_hosts.js';
 import { PL_ORIGIN, PASS_THROUGH_FILES } from '../src/utils/customDomainRoutes.js';
@@ -37,6 +38,7 @@ const ENV_OFF = Object.freeze({ VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: A
 const ENV_ON = Object.freeze({ ...ENV_OFF, CUSTOM_DOMAINS_ROUTING_ENABLED: 'true' });
 const DOMAIN = 'brandshop.test';
 const WWW_DOMAIN = `www.${DOMAIN}`;
+const PAGE_CACHE = 's-maxage=120, stale-while-revalidate=600';   // a store page, as the CDN keeps it
 
 const canonicals = (html) => [...html.matchAll(/<link\b[^>]*\brel=["']?canonical["']?[^>]*>/gi)]
   .map((m) => (m[0].match(/href="([^"]*)"/) || [])[1]);
@@ -116,7 +118,7 @@ test('routing on changes NOTHING on PocketLink pages of stores without a domain:
 // A connected merchant domain serves ONLY its own store
 // ═══════════════════════════════════════════════════════════════════════════
 
-test('connected domain: /, /p/{id} and /c/{id} render the OWNING store, canonical on the domain, no-store', async () => {
+test('connected domain: /, /p/{id} and /c/{id} render the OWNING store, canonical on the domain, kept by the CDN like a PocketLink page', async () => {
   const w = await world();
   const cases = [
     ['/', `https://${DOMAIN}`],
@@ -132,7 +134,7 @@ test('connected domain: /, /p/{id} and /c/{id} render the OWNING store, canonica
     assert.deepEqual(hostMarker(r.text), { slug: 'brandshop', base: `https://${DOMAIN}` }, path);
     assert.match(r.text, /window\.__PL_CONFIG__=\{"slug":"brandshop"/, path);
     assert.match(r.text, /Brand Shop/, path);
-    assert.equal(r.headers['cache-control'], 'no-store', path);
+    assert.equal(r.headers['cache-control'], PAGE_CACHE, path);
     assert.equal(r.text.includes('PocketLink Marketplace'), false, `${path}: no marketplace breadcrumb`);
     assert.doesNotMatch(r.text, /href="[^"]*marketplace|pocketlink\.store\/marketplace|SearchAction/, `${path}: no marketplace link or search box`);
     assert.doesNotMatch(r.text, /"@type":"(Organization|WebSite)"/, `${path}: none of PocketLink's own structured data`);
@@ -144,6 +146,32 @@ test('connected domain: /, /p/{id} and /c/{id} render the OWNING store, canonica
   const cat = await w.get('/c/mugs');
   assert.match(cat.text, /<title>Mugs — Brand Shop/);
   assert.equal(storeReadsFor(w.supabase, 'otherstore'), 0, 'the other store was never even read');
+});
+
+test('a kept page cannot be another store\'s: its URL names the store the database gave, and a page for any other store is not kept', async () => {
+  const w = await world();
+  // The middleware writes the store into the URL the page is kept under -- whatever the visitor typed.
+  const mw = createMiddleware({ env: ENV_ON, resolverFor: () => ({ resolveHost: async () => ({ status: 'connected', slug: 'brandshop', primaryHost: DOMAIN, isPrimary: true }) }) });
+  for (const path of ['/', '/p/p1', '/c/mugs', '/?store=otherstore', '/p/p1?utm_source=ig&store=otherstore']) {
+    const res = await mw(new Request(`https://${DOMAIN}${path}`));
+    const target = new URL(res.headers.get('x-middleware-rewrite'));
+    assert.deepEqual([target.pathname, target.searchParams.getAll('store')], ['/api/render', ['brandshop']], path);
+    assert.equal(target.searchParams.get('utm_source'), null, `${path}: the visitor's own query is not part of it`);
+  }
+  // The page itself, asked for under a URL that names another store, or none: not kept.
+  const direct = async (url) => {
+    const out = { status: 200, headers: {} };
+    const res = { setHeader: (k, v) => { out.headers[k.toLowerCase()] = String(v); }, status: (c) => { out.status = c; return res; }, send: (b) => { out.body = String(b); return res; } };
+    await renderHandler({ headers: { host: DOMAIN }, url }, res, { env: ENV_ON, fetchImpl: w.supabase.handle, shell: SHELL,
+      resolver: { resolveHost: async () => ({ status: 'connected', slug: 'brandshop', primaryHost: DOMAIN, isPrimary: true }) } });
+    return out;
+  };
+  assert.equal((await direct('/api/render?path=%2F&store=brandshop')).headers['cache-control'], PAGE_CACHE);
+  for (const url of ['/api/render?path=%2F', '/api/render?path=%2F&store=otherstore', '/api/render?path=%2F&store=']) {
+    const r = await direct(url);
+    assert.deepEqual([r.status, r.headers['cache-control']], [200, 'no-store'], url);
+    assert.match(r.body, /"slug":"brandshop"/, `${url}: the store is still the database's`);
+  }
 });
 
 test('host isolation: no path, query, header or direct endpoint on a merchant domain reveals another store', async () => {
@@ -823,7 +851,7 @@ test('merchant domain without its bundled shell: 503, never another deployment\'
 // "no domain"; images on a merchant domain are never cached
 // ═══════════════════════════════════════════════════════════════════════════
 
-test('PocketLink store page, routing on: a failed canonical-domain lookup is a 503 (no-store) -- never a PocketLink canonical -- and the next good request recovers', async () => {
+test('PocketLink store page, routing on: when the domain lookup fails the customer still gets the shop -- no canonical, never kept -- and the next good request recovers', async () => {
   for (const mode of ['hang', 'http500', 'malformed', 'badhost', 'down']) {
     const w = await world();                                   // brandshop is connected to brandshop.test
     w.supabase.knobs.resolver = mode;
@@ -832,12 +860,10 @@ test('PocketLink store page, routing on: a failed canonical-domain lookup is a 5
       const t0 = Date.now();
       const r = await w.get(`https://www.pocketlink.store${path}`);
       const what = `${mode} ${path}`;
-      assert.equal(r.status, 503, what);
-      assert.deepEqual([r.headers['cache-control'], r.headers['retry-after']], ['no-store', '5'], `${what}: never cached`);
+      assert.equal(r.status, 200, what);
+      assert.equal(r.headers['cache-control'], 'no-store', `${what}: never cached`);
       assert.deepEqual(canonicals(r.text), [], `${what}: no canonical at all`);
-      assert.equal(ogUrl(r.text), undefined, what);
-      assert.equal(r.text.includes(`${PL_ORIGIN}${path}`), false, `${what}: no PocketLink URL for the store`);
-      assert.equal(r.text.includes('__PL_CONFIG__'), false, what);
+      assert.match(r.text, new RegExp(`window\\.__PL_CONFIG__=\\{"slug":"${path.split('/')[1]}"`), `${what}: the shop is there`);
       if (mode === 'hang') assert.ok(Date.now() - t0 < 4000, `${what}: bounded by the lookup timeout`);
     }
     w.supabase.knobs.resolver = 'ok';
@@ -851,7 +877,7 @@ test('PocketLink store page, routing on: a failed canonical-domain lookup is a 5
   const dep = await world({ env });
   dep.supabase.knobs.resolver = 'http500';
   const d = await dep.get('https://store-git-x-seniqifys-projects.vercel.app/brandshop');
-  assert.deepEqual([d.status, d.headers['cache-control'], canonicals(d.text)], [503, 'no-store', []]);
+  assert.deepEqual([d.status, d.headers['cache-control'], canonicals(d.text)], [200, 'no-store', []]);
   // Pages that name no store's canonical do not depend on the lookup.
   const mp = await dep.get('https://store-git-x-seniqifys-projects.vercel.app/marketplace');
   assert.equal(mp.status, 200);

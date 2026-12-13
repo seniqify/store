@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
+import { cleanRef, readSalesRef, saveSalesRef } from '../utils/salesRef';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, MessageCircle, Check } from 'lucide-react';
 import { sendOtp, verifyOtp } from '../utils/otpService';
 import { findStoreByPhone, getPendingSignup } from '../utils/storeService';
+import { fetchPlatformFlags } from '../utils/platformFlags';
 
 // Longer resend window: each send REPLACES the stored code, so resending before
 // a slow WhatsApp message lands would invalidate the code the user is waiting on.
@@ -20,8 +22,12 @@ export default function Start() {
   const [params]   = useSearchParams();
   const planParam  = params.get('plan') || 'free';
   const isUpgrade  = params.get('upgrade') === '1';
+  // A PocketLink team member's code: from their own link (?ref=) or typed below.
+  const [refCode, setRefCode] = useState(() => cleanRef(params.get('ref')) || readSalesRef());
+  const [refOpen, setRefOpen] = useState(false);
+  useEffect(() => { const r = cleanRef(params.get('ref')); if (r) saveSalesRef(r); }, [params]);
 
-  const [step,       setStep]       = useState('phone'); // 'phone' | 'otp' | 'exists'
+  const [step,       setStep]       = useState('phone'); // 'phone' | 'otp' | 'exists' | 'paused'
   const [digits,     setDigits]     = useState('');
   const [otp,        setOtp]        = useState('');
   const [sending,    setSending]    = useState(false);
@@ -70,6 +76,13 @@ export default function Start() {
         if (existingSlug) {
           setExistSlug(existingSlug);
           setStep('exists');
+          return;
+        }
+        // New sign-ups paused in PocketLink Admin: only a number that already
+        // paid goes on (existing shops and renewals never reach this line).
+        const flags = await fetchPlatformFlags();
+        if (!flags.signupsOpen && !(await getPendingSignup(phone).catch(() => null))) {
+          setStep('paused');
           return;
         }
       }
@@ -170,6 +183,20 @@ export default function Start() {
               </div>
             )}
 
+            {step === 'paused' && (
+              <div className="text-center space-y-4 py-2">
+                <div className="text-4xl">⏳</div>
+                <div>
+                  <p className="text-base font-extrabold text-white">New sign-ups are paused</p>
+                  <p className="text-xs text-white/55 mt-1.5 leading-snug">We are not taking new shops for a short while. Please try again in a little while.</p>
+                </div>
+                <button onClick={() => { setStep('phone'); setDigits(''); }}
+                  className="text-xs text-white/45 hover:text-white/80 transition-colors">
+                  Use a different number
+                </button>
+              </div>
+            )}
+
             {/* ── Step 1: Phone entry (the hero) ── */}
             {step === 'phone' && (
               <form onSubmit={handleSendOtp} className="space-y-4">
@@ -197,6 +224,19 @@ export default function Start() {
                   </div>
                   {error && <p className="text-xs text-red-300 mt-2">{error}</p>}
                 </div>
+
+                {refCode && !refOpen ? (
+                  <p className="text-[11px] text-white/60">PocketLink team code: <b className="text-white tracking-wider">{refCode}</b>{' '}
+                    <button type="button" onClick={() => setRefOpen(true)} className="underline text-white/70">change</button></p>
+                ) : refOpen ? (
+                  <input
+                    type="text" aria-label="Code from someone at PocketLink" placeholder="Code from someone at PocketLink" maxLength={10}
+                    value={refCode} onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); setRefCode(v); saveSalesRef(v); }}
+                    className="w-full bg-white rounded-xl px-4 py-3 text-sm font-mono tracking-widest text-gray-900 placeholder-gray-400 shadow-md focus:outline-none focus:ring-4 focus:ring-emerald-400/40"
+                  />
+                ) : (
+                  <button type="button" onClick={() => setRefOpen(true)} className="text-[11px] text-white/60 underline">Have a code from someone at PocketLink?</button>
+                )}
 
                 <button
                   type="submit"

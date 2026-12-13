@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { encode as encodeBase64 } from 'https://deno.land/std@0.168.0/encoding/base64.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -417,7 +418,39 @@ serve(async (req) => {
           trackUrl: null,
         });
       }
-      if (action === 'label')  return json({ error: 'Shadowfax doesn’t need a printed label — the pickup rider carries it.' });
+      if (action === 'label') {
+        // The printable label (developer.shadowfax.in, Forward Logistics -> Label
+        // and POD): one AWB per call, a link to a PDF in data.label_url. Only
+        // before pickup; after it Shadowfax answers 400 and the label is on the parcel.
+        const lr = await fetch(`${sBase}/client/generate_label/`, {
+          method: 'POST',
+          headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ awb_number: String(awb).trim(), file_type: 'pdf' }),
+        });
+        const ld = await lr.json().catch(() => ({}));
+        const link = typeof ld?.data?.label_url === 'string' && /^https:\/\//.test(ld.data.label_url) ? ld.data.label_url : null;
+        if (lr.ok && link) {
+          // Shadowfax's stored PDF downloads instead of opening (founder, 2026-11-15).
+          // Fetch it here and send the bytes back, so the app opens it in the
+          // browser's PDF viewer to print, like Delhivery's. Only from Shadowfax's
+          // own or its storage's hosts, only a real PDF, at most 3 MB; else the link.
+          try {
+            const host = new URL(link).hostname;
+            if (/(^|\.)(storage\.googleapis\.com|amazonaws\.com|shadowfax\.in)$/.test(host)) {
+              const pr = await fetch(link);
+              const ab = pr.ok ? await pr.arrayBuffer() : null;
+              const buf = ab ? new Uint8Array(ab) : null;
+              if (buf && buf.length > 4 && buf.length <= 3_000_000 && String.fromCharCode(buf[0], buf[1], buf[2], buf[3]) === '%PDF') {
+                return json({ labelUrl: link, labelPdf: encodeBase64(ab as ArrayBuffer) });
+              }
+            }
+          } catch { /* the link still works */ }
+          return json({ labelUrl: link });
+        }
+        if (lr.status === 400) return json({ error: 'Shadowfax gives the label only before pickup. Once the rider has the parcel, the label is already on it.' });
+        return json({ error: 'Label not ready yet — try again in a moment.' });
+      }
+      if (action === 'reattempt') return json({ error: 'Shadowfax doesn’t take a reattempt request through PocketLink. Call the customer, then ask Shadowfax support to try again.' });
       return json({ error: 'Unknown action' });
     }
 
@@ -460,6 +493,25 @@ serve(async (req) => {
         ndrReason: ndr,
         trackUrl: `https://www.delhivery.com/track/package/${awb}`,
       });
+    }
+
+    // Missed delivery: ask Delhivery to try again (NDR "RE-ATTEMPT"). Delhivery
+    // queues it and answers with a request id; it applies on its next run.
+    if (action === 'reattempt') {
+      if (order?.shipment_outcome) return json({ error: 'This shipment is already finished.' });
+      const r = await fetch(`${BASE}/api/p/update`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: [{ waybill: String(awb).trim(), act: 'RE-ATTEMPT' }] }),
+      });
+      const d = await r.json().catch(() => ({}));
+      const said = String(d?.error || d?.message || d?.remarks || '').slice(0, 200);
+      if (!r.ok || d?.success === false || d?.status === false || (!d?.request_id && said)) {
+        return json({ error: `Delhivery did not take the reattempt request${said ? `: "${said}"` : ''}. Call the customer, then ask Delhivery support.` });
+      }
+      await supabase.from('orders').update({ delivery_choice_sent_at: new Date().toISOString() })
+        .eq('id', orderId).eq('store_slug', slug).not('delivery_choice', 'is', null);
+      return json({ reattempt: true, requestId: d?.request_id || null });
     }
 
     return json({ error: 'Unknown action' });

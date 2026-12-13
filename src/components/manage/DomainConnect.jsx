@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ShieldCheck } from 'lucide-react';
 import { manageDomain, domainMessage, otherName, txtPanelName } from '../../utils/domainsApi';
 import { needsRazorpayApproval, razorpayTestMode, withRazorpayHost } from '../../utils/domainPayments';
+import { supportLink } from '../../utils/support';
 
 /**
  * Settings → Your own domain. Walks the owner through connecting a domain they
@@ -12,7 +13,7 @@ import { needsRazorpayApproval, razorpayTestMode, withRazorpayHost } from '../..
  * address and disconnecting also need a WhatsApp code sent to the OWNER.
  *
  * Hidden entirely unless the server allows this store (`domainState.step`
- * 'hidden' while the feature is off or the store is not in the rollout list).
+ * 'hidden' while the feature is off, or the store is left out of the rollout).
  */
 
 function CopyValue({ value }) {
@@ -48,6 +49,20 @@ function RecordTable({ records }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Where the DNS settings are, at the two places most owners buy a domain. */
+function WhereIsDns() {
+  return (
+    <details className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs text-gray-600">
+      <summary className="cursor-pointer font-semibold text-gray-700">Where do I find DNS settings?</summary>
+      <div className="mt-2 space-y-1.5 leading-relaxed">
+        <p><b>Hostinger:</b> log in → Domains → tap your domain → DNS / Nameservers → Manage DNS records.</p>
+        <p><b>GoDaddy:</b> log in → My Products → your domain → DNS → Add New Record.</p>
+        <p><b>Somewhere else:</b> look for “DNS”, “DNS records” or “Zone editor”.</p>
+      </div>
+    </details>
   );
 }
 
@@ -223,6 +238,16 @@ export default function DomainConnect({ slug, pin, themeColor = '#0d9488', domai
   );
 
   const errLine = err && <p className="text-xs text-red-600">{err}</p>;
+  const isApex = (domain?.hostnames || []).some((h) => h.kind === 'apex');
+  const helpLine = (
+    <p className="text-[11px] text-gray-500">
+      Stuck?{' '}
+      <a href={supportLink(`Hi PocketLink, please help me connect my domain ${host} to my shop pocketlink.store/${slug}`)}
+         target="_blank" rel="noopener noreferrer" className="font-semibold underline text-brand-dark">
+        WhatsApp us
+      </a>{' '}and we’ll help you do it.
+    </p>
+  );
 
   return (
     <div data-testid="domain-connect">
@@ -268,6 +293,7 @@ export default function DomainConnect({ slug, pin, themeColor = '#0d9488', domai
           {txtPanelName(domain) !== domain?.txt?.name && (
             <p className="text-[11px] text-gray-400">If your DNS panel asks for the full name, use <span className="font-mono">{domain?.txt?.name}</span>.</p>
           )}
+          <WhereIsDns />
           {errLine}
           <button type="button" onClick={verify} disabled={busy} className={primaryBtn} style={{ background: themeColor }}>
             {busy ? 'Checking…' : 'I’ve added it — check'}
@@ -276,6 +302,7 @@ export default function DomainConnect({ slug, pin, themeColor = '#0d9488', domai
             {domain?.expires_at ? <p className="text-[11px] text-gray-400">Finish before {fmtDate(domain.expires_at)}.</p> : <span />}
             <button type="button" onClick={cancelPending} disabled={busy} className={linkBtn}>Cancel</button>
           </div>
+          {helpLine}
         </div>
 
       ) : step === 'verified' ? (
@@ -292,6 +319,11 @@ export default function DomainConnect({ slug, pin, themeColor = '#0d9488', domai
                 ...dns.filter((r) => r.value).map((r) => ({ type: r.type, name: panelName(r.host, domain), value: r.value })),
                 ...extra.map((r) => ({ type: r.type, name: r.name, value: r.value })),
               ]} />
+              <ul className="text-xs text-gray-600 space-y-1 list-disc pl-4">
+                {isApex && <li>Delete any <b>other</b> A or AAAA record named <span className="font-mono">@</span>. They send people to the old place.</li>}
+                <li>Don’t touch MX records. They are your email.</li>
+                <li>If {host} opens another website today, that website will stop opening.</li>
+              </ul>
             </>
           ) : (
             <p className="text-xs text-gray-600">Your domain is almost ready. Tap <b>Check again</b>.</p>
@@ -301,6 +333,7 @@ export default function DomainConnect({ slug, pin, themeColor = '#0d9488', domai
             {busy ? 'Checking…' : 'Check again'}
           </button>
           <p className="text-[11px] text-gray-400">DNS changes can take up to an hour to show.</p>
+          {helpLine}
         </div>
 
       ) : step === 'ready' ? (

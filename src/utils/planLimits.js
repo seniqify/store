@@ -1,6 +1,8 @@
+import { planLimited } from '../../shared/plan-stage.mjs';
+
 // ── ONE PLAN (2026-09) ────────────────────────────────────────────────────────
-// PocketLink is a SINGLE subscription — ₹1,099/mo or ₹9,999/yr — that includes
-// every feature. There are no tiers, no upsells and no feature gates to explain:
+// PocketLink is a SINGLE subscription that includes every feature, sold as three
+// packages (2026-12): 3 months ₹3,999, 6 months ₹7,499, 12 months ₹14,999. There are no tiers, no upsells and no feature gates to explain:
 // if a store is paid, it gets everything. That keeps the pitch to one sentence.
 //
 // The legacy keys below (starter / pro / business / premium) are kept ONLY so
@@ -45,7 +47,28 @@ const EVERYTHING = {
 // pricing page, checkout and landing can never drift apart. NOTE: the amount
 // actually DEBITED comes from the Razorpay plan_id in
 // supabase/functions/create-razorpay-subscription — these must match it.
-export const PRICE = { monthly: 1099, yearly: 9999, currency: '₹' };
+// 2026-12 (founder): three packages, GST-inclusive; no monthly plan for new
+// shops. (2026-11 was ₹1,499/mo · ₹14,999/yr; shops paying monthly keep
+// renewing at that price until they stop.)
+export const PACKAGES = Object.freeze([
+  Object.freeze({ key: 'quarterly',  months: 3,  price: 3999,  label: '3 months',  tag: '' }),
+  Object.freeze({ key: 'halfyearly', months: 6,  price: 7499,  label: '6 months',  tag: 'Most popular' }),
+  Object.freeze({ key: 'yearly',     months: 12, price: 14999, label: '12 months', tag: 'Best value' }),
+]);
+export const PRICE = { quarterly: 3999, halfyearly: 7499, yearly: 14999, currency: '₹' };
+
+/** A package by its key (the billing period sent to Razorpay), or null. */
+export function packageFor(key) {
+  return PACKAGES.find((p) => p.key === key) || null;
+}
+
+/** What a package comes to a month, rounded to the rupee. */
+export function packagePerMonth(p) {
+  return Math.round(p.price / p.months);
+}
+
+/** The lowest monthly cost of any package (₹1,250). */
+export const FROM_PER_MONTH = Math.min(...PACKAGES.map(packagePerMonth));
 
 export const PLANS = {
   // Lapsed / grandfathered free stores.
@@ -107,12 +130,12 @@ export function isVerified(plan) {
 }
 
 // The plan a store is *currently entitled to*, accounting for a lapsed plan.
-// A paid plan with a `planExpiresAt` in the past reverts to 'free' (the page
-// loses its paid features until the owner pays). Pass the config.
+// Once a paid plan ends, everything keeps working for 7 days (grace); after that
+// the shop is "limited" and reverts to 'free' features until the owner pays
+// (shared/plan-stage.mjs). Pass the config.
 export function effectivePlan(config) {
   const plan = config?.plan ?? 'free';
-  const exp  = config?.planExpiresAt;
-  if (plan !== 'free' && exp && new Date(exp).getTime() < Date.now()) return 'free';
+  if (plan !== 'free' && planLimited(config)) return 'free';
   return plan;
 }
 

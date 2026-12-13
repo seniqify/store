@@ -20,7 +20,7 @@ export { PL_ORIGIN, normalizeHost };
 
 const RESERVED = new Set([
   'start', 'plans', 'register', 'onboarding', 'checkout', 'terms', 'privacy',
-  'sell', 'marketplace', 'explore', 'hub',
+  'sell', 'marketplace', 'explore', 'hub', 'crm', 'admin', 'console',
   'demo', 'sitemap.xml', 'robots.txt', 'llms.txt', 'favicon.svg', 'apple-touch-icon.png', 'og-image.jpg',
   'icons.svg', 'pocketlink-logo.svg', 'pocketlink-logo-white.svg', 'assets', 'api', 'manage',
 ]);
@@ -92,10 +92,14 @@ function resolverFor(env) {
   }));
 }
 
+// A shop's page, on PocketLink and on its own domain: the CDN keeps it two
+// minutes, and may show that copy for ten more while it fetches a new one.
+const PAGE_CACHE = 's-maxage=120, stale-while-revalidate=600';
+
 // Every canonical <link>, whatever its attribute order or quoting.
 const CANONICAL_TAG = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/gi;
 
-function injectHead(html, { title, description, url, image, ld }) {
+function injectHead(html, { title, description, url, image, ld }, { canonical = true } = {}) {
   if (title) html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`);
   const setMeta = (key, val, content) => {
     if (content == null) return;
@@ -113,10 +117,11 @@ function injectHead(html, { title, description, url, image, ld }) {
   setMeta('name', 'twitter:image', image);
 
   // Exactly ONE canonical: drop the base page's own (index.html points at the
-  // home page) before adding this page's.
+  // home page) before adding this page's -- or none (canonical: false), when
+  // which address is the canonical one is not known.
   html = html.replace(CANONICAL_TAG, '');
   const inject =
-    `<link rel="canonical" href="${esc(url)}"/>\n` +
+    (canonical ? `<link rel="canonical" href="${esc(url)}"/>\n` : '') +
     `<script type="application/ld+json">${JSON.stringify(ld)}</script>\n</head>`;
   return html.replace('</head>', inject);
 }
@@ -236,10 +241,12 @@ export default async function handler(req, res, deps = {}) {
       let config = null;
       try {
         const r = await fetchImpl(
-          `${SUPABASE_URL}/rest/v1/stores?slug=eq.${encodeURIComponent(slug)}&select=slug,config:public_config&limit=1`,
+          `${SUPABASE_URL}/rest/v1/stores?slug=eq.${encodeURIComponent(slug)}&select=slug,config:public_config,admin_status&limit=1`,
           { headers: dbHeaders },
         );
-        if (r.ok) { const rows = await r.json(); if (rows[0]) config = rows[0].config; }
+        // A shop paused or deleted in PocketLink Admin is not pre-rendered:
+        // the page shows it closed (or not found) itself.
+        if (r.ok) { const rows = await r.json(); if (rows[0] && !rows[0].admin_status) config = rows[0].config; }
       } catch { /* fall through to SPA */ }
 
       if (config && config.businessName) {
@@ -273,16 +280,18 @@ export default async function handler(req, res, deps = {}) {
         // Where this store lives: {origin}/{slug}, or -- with routing on -- its
         // connected merchant domain, which then carries the canonical (the page is
         // still served here: no redirect, so PocketLink always works as a fallback).
-        // A lookup that fails is a 503, never cached -- not "no domain", which
-        // would make PocketLink canonical for a store whose canonical may be its domain.
+        // A lookup that fails is not "no domain", which would make PocketLink
+        // canonical for a store whose canonical may be its domain: the customer
+        // still gets the shop, but the page names no canonical and is not cached.
         let storeBase = `${origin}/${slug}`;
+        let domainKnown = true;
         if (routing) {
           const owner = await (deps.resolver ?? resolverFor(env)).lookupPrimaryHost(slug);
-          if (owner.status !== 'ok') { sendUnavailable(res); return; }
-          if (owner.host) storeBase = `https://${owner.host}`;
+          if (owner.status !== 'ok') domainKnown = false;
+          else if (owner.host) storeBase = `https://${owner.host}`;
         }
         const seo = storeSeo(config, slug, origin, rating, section, item, { storeBase });
-        let html = injectHead(base, seo);
+        let html = injectHead(base, seo, { canonical: domainKnown });
         // Hand the already-fetched config to the SPA so it hydrates instantly —
         // no second DB fetch, no "Loading page…" screen. (Escape </script>.)
         const cfgJson = JSON.stringify({ slug, config }).replace(/</g, '\\u003c');
@@ -291,7 +300,7 @@ export default async function handler(req, res, deps = {}) {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         // Short edge cache so owner edits surface in the link preview quickly on
         // re-scrape. The SPA also revalidates client-side, so humans never wait.
-        res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=600');
+        res.setHeader('Cache-Control', domainKnown ? PAGE_CACHE : 'no-store');
         res.status(200).send(html);
         return;
       }
@@ -334,8 +343,16 @@ function noindexHtml(html) {
 // The store comes ONLY from the database (resolve_store_host); nothing in the
 // request names it. Only that store's /, /p/{id} and /c/{id} render; the page's
 // canonical, og:url and JSON-LD are on the merchant's domain, with no PocketLink
-// Marketplace breadcrumb or link. Every answer is no-store. In 'test' mode every
-// answer is also X-Robots-Tag: noindex, nofollow, and the page says so too.
+// Marketplace breadcrumb or link. In 'test' mode every answer is also
+// X-Robots-Tag: noindex, nofollow, and the page says so too.
+//
+// Caching: the store's page in 'global' mode is kept by the CDN like a PocketLink
+// store page (PAGE_CACHE), so it opens as fast; everything else is no-store. A
+// kept copy cannot show the wrong store: the middleware runs before the CDN's
+// cache on every request and asks the database which store the domain serves
+// (a domain no longer connected never reaches the cache), the cache is per host,
+// and the URL it is kept under names the store (&store=, added by the
+// middleware). A page whose store is not the one that URL names is not kept.
 async function renderMerchantDomain(req, res, { env, fetchImpl, host, deps, mode }) {
   const robots = mode === 'test' ? TEST_ROBOTS : undefined;
   const r = await (deps.resolver ?? resolverFor(env)).resolveHost(host);
@@ -361,12 +378,13 @@ async function renderMerchantDomain(req, res, { env, fetchImpl, host, deps, mode
   let config;
   try {
     const resp = await fetchImpl(
-      `${SUPABASE_URL}/rest/v1/stores?slug=eq.${encodeURIComponent(slug)}&select=slug,config:public_config&limit=1`,
+      `${SUPABASE_URL}/rest/v1/stores?slug=eq.${encodeURIComponent(slug)}&select=slug,config:public_config,admin_status&limit=1`,
       { headers: dbHeaders },
     );
     if (!resp.ok) throw new Error('store ' + resp.status);
     const rows = await resp.json();
-    config = Array.isArray(rows) && rows[0] && rows[0].slug === slug ? rows[0].config : null;
+    // Paused or deleted in PocketLink Admin: not served on its own domain.
+    config = Array.isArray(rows) && rows[0] && rows[0].slug === slug && !rows[0].admin_status ? rows[0].config : null;
   } catch {
     sendUnavailable(res, robots);   // never an unrendered shell on a merchant's domain
     return;
@@ -404,7 +422,8 @@ async function renderMerchantDomain(req, res, { env, fetchImpl, host, deps, mode
   html = html.replace('</head>', `<script>window.__PL_CONFIG__=${cfgJson};window.__PL_HOST__=${hostJson}</script>\n</head>`);
   html = injectBody(html, storeSplash(config) + hiddenForBots(storeBody(config, slug, origin, seo)));
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  const keep = mode === 'global' && url.searchParams.get('store') === slug;
+  res.setHeader('Cache-Control', keep ? PAGE_CACHE : 'no-store');
   if (robots) res.setHeader('X-Robots-Tag', robots);
   res.status(200).send(html);
 }

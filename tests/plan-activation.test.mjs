@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  PLAN_BY_ID, KNOWN_PLANS, GRACE_MS, CYCLE_DAYS, PAID_STATUSES,
+  PLAN_BY_ID, KNOWN_PLANS, GRACE_MS, CYCLE_DAYS, PAID_STATUSES, PERIODS,
   planFromSubscription, expiryFromSubscription, startFromSubscription,
   cycleIdempotencyKey, resolveActivation, phoneLast10,
   isSubscriptionId, isPaymentId, isSignature,
@@ -521,7 +521,7 @@ test('the plan mapping the webhook uses has not drifted from the shared module',
 test('every mapped plan is a plan the ledger will accept', () => {
   for (const [id, v] of Object.entries(PLAN_BY_ID)) {
     assert.ok(KNOWN_PLANS.includes(v.plan), `${id} maps to an unknown plan`);
-    assert.ok(['monthly', 'yearly'].includes(v.period), `${id} has a bad period`);
+    assert.ok(PERIODS.includes(v.period) && CYCLE_DAYS[v.period] > 0, `${id} has a bad period`);
   }
   assert.match(LEDGER_FWD, /plan in \('free', 'starter', 'pro', 'business', 'premium', 'premium_plus'\)/);
 });

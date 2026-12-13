@@ -14,7 +14,13 @@ const GRACE_MS = 3 * 86400 * 1000; // 3-day cushion so a slightly-late charge ne
 //
 // Keep in sync with create-razorpay-subscription/index.ts.
 const PLAN_BY_ID: Record<string, { plan: string; period: string }> = {
-  // Current plan — ₹1,099/mo · ₹9,999/yr
+  // Current plan — ₹1,499/mo · ₹14,999/yr (2026-11-10)
+  plan_TyU4ENXi9KxW9n: { plan: 'premium', period: 'monthly' },
+  plan_TyU4sh6IHQeujG: { plan: 'premium', period: 'yearly'  },
+  // 3-month ₹3,999 and 6-month ₹7,499 packages (2026-12-13)
+  plan_UBM8TdqtYJuPgm: { plan: 'premium', period: 'quarterly'  },
+  plan_UBMBCdQkOBaTol: { plan: 'premium', period: 'halfyearly' },
+  // ₹1,099/mo · ₹9,999/yr (2026-09-01 to 2026-11-10)
   plan_TX4Yj0ktnJ9Ic3: { plan: 'premium', period: 'monthly' },
   plan_TX4a4orxglrlrC: { plan: 'premium', period: 'yearly'  },
   // Retired but permanent — existing mandates keep renewing on these.
@@ -89,7 +95,8 @@ serve(async (req) => {
     }
 
     // Decide the new expiry based on the event
-    const fallbackMs = (period === 'yearly' ? 368 : 33) * 86400000;
+    const CYCLE_DAYS: Record<string, number> = { monthly: 33, quarterly: 95, halfyearly: 186, yearly: 368 };
+    const fallbackMs = (CYCLE_DAYS[period] ?? 33) * 86400000;
     let planExpiresAt: string | null = null;
     let active = false; // true for paid/active events (vs. a stop event)
     if (type === 'subscription.charged' || type === 'subscription.activated') {
@@ -118,27 +125,64 @@ serve(async (req) => {
     );
 
     const last10 = String(phone).replace(/\D/g, '').slice(-10);
-    const { data: rows } = await supabase
+
+    // Find the store. The subscription id it already records is the reliable
+    // key: the phone the owner paid with is often not the shop's WhatsApp
+    // number, and then a renewal matched nothing and was dropped. The phone is
+    // the fallback for a first payment, before any store records the id.
+    const { data: bySub, error: subErr } = await supabase
       .from('stores')
       .select('slug, config')
-      .filter('config->>whatsappNumber', 'ilike', `%${last10}`)
+      .eq('config->>razorpaySubscriptionId', sub.id)
       .limit(1);
+    if (subErr) {
+      console.error(`razorpay-webhook: store lookup failed for ${type} sub=${sub.id}: ${subErr.message}`);
+      return new Response('db_error', { status: 500 }); // Razorpay retries
+    }
+    let store = bySub?.[0] ?? null;
+    let matchedBy = 'subscription';
+    if (!store) {
+      const { data: rows, error: phoneErr } = await supabase
+        .from('stores')
+        .select('slug, config')
+        .filter('config->>whatsappNumber', 'ilike', `%${last10}`)
+        // A shop deleted in PocketLink Admin is not the owner's shop any more:
+        // they may have signed up again with this number (2026-12-12).
+        .or('admin_status.is.null,admin_status.neq.deleted')
+        .limit(1);
+      if (phoneErr) {
+        console.error(`razorpay-webhook: store lookup failed for ${type} sub=${sub.id}: ${phoneErr.message}`);
+        return new Response('db_error', { status: 500 });
+      }
+      store = rows?.[0] ?? null;
+      matchedBy = 'phone';
+    }
 
-    const store = rows?.[0];
     if (store) {
+      // A paid event never shortens what the store already has: events can
+      // arrive out of order, and the daily subscription-sync may already have
+      // moved the date forward.
+      const prevMs = new Date(store.config?.planExpiresAt ?? '').getTime();
+      if (active && Number.isFinite(prevMs) && planExpiresAt && prevMs > new Date(planExpiresAt).getTime()) {
+        planExpiresAt = store.config.planExpiresAt;
+      }
       const newConfig = {
         ...store.config,
         plan:                  plan ?? store.config.plan,
         planExpiresAt,
         razorpaySubscriptionId: sub.id,
       };
-      await supabase
+      const { error: updErr } = await supabase
         .from('stores')
         .update({ config: newConfig, updated_at: new Date().toISOString() })
         .eq('slug', store.slug);
+      if (updErr) {
+        console.error(`razorpay-webhook: could not save ${type} for ${store.slug}: ${updErr.message}`);
+        return new Response('db_error', { status: 500 }); // Razorpay retries
+      }
       console.log(
         `razorpay-webhook: ${type} → ${store.slug} plan=${plan} until=${planExpiresAt} ` +
-        `(phone from ${fromNotes ? 'notes' : 'payment.contact'})`,
+        `(matched by ${matchedBy}; phone from ${fromNotes ? 'notes' : 'payment.contact'})`,
       );
     } else if (active && plan) {
       // No store yet → a first-time subscriber who paid but hasn't built their

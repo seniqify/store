@@ -30,6 +30,7 @@
 //     several), or create one in the ad account. Saves config.meta.pixelId, which
 //     campaigns and server Purchase events use. Never touches campaigns or spend.
 import Anthropic from '@anthropic-ai/sdk';
+import { planWorks } from '../../shared/plan-stage.mjs';
 import { verifyStorePin, getMetaAccount, getStoreConfig, patchStoreConfig, graphGet, normalizeAdAccountId, resolveAdAccount, updateMetaStatus, slugAllowed } from './_meta.js';
 import { buildCampaign, productDisplay } from './_campaignBuild.js';
 import { recommend } from './_recommend.js';
@@ -53,7 +54,7 @@ function isPaid(config) {
   const plan = config?.plan;
   if (!plan || plan === 'free') return false;
   const exp = config?.planExpiresAt;
-  return exp ? new Date(exp).getTime() > Date.now() : true;
+  return exp ? planWorks(config) /* runs, or ended under 7 days ago (grace) */ : true;
 }
 
 // action 'select-page' — validate against Meta's live grant, then persist selection.

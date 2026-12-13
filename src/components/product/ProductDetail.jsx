@@ -1,3 +1,5 @@
+import FoodMark from './FoodMark';
+import { FOOD_TYPES } from '../../utils/foodType';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, Share2, Plus, Check, Star, ChevronDown, Truck, ShieldCheck, Wallet, MessageCircle, BadgeCheck } from 'lucide-react';
 import { formatINR, discountPercent } from '../../utils/currency';
@@ -5,6 +7,7 @@ import { variantExtrasOf, resolveSelection, buildCartItem } from '../../utils/va
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { pixelTrack } from '../../utils/metaPixel';
 import { fetchProductReviews, reviewStats } from '../../utils/reviewService';
+import { onlineOnly } from '../../utils/codChoice';
 
 /**
  * ProductDetail — full-screen product page (opened from a card at /{slug}/p/{id}).
@@ -20,7 +23,9 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
   // claims). Delivery time comes from the store's own settings when set.
   const deliveryEta = config?.delivery?.eta || '';
   const trustBadges = [
-    { Icon: Wallet,         t: 'COD',        s: 'Available' },
+    onlineOnly(config?.payments)
+      ? { Icon: Wallet,     t: 'Pay online', s: 'UPI / Card' }
+      : { Icon: Wallet,     t: 'COD',        s: 'Available' },
     { Icon: Truck,          t: 'Delivery',   s: deliveryEta ? deliveryEta.slice(0, 12) : 'Fast & safe' },
     { Icon: ShieldCheck,    t: 'Secure',     s: 'Checkout' },
     { Icon: MessageCircle,  t: 'WhatsApp',   s: 'Support' },
@@ -163,6 +168,11 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
 
             {/* Meta row */}
             <div className="flex items-center gap-2 flex-wrap">
+              {product.foodType && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-1 rounded-lg bg-gray-50 text-gray-700">
+                  <FoodMark type={product.foodType} />{FOOD_TYPES.find(([k]) => k === product.foodType)?.[1]}
+                </span>
+              )}
               {product.badge && (
                 <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-brand/10 text-brand-dark">{product.badge}</span>
               )}
@@ -186,6 +196,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
               {mrp && mrp > price && <span className="text-sm text-gray-400 line-through tabular-nums">{formatINR(mrp)}</span>}
               {off > 0 && <span className="text-[12px] font-extrabold text-brand bg-brand/10 rounded-md px-2 py-0.5">{off}% OFF</span>}
               {saving > 0 && <span className="w-full text-[13px] font-bold text-green-600">You save {formatINR(saving)}</span>}
+              {product._bxgy && <span className="w-full text-[13px] font-bold text-orange-700">🎁 {product._bxgy.label}: {product._bxgy.text}</span>}
               {lowStock && !outOfStock && <span className="w-full text-[13px] font-bold text-amber-600">🔥 Hurry — only {stockNum} left in stock!</span>}
             </div>
 

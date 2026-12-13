@@ -13,18 +13,23 @@ import StoreTabBar from '../components/layout/StoreTabBar';
 import StoreSearchBar from '../components/store/StoreSearchBar';
 import HeroBanner from '../components/store/HeroBanner';
 import StoreSaleBanner from '../components/store/StoreSaleBanner';
+import RestaurantMenu, { OrderModes, ModeNote } from '../components/store/RestaurantMenu';
+import { restaurantModes, defaultMode } from '../utils/dine';
 import { useCart } from '../hooks/useCart';
 import { useBusinessConfig } from '../contexts/BusinessContext';
 import { whatsappLink } from '../utils/theme';
 import { calcCartTotals, formatINR, discountPercent } from '../utils/currency';
 import { isVerified, effectivePlan, hasFeature } from '../utils/planLimits';
+import { pinColors } from '../utils/pinGate';
 import { resolveSelection, buildCartItem } from '../utils/variants';
 import { fetchReviews, reviewStats } from '../utils/reviewService';
 import { fetchProductSales, proofFor } from '../utils/salesService';
-import { applyOffersToProducts, isOfferLive } from '../utils/offers';
+import { applyOffersToProducts, isOfferLive, applyCartOffers } from '../utils/offers';
 import { initMetaPixel, pixelTrack } from '../utils/metaPixel';
 import { resolveCategory, categoryLinkId } from '../../api/_categoryLink.js';
 import { storePath } from '../utils/storeUrls';
+import { onlineOnly } from '../utils/codChoice';
+import { shopOffers } from '../../shared/plan-stage.mjs';
 import { takeRestoreIntent, restoreCartLines } from '../utils/cartRestore';
 
 /**
@@ -75,15 +80,37 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // Food stores read better with menu vocabulary ("Browse menu", "7 dishes").
   const isRestaurant = config.businessType === 'restaurant';
+  // Restaurants: dine-in (order from the table card), takeaway (no address) or
+  // delivery. The choice sets the checkout's pickup / delivery.
+  const modes = isRestaurant ? restaurantModes(config) : [];
+  // The shop colour 20% darker (readable under white text), from the colour itself.
+  const menuColor = pinColors(primary, '#c2410c').button;
+  const [mode, setModeState] = useState(() => defaultMode(modes));
+  const setMode = (m) => {
+    setModeState(m);
+    setCustomerDetails((d) => ({ ...d, fulfillment: m === 'takeaway' ? 'pickup' : 'delivery' }));
+  };
+  // Dine-in (founder, 2026-12-11): guests order from their table's or room's own
+  // link (NFC card / QR), which tells the staff where the order came from. The main
+  // page shows the menu and how to order; it never sends a dine-in order through
+  // the delivery checkout.
+  const dineIn = isRestaurant && mode === 'dinein';
+  const [dineHint, setDineHint] = useState(false);
   const catalogWord  = isRestaurant ? 'menu'   : 'products';
   const itemsWord    = isRestaurant ? 'dishes' : 'products';
   const itemsEmoji   = isRestaurant ? '🍽️'    : '🛍️';
 
   // Scheduled sales (Premium): bake live sale prices into the products customers
   // see + add to cart, and surface a live sale banner with countdown.
-  const offers       = config.offers || [];
+  const offers       = shopOffers(config);   // none while the plan is limited
   const liveOffers   = offers.filter((o) => isOfferLive(o));
   const saleProducts = applyOffersToProducts(products, offers);
+  // "Buy X Get Y free" sales: the cart's free units become their own ₹0 lines.
+  // pricedCart drives every total and the order; the cart itself stays what the
+  // customer added, so + and − behave as they always have.
+  const deal       = applyCartOffers(cart, offers, saleProducts);
+  const pricedCart = deal.lines;
+  const addFree    = (id, n) => { const line = cart.find((i) => i.id === id); if (line) setQty(id, line.qty + n); };
 
   // Arrived from a WhatsApp cart reminder (/cart/<token>): refill the cart with
   // what this customer left behind — rebuilt from today's catalogue and prices,
@@ -119,13 +146,15 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   const promoSubtext = promoParts[1] ?? null;
 
   const waLink      = whatsappLink(whatsappNumber, businessName, config.waMessage);
-  const { total }   = calcCartTotals(cart, config.cart);
+  // A restaurant takeaway has no delivery charge (the checkout drops it too).
+  const takeaway    = isRestaurant && mode === 'takeaway';
+  const { total }   = calcCartTotals(pricedCart, takeaway || dineIn ? { ...config.cart, shippingCharge: 0 } : config.cart);
 
   // Slim trust ribbon — the store's own signals, as small pills.
   const trustPills = [
     isVerified(effectivePlan(config)) ? '✓ Verified shop' : null,
     ...(features || []).slice(0, 2).map((f) => `${f.emoji || '•'} ${f.title}`),
-    config.delivery?.mode !== 'pickup' ? '💵 COD available' : null,
+    config.delivery?.mode !== 'pickup' ? (onlineOnly(config.payments) ? '💳 Pay online' : '💵 COD available') : null,
   ].filter(Boolean);
 
   // Real per-product sales (units sold, this-week demand), keyed by product name.
@@ -271,6 +300,13 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // ── "Place Order" → close cart, open the checkout sheet ──────────────────
   function handleCheckout() {
+    if (dineIn) {
+      // Dine-in never uses the delivery checkout: dine-in orders come from the table / room link.
+      setCartOpen(false);
+      setDineHint(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     pixelTrack('InitiateCheckout', { value: total, currency: 'INR', num_items: itemCount });
     setCartOpen(false);
     setCheckoutOpen(true);
@@ -427,7 +463,15 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
             {/* ── "Most loved" bestseller rail — instant social proof + a fast
                    path to popular items, above the full grid. ────────────────── */}
-            {mostLoved.length > 3 && activeCategory === 'all' && (
+            {/* ── Restaurants: dine-in / takeaway / delivery, then the menu list ── */}
+            {isRestaurant && (
+              <div className="space-y-2.5">
+                <OrderModes modes={modes} mode={mode} onMode={setMode} primary={menuColor} />
+                <ModeNote mode={mode} primary={menuColor} hint={dineIn && dineHint} />
+              </div>
+            )}
+
+            {!isRestaurant && mostLoved.length > 3 && activeCategory === 'all' && (
               <section>
                 <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-1.5 mb-2.5">
                   ⭐ Most loved
@@ -485,6 +529,20 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               </section>
             )}
 
+            {isRestaurant ? (
+              <RestaurantMenu
+                products={saleProducts}
+                categories={categories}
+                activeCategory={activeCategory}
+                cart={cart}
+                onAdd={handleAddToCart}
+                onIncrease={increaseQty}
+                onDecrease={decreaseQty}
+                onOpenDetail={(id) => navigate(storePath(config.slug, { productId: id }))}
+                readOnly={dineIn}
+                primary={menuColor}
+              />
+            ) : (<>
             {/* Shop all heading */}
             {products.length > 0 && (
               <h2 className="text-base font-extrabold text-gray-900 -mb-2">
@@ -508,6 +566,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               salesMap={salesMap}  /* real social proof on each card */
               premium={premium}
             />
+            </>)}
 
           </div>
 
@@ -542,8 +601,8 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                 {itemCount > 0 && (
                   <>
                     <div className="overflow-y-auto max-h-60 px-4 py-3 space-y-3">
-                      {cart.map((item) => (
-                        <div key={item.id} className="flex items-start gap-2.5">
+                      {pricedCart.map((item) => (
+                        <div key={`${item.id}${item.free ? '#free' : ''}`} className="flex items-start gap-2.5">
                           <img
                             src={item.image}
                             alt={item.name}
@@ -557,11 +616,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                               <p className="text-[11px] text-gray-400 truncate">{item.variant || item.size}</p>
                             )}
                             <p className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
-                              {formatINR(item.price)} × {item.qty}
+                              {item.free ? <span className="font-bold text-orange-700">🎁 {item.gift ? 'Free gift' : 'Free'} × {item.qty}</span> : <>{formatINR(item.price)} × {item.qty}</>}
                             </p>
                           </div>
                           <p className="text-xs font-bold text-brand-dark tabular-nums flex-shrink-0 pt-0.5">
-                            {formatINR(item.price * item.qty)}
+                            {item.free ? <span className="text-orange-700">FREE</span> : formatINR(item.price * item.qty)}
                           </p>
                         </div>
                       ))}
@@ -569,10 +628,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
                     <div className="border-t border-gray-100 px-4 pb-4 pt-3">
                       <CartSummary
-                        cart={cart}
+                        cart={pricedCart}
                         compact
                         onCheckout={handleCheckout}
                         ctaLabel="Place Order"
+                        pickup={takeaway || dineIn}
                       />
                     </div>
                   </>
@@ -647,6 +707,8 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
       {/* ── Cart Sidebar ─────────────────────────────────────────────────── */}
       <CartSidebar
         cart={cart}
+        deal={deal}
+        onAddFree={addFree}
         isOpen={cartOpen}
         onClose={() => setCartOpen(false)}
         onIncrease={increaseQty}
@@ -654,6 +716,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
         onRemove={removeItem}
         onSetQty={setQty}
         onCheckout={handleCheckout}
+        pickup={takeaway || dineIn}
       />
 
       {/* ── Checkout Sheet (order form) ──────────────────────────────────── */}
@@ -662,7 +725,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
         onClose={() => setCheckoutOpen(false)}
         onBack={() => { setCheckoutOpen(false); setCartOpen(true); }}
       >
-        <CustomerDetailsForm formData={customerDetails} onChange={setCustomerDetails} cart={cart} onOrderPlaced={clearCart} />
+        <CustomerDetailsForm formData={customerDetails} onChange={setCustomerDetails} cart={pricedCart} onOrderPlaced={clearCart} />
       </CheckoutSheet>
 
       {/* ── Mobile bottom bar ───────────────────────────────────────────── */}

@@ -134,6 +134,116 @@ export async function fetchOwnerReviews(slug, pin) {
   }
 }
 
+/**
+ * Which orders were asked for a review, when, how many times, and which the shop
+ * said not to ask (supabase/review-asks-forward.sql). `{ rows, error }`: the
+ * list must not pretend nobody was asked when this failed.
+ */
+export async function fetchReviewAsks(slug, pin) {
+  try {
+    const hashed = await hashPin(pin);
+    const { data, error } = await supabase.rpc('get_review_asks', { p_slug: slug, p_hashed_pin: hashed });
+    if (error) return { rows: [], error: error.message || 'Could not load who was asked.' };
+    return { rows: data || [], error: '' };
+  } catch (e) {
+    return { rows: [], error: e?.message || 'Could not load who was asked.' };
+  }
+}
+
+/** "Don't ask this customer" (skip = true), or undo it. Throws with the server's reason. */
+export async function setReviewAskSkip(slug, pin, orderId, skip = true) {
+  const hashed = await hashPin(pin);
+  const { error } = await supabase.rpc('set_review_ask_skip', {
+    p_slug: slug, p_hashed_pin: hashed, p_order_id: orderId, p_skip: Boolean(skip),
+  });
+  if (error) throw fail(error, 'Could not save that.');
+}
+
+/**
+ * "Ask automatically": the switch, the wallet, the last 30 days and how many
+ * delivered orders wait to be asked (supabase/review-asks-auto-forward.sql).
+ * `{ ok, data }` | `{ ok: false, error }`. Never throws.
+ */
+export async function fetchReviewAskAuto(slug, pin) {
+  try {
+    const hashed = await hashPin(pin);
+    const { data, error } = await supabase.rpc('get_review_ask_auto', { p_slug: slug, p_hashed_pin: hashed });
+    if (error || !data) return { ok: false, error: error?.message || 'Could not load.' };
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: e?.message || 'Could not load.' };
+  }
+}
+
+/** Save the switch and its choices: { on, days, lang, couriers, manual }. Throws with the reason. */
+export async function saveReviewAskAuto(slug, pin, s) {
+  const hashed = await hashPin(pin);
+  const { data, error } = await supabase.rpc('set_review_ask_auto', {
+    p_slug: slug, p_hashed_pin: hashed, p_on: Boolean(s.on), p_days: Number(s.days), p_lang: s.lang === 'mr' ? 'mr' : 'en',
+    p_couriers: Boolean(s.couriers), p_manual: Boolean(s.manual),
+  });
+  if (error) throw fail(error, 'Could not save that.');
+  return data;
+}
+
+/** Has WhatsApp approved the review message yet? `{ ready, ready_mr }`. Never throws. */
+export async function reviewAsksReady(slug, pin) {
+  try {
+    const hashed = await hashPin(pin);
+    const { data, error } = await supabase.functions.invoke('review-asks-now', { body: { slug, hashedPin: hashed, check: true } });
+    if (error || data?.error) return { ready: false, ready_mr: false };
+    return { ready: Boolean(data?.ready), ready_mr: Boolean(data?.ready_mr) };
+  } catch {
+    return { ready: false, ready_mr: false };
+  }
+}
+
+/**
+ * "Ask all": PocketLink sends the review request to each ticked order, 1 Coin
+ * each. TEN orders a call (founder, 2026-11-16: 102 in one call sat at "0 sent"
+ * for minutes — the server sends one by one, about a second each, and the
+ * screen only heard back after the whole call): the count moves every few
+ * seconds and no call comes near the 150-second connection limit.
+ *
+ * onProgress({ sent, failed, sentIds }) after each call; `sentIds` = the orders
+ * that call sent. A dropped connection is tried once more (safe: every order is
+ * locked and re-checked, so nobody gets it twice). If it still fails, the error
+ * carries `partial` (what went so far) and the screen offers to continue.
+ * Resolves { sent, failed, skipped, sentIds, stoppedFor: '' | 'no_balance' | 'night' }.
+ */
+export const ASK_ALL_BATCH = 10;
+export async function askAllReviews(slug, pin, orderIds, lang, onProgress) {
+  const hashed = await hashPin(pin);
+  const sum = { sent: 0, failed: 0, skipped: 0, sentIds: [], stoppedFor: '' };
+  let left = [...orderIds];
+  while (left.length) {
+    const batch = left.slice(0, ASK_ALL_BATCH);
+    let data = null;
+    let error = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      ({ data, error } = await supabase.functions.invoke('review-asks-now', {
+        body: { slug, hashedPin: hashed, order_ids: batch, lang },
+      }));
+      if (!error || data?.error) break;          // answered, or refused on purpose: no retry
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    if (error || data?.error) {
+      const why = data?.error || 'Sending stopped: the connection dropped.';
+      throw Object.assign(new Error(sum.sent > 0 ? `${why} ${sum.sent} sent so far.` : why), { partial: sum });
+    }
+    left = left.slice(ASK_ALL_BATCH);
+    const ids = data.sent_ids || [];
+    sum.sent += Number(data.sent) || 0;
+    sum.failed += Number(data.failed) || 0;
+    sum.skipped += Number(data.skipped) || 0;
+    sum.sentIds.push(...ids);
+    onProgress?.({ sent: sum.sent, failed: sum.failed, sentIds: ids });
+    if (data.reasons?.no_balance) { sum.stoppedFor = 'no_balance'; break; }
+    if (data.reasons?.night) { sum.stoppedFor = 'night'; break; }
+  }
+  return sum;
+}
+
 /** Public reply under a review. An empty reply removes it. */
 export async function replyToReview(slug, pin, reviewId, reply) {
   const hashed = await hashPin(pin);

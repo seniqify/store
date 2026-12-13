@@ -15,6 +15,10 @@ import { applyTheme }   from './utils/theme';
 import { I18nProvider } from './i18n/I18nContext';
 import { hostMode }     from './utils/hostMode';
 import { pocketlinkTarget } from './utils/customDomainRoutes';
+import { isCrmHost, CRM_ORIGIN } from './crm/crmHost.js';
+import { isAdminHost } from './admin/adminHost.js';
+import { planPaused } from '../shared/plan-stage.mjs';
+import { whatsappLink } from './utils/theme';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
 const Landing    = lazy(() => import('./pages/Landing'));
@@ -24,7 +28,8 @@ const Checkout   = lazy(() => import('./pages/Checkout'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
 const ManageStore = lazy(() => import('./pages/ManageStore'));
 const Marketplace = lazy(() => import('./pages/Marketplace'));
-const SalesHub   = lazy(() => import('./pages/SalesHub'));
+const CrmApp     = lazy(() => import('./crm/CrmApp'));
+const AdminApp   = lazy(() => import('./admin/AdminApp'));
 const Console    = lazy(() => import('./pages/Console'));
 const Terms      = lazy(() => import('./pages/Terms'));
 const Privacy    = lazy(() => import('./pages/Privacy'));
@@ -32,6 +37,10 @@ const DataDeletion = lazy(() => import('./pages/DataDeletion'));
 const OrderTracking = lazy(() => import('./pages/OrderTracking'));
 const CartRestore = lazy(() => import('./pages/CartRestore'));
 const OfferLink = lazy(() => import('./pages/OfferLink'));
+// Restaurants: the table page an NFC card opens, the kitchen screen, the bill.
+const TablePage   = lazy(() => import('./pages/TablePage'));
+const KitchenPage = lazy(() => import('./pages/KitchenPage'));
+const DineBill    = lazy(() => import('./pages/DineBill'));
 const NotFound   = lazy(() => import('./pages/NotFound'));
 const StoreNotFound = lazy(() => import('./pages/StoreNotFound'));
 
@@ -173,7 +182,9 @@ function BusinessShell({ slug } = {}) {
   }, [businessSlug]);
 
   if (loading)  return <LoadingScreen />;
-  if (notFound) return slug ? <StoreNotFound /> : <NotFound slug={businessSlug} />;
+  if (notFound || config?.adminStatus === 'deleted') return slug ? <StoreNotFound /> : <NotFound slug={businessSlug} />;
+  // Paused in Admin, or the plan ended more than 30 days ago (shared/plan-stage.mjs).
+  if (config?.adminStatus === 'paused' || planPaused(config)) return <ShopClosed config={config} />;
 
   return (
     <BusinessProvider config={config}>
@@ -195,6 +206,49 @@ function BusinessShell({ slug } = {}) {
   );
 }
 
+// A shop that is not taking orders: paused in PocketLink Admin, or its plan
+// ended more than 30 days ago. No products, no ordering; the customer can still
+// reach the shop on WhatsApp (mockup Kvqoukw2tSsNZ2khNRNkSJ, "Closed").
+function ShopClosed({ config }) {
+  const name = config?.businessName || 'This shop';
+  const color = config?.theme?.primary || '#15803d';
+  const wa = config?.whatsappNumber ? whatsappLink(config.whatsappNumber, config.businessName, config.waMessage) : null;
+  return (
+    <div className="min-h-screen bg-[#f8fafc] flex flex-col">
+      <div className="w-full max-w-md mx-auto flex-1 flex flex-col">
+        <div className="h-[150px] relative" style={{ background: color }}>
+          <span className="absolute left-5 -bottom-[34px] w-[72px] h-[72px] rounded-[20px] bg-white border-4 border-white shadow-lg flex items-center justify-center overflow-hidden text-3xl font-extrabold" style={{ color }}>
+            {config?.logo ? <img src={config.logo} alt="" className="w-full h-full object-contain" /> : (config?.logoEmoji || name.charAt(0).toUpperCase())}
+          </span>
+        </div>
+        <div className="px-5 pt-[46px]">
+          <h1 className="text-[22px] font-extrabold text-gray-900 tracking-tight">{name}</h1>
+          {config?.tagline && <p className="mt-1 text-sm text-gray-500">{config.tagline}</p>}
+        </div>
+        <div className="mx-5 mt-6 bg-white border border-gray-200 rounded-[20px] px-5 py-6 text-center flex flex-col items-center gap-2.5">
+          <span className="w-14 h-14 rounded-full bg-gray-100 flex items-center justify-center">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          </span>
+          <h2 className="text-xl font-extrabold text-gray-900">Closed for now</h2>
+          <p className="text-[14.5px] leading-relaxed text-gray-600">
+            This shop isn’t taking orders on this page right now.{wa ? ' You can still message them on WhatsApp.' : ' Please check again later.'}
+          </p>
+          {wa && (
+            <a href={wa} target="_blank" rel="noopener noreferrer"
+              className="mt-2 w-full h-[50px] rounded-[14px] bg-[#25d366] text-white text-[15.5px] font-extrabold flex items-center justify-center gap-2">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M21 12a9 9 0 0 1-13.3 7.9L3 21l1.2-4.5A9 9 0 1 1 21 12z" /></svg>
+              Chat on WhatsApp
+            </a>
+          )}
+        </div>
+        <div className="mt-auto p-5 text-center text-[12.5px] text-gray-500">
+          Powered by <b className="text-emerald-700">PocketLink</b>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Reset scroll to the top on every route change. Without this, navigating from
 // a link low on the page (e.g. the demo cards near the footer) keeps the old
 // scroll position and drops you at the bottom of the next page.
@@ -213,6 +267,21 @@ function ScrollToTop() {
 // that still reaches the SPA on that host bounces to the same path on main.
 const MAIN_ORIGIN   = 'https://www.pocketlink.store';
 const isMarketHost  = typeof window !== 'undefined' && window.location.hostname.startsWith('market.');
+
+// ── Sales CRM ─────────────────────────────────────────────────────────────────
+// crm.pocketlink.store renders ONLY the CRM (the edge middleware sends every
+// page there to the SPA). The retired Hub at /hub now opens the CRM.
+const isCrm = typeof window !== 'undefined' && isCrmHost(window.location.hostname);
+// admin.pocketlink.store renders ONLY PocketLink Admin (same edge handling as the CRM).
+const isAdmin = typeof window !== 'undefined' && isAdminHost(window.location.hostname);
+
+function HubMoved() {
+  useEffect(() => {
+    const onMain = /(^|\.)pocketlink\.store$/.test(window.location.hostname);
+    window.location.replace(onMain ? `${CRM_ORIGIN}/` : '/crm/');
+  }, []);
+  return <PageLoader />;
+}
 
 function ToMainSite() {
   const { pathname, search } = useLocation();
@@ -272,6 +341,14 @@ export default function App() {
             <MerchantRoutes slug={HOST.slug} />
           ) : HOST.mode === 'invalid' ? (
             <DomainUnavailable />
+          ) : isCrm ? (
+            <Routes>
+              <Route path="/*" element={<CrmApp base="" />} />
+            </Routes>
+          ) : isAdmin ? (
+            <Routes>
+              <Route path="/*" element={<AdminApp base="" />} />
+            </Routes>
           ) : isMarketHost ? (
             <Routes>
               <Route path="*" element={<ToMainSite />} />
@@ -298,10 +375,20 @@ export default function App() {
             {/* "Shop now" in a WhatsApp offer (counts opens and orders). */}
             <Route path="/o/:token"              element={<OfferLink />} />
             <Route path="/review/:token"         element={<ReviewInvite />} />
-            <Route path="/hub"                   element={<SalesHub />} />
+            {/* A restaurant table's bill (the guest gets the link once paid). */}
+            <Route path="/bill/:token"           element={<DineBill />} />
+            {/* The Sales CRM (crm.pocketlink.store). /crm/* on the main site
+                serves it too, for preview builds; the old Hub sends people there. */}
+            <Route path="/crm/*"                 element={<CrmApp base="/crm" />} />
+            <Route path="/admin/*"              element={<AdminApp base="/admin" />} />
+            <Route path="/hub"                   element={<HubMoved />} />
             <Route path="/console"               element={<Console />} />
             <Route path="/demo/:demoSlug"        element={<ErrorBoundary><DemoShell /></ErrorBoundary>} />
             <Route path="/:businessSlug/manage"  element={<ErrorBoundary><ManageStore /></ErrorBoundary>} />
+            {/* Restaurants: the NFC card / QR on a table opens /{slug}/t/{table}-{code};
+                the kitchen tablet opens /{slug}/kitchen (kitchen PIN). */}
+            <Route path="/:businessSlug/t/:tableKey" element={<ErrorBoundary><TablePage /></ErrorBoundary>} />
+            <Route path="/:businessSlug/kitchen" element={<ErrorBoundary><KitchenPage /></ErrorBoundary>} />
             {/* Product page — same BusinessShell element so the store + cart stay
                 mounted (the detail opens as a view inside it, driven by :productId). */}
             <Route path="/:businessSlug/p/:productId" element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />

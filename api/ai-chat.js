@@ -6,6 +6,7 @@
 //
 // Requires the ANTHROPIC_API_KEY environment variable to be set in Vercel.
 import Anthropic from '@anthropic-ai/sdk';
+import { planWorks } from '../shared/plan-stage.mjs';
 
 const SB   = 'https://uoyqbexemoheipwrtkcz.supabase.co';
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVveXFiZXhlbW9oZWlwd3J0a2N6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk2OTYzMTksImV4cCI6MjA5NTI3MjMxOX0.LWkT6EUVGuUIUE38XYGcfmn8DgAKMz3JC20bxuTCcx0';
@@ -32,7 +33,7 @@ async function loadStore(slug) {
 function aiEnabled(config) {
   if (config?.plan !== 'premium') return false;
   const exp = config?.planExpiresAt;
-  return exp ? new Date(exp).getTime() > Date.now() : false;
+  return exp ? planWorks(config) /* runs, or ended under 7 days ago (grace) */ : false;
 }
 
 function priceLabel(p) {

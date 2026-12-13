@@ -50,7 +50,7 @@ export function buildOrderRow(customerDetails = {}, cart = [], config = {}, coup
     pincode:        String(customerDetails.pincode || '').replace(/\D/g, '').slice(0, 6),
     payment_method: customerDetails.paymentMethod || '',
     notes:          [customerDetails.notes || '', couponNote].filter(Boolean).join(' · '),
-    items:          cart.map((i) => ({ productId: lineProductId(i), name: i.name, price: i.price, qty: i.qty, variant: i.variant || null, size: i.size || null, unit: i.unit || null })),
+    items:          cart.map((i) => ({ productId: lineProductId(i), name: i.name, price: i.price, qty: i.qty, variant: i.variant || null, size: i.size || null, unit: i.unit || null, ...(i.free ? { free: true, offer: i.offerName || null } : {}), ...(i.gift ? { gift: true } : {}) })),
     item_count:     cart.reduce((s, i) => s + i.qty, 0),
     subtotal, tax, shipping, packaging, cod_fee: codFee, total: netTotal,
     status:         'new',
@@ -125,7 +125,7 @@ export async function saveAbandonedCheckout(customerDetails = {}, cart = [], con
       destination:    customerDetails.destination || '',
       payment_method: '',
       notes:          '🛒 abandoned checkout',
-      items:          cart.map((i) => ({ productId: lineProductId(i), name: i.name, price: i.price, qty: i.qty, variant: i.variant || null, size: i.size || null, unit: i.unit || null })),
+      items:          cart.map((i) => ({ productId: lineProductId(i), name: i.name, price: i.price, qty: i.qty, variant: i.variant || null, size: i.size || null, unit: i.unit || null, ...(i.free ? { free: true, offer: i.offerName || null } : {}), ...(i.gift ? { gift: true } : {}) })),
       item_count:     cart.reduce((s, i) => s + i.qty, 0),
       subtotal, tax, shipping, total,
       status:         'abandoned',
@@ -299,6 +299,33 @@ export async function switchOrderToCod(slug, pin, orderId) {
   } catch {
     return false;
   }
+}
+
+/** Owner-only (PIN-checked): mark parcels uploaded on the India Post portal as
+ *  shipped. items: [{ order_id, barcode }]. Resolves { shipped, skipped: [{ order_id, reason }] }. */
+export async function indiaPostMarkShipped(slug, pin, items) {
+  const hashed = await hashPin(pin);
+  const { data, error } = await supabase.rpc('indiapost_mark_shipped', { p_slug: slug, p_hashed_pin: hashed, p_items: items });
+  if (error) throw new Error(error.message || 'Could not mark them shipped.');
+  return data;
+}
+
+/** Owner-only: an India Post parcel was delivered ('delivered') or came back ('returned'). */
+export async function indiaPostSetState(slug, pin, orderId, state) {
+  const hashed = await hashPin(pin);
+  const { data, error } = await supabase.rpc('indiapost_set_state', { p_slug: slug, p_hashed_pin: hashed, p_order_id: orderId, p_state: state });
+  if (error) throw new Error(error.message || 'Could not save it.');
+  return data;
+}
+
+/** Owner-only: the shop (or its delivery boy) delivered it. Marks it delivered
+ *  and saves what the delivery cost (null = leave as is), so profit counts it.
+ *  A COD order turns paid by the existing order triggers. */
+export async function markSelfDelivered(slug, pin, orderId, cost) {
+  const hashed = await hashPin(pin);
+  const { data, error } = await supabase.rpc('mark_self_delivered', { p_slug: slug, p_hashed_pin: hashed, p_order_id: orderId, p_cost: cost });
+  if (error) throw new Error(error.message || 'Could not mark it delivered.');
+  return data;
 }
 
 /** Owner-only: mark an order paid / unpaid (PIN-checked server-side). */

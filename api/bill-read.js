@@ -8,6 +8,7 @@
 // Owner-only: the store PIN is checked first (verify_store_pin, throttled per
 // IP and per store), then the plan. Requires ANTHROPIC_API_KEY.
 import Anthropic from '@anthropic-ai/sdk';
+import { planWorks } from '../shared/plan-stage.mjs';
 import { SB, ANON } from './meta/_meta.js';
 import { cleanSlug, cleanHashedPin, clientIp, verifyOwnerPin } from './domains/_auth.js';
 
@@ -30,7 +31,7 @@ function isPaid(config) {
   const plan = config?.plan;
   if (!plan || plan === 'free') return false;
   const exp = config?.planExpiresAt;
-  return exp ? new Date(exp).getTime() > Date.now() : true;
+  return exp ? planWorks(config) /* runs, or ended under 7 days ago (grace) */ : true;
 }
 
 function imageBlock(image) {

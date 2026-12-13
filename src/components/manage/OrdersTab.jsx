@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef, useMemo, useDeferredValue, memo } from 'react';
 import {
   RefreshCw, Phone, MessageCircle, MapPin, Clock, ShoppingBag, Printer, Check, Truck, CalendarDays, MoreHorizontal, Search, X, Star,
-  Bike, Link2, RotateCcw, AlertTriangle, CheckCircle2,
+  Bike, Link2, RotateCcw, AlertTriangle, CheckCircle2, ShieldAlert,
 } from 'lucide-react';
-import { fetchOrders, setOrderStatus, setOrderPaid } from '../../utils/orderService';
+import { fetchOrders, setOrderStatus, setOrderPaid, markSelfDelivered } from '../../utils/orderService';
 import { shipmentOp } from '../../utils/shippingConnect';
 import ShipBookModal from './ShipBookModal';
+import { IndiaPostParcel } from './IndiaPostSheet';
 import { formatINR } from '../../utils/currency';
 import { openDeliverySlip } from '../../utils/deliverySlip';
 import { unitCostForItem } from '../../utils/variants';
@@ -15,12 +16,15 @@ import {
 } from '../../utils/ordersView';
 import { LIST_PAGE_SIZE } from '../../utils/listPage';
 import { createPaymentLink, paymentLinkMessage } from '../../utils/paymentLinks';
+import { customerHistory, rtoRisk, RTO_DEFAULTS } from '../../utils/rtoRisk';
+import { prepayDiscount } from '../../utils/deliveryTools';
 import { createReviewInvite } from '../../utils/reviewService';
 import { reviewLink, reviewInviteMessage } from '../../utils/reviewShape';
 import {
   STAGE_TABS, orderStage, stageTab, tabCounts, orderSteps, nextStep, needsCallFirst, courierProgress, paymentChip,
 } from '../../utils/orderCard';
-import { BUCKET_META, courierInfo } from '../../utils/deliveryStatus';
+import { BUCKET_META, courierInfo, classifyBucket } from '../../utils/deliveryStatus';
+import { openPendingTab, showPdfIn, showLinkIn, closeTab } from '../../utils/openPdf';
 
 // Two vocabularies over the same rows: product stores see Orders (delivery
 // lifecycle); service stores see Leads (inquiry lifecycle). Same status keys in
@@ -93,22 +97,30 @@ const NO_RIDERS = [];
 const NO_PAY_INFO = {};
 const NO_STORE = {};
 
-export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE }) {
+export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false }) {
   const leads   = mode === 'leads';
+  // Delivery → Ship: the same cards, only the orders still to send.
+  const shipOnly = mode === 'ship';
   const STATUS  = leads ? STATUS_LEADS : STATUS_ORDERS;
   const FILTERS = leads ? FILTERS_LEADS : FILTERS_ORDERS;
   const noun    = leads ? 'lead' : 'order';
 
   const [orders,     setOrders]     = useState(null);   // null = loading
   // The list always opens on All (founder, 2026-10-05); the stage tabs narrow it.
-  const [filter,     setFilter]     = useState('all');
+  const [filter,     setFilter]     = useState(shipOnly ? 'to_ship' : 'all');
   const [query,      setQuery]      = useState('');     // find one customer / order fast
   // The box shows every letter at once; the list follows a beat behind, so
   // filtering hundreds of cards never holds up the typing.
   const searchText = useDeferredValue(query);
+  // Text typed in the dashboard's own search box lands here (once per hand-off).
+  const [seedSeen, setSeedSeen] = useState(null);
+  if (searchSeed?.q && searchSeed !== seedSeen) { setSeedSeen(searchSeed); setQuery(searchSeed.q); }
   const [dateFilter, setDateFilter] = useState('all');  // all | today | yesterday | 'YYYY-MM-DD'
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [busy,       setBusy]       = useState(false);
+  // Computer (wide): the order open on the right of the list.
+  const [selectedId, setSelectedId] = useState(null);
+  const [acceptingAll, setAcceptingAll] = useState(false);
   // Cards drawn, for one view of the list: a new search or chip starts again at
   // the first page; a refresh keeps what the seller already opened.
   const [more,       setMore]       = useState({ view: '', n: LIST_PAGE_SIZE });
@@ -169,15 +181,33 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
 
   // Stable across renders, so the memoised cards below are not redrawn on
   // every keystroke of the search just because these were remade.
+  // The one place this screen writes a status: the merchant's own action (a card
+  // button, or "Accept all" below, which is the same action for many orders).
+  const saveStatus = useCallback(async (id, status) => { await setOrderStatus(slug, pin, id, status); }, [slug, pin]);
+
   const changeStatus = useCallback(async (id, status) => {
     setBusy(true);
     setOrders((os) => os.map((o) => (o.id === id ? { ...o, status } : o)));
-    await setOrderStatus(slug, pin, id, status);
+    await saveStatus(id, status);
     setBusy(false);
     // The database fills in what follows from a status (orders_payment_automation:
     // delivered COD -> paid, delivered_at), so read the row back.
     if (!leads) refresh();
-  }, [slug, pin, leads, refresh]);
+  }, [saveStatus, leads, refresh]);
+
+  // "Accept all": the same plain status change as each card's Accept (no
+  // message is sent by itself), for every new order that is a real sale.
+  // Pay-online orders the buyer never paid ("not paid") are left alone.
+  const acceptAll = useCallback(async (ids) => {
+    if (!ids.length) return;
+    setAcceptingAll(true);
+    setBusy(true);
+    setOrders((os) => os.map((o) => (ids.includes(o.id) ? { ...o, status: 'confirmed' } : o)));
+    for (const id of ids) await saveStatus(id, 'confirmed');
+    setBusy(false);
+    setAcceptingAll(false);
+    refresh();
+  }, [saveStatus, refresh]);
 
   const markPaid = useCallback(async (id, paid) => {
     setBusy(true);
@@ -197,6 +227,13 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
     unpaidCount: countUnpaid(orders || [], { leads }),
     dateCounts: dayCounts(orders || []),
   }), [orders, leads]);
+
+  // RTO protection reads each customer's history at this shop.
+  // One reading per list (not per render), so the memoised cards stay put while typing.
+  const risks = useMemo(() => {
+    const history = customerHistory(orders || []);
+    return new Map((orders || []).map((o) => [o.id, rtoRisk(o, history, rto)]));
+  }, [orders, rto]);
 
   // Date filtering - collapse the endless list to a single day. Keys are the
   // MERCHANT's civil date (Asia/Kolkata), so "Today" means their today wherever
@@ -249,6 +286,25 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   const pageRows  = filtered.slice(0, visible);
   const remaining = filtered.length - pageRows.length;
 
+  // New orders that are real sales, for "Accept all".
+  const acceptable = leads || shipOnly ? [] : (orders || []).filter((o) => o.status === 'new' && orderStage(o) === 'to_ship');
+  // The order open on the right (computer): the one picked, else the first shown.
+  const selected = wide ? (pageRows.find((o) => o.id === selectedId) || pageRows[0] || null) : null;
+  const cardFor = (o) => (leads
+    ? <LeadCard key={o.id} o={o} busy={busy} themeColor={themeColor} slug={slug} pin={pin}
+                storeName={storeName} onStatus={changeStatus} onPaid={markPaid} leads riders={riders} payInfo={payInfo} store={store} />
+    : <OrderCard key={o.id} o={o} busy={busy} themeColor={themeColor} slug={slug} pin={pin} now={loadedAt}
+                 storeName={storeName} onStatus={changeStatus} onPaid={markPaid} riders={riders} payInfo={payInfo} store={store}
+                 risk={risks.get(o.id)} rto={rto} onChanged={refresh} />);
+  // The list grouped by the shop's own day, newest first (rows are already in order).
+  const dayGroups = [];
+  for (const o of wide ? pageRows : []) {
+    const k = orderDayKey(o.created_at);
+    const g = dayGroups[dayGroups.length - 1];
+    if (g && g.key === k) g.rows.push(o); else dayGroups.push({ key: k, rows: [o] });
+  }
+  const dayLabel = (k) => (k === todayKey ? 'Today' : k === yestKey ? 'Yesterday' : k ? prettyDate(k) : 'Earlier');
+
   // ── Loading ──
   if (orders === null) {
     return (
@@ -273,7 +329,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
             {leads
               ? <MessageCircle size={18} style={{ color: themeColor }} />
               : <ShoppingBag size={18} style={{ color: themeColor }} />}
-            {leads ? 'Leads' : 'Orders'}
+            {leads ? 'Leads' : shipOnly ? 'To ship' : 'Orders'}
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
             {orders.length === 0 ? `No ${noun}s yet`
@@ -292,6 +348,20 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
           <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> Refresh
         </button>
       </div>
+
+      {/* New orders waiting: accept them in one go */}
+      {acceptable.length > 0 && (
+        <div className="flex items-center gap-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5">
+          <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse flex-shrink-0" />
+          <p className="flex-1 min-w-0 text-sm font-bold text-amber-900">
+            {acceptable.length} new {acceptable.length === 1 ? 'order' : 'orders'} waiting to be accepted
+          </p>
+          <button type="button" disabled={acceptingAll || busy} onClick={() => acceptAll(acceptable.map((o) => o.id))}
+            className="h-8 px-3 rounded-lg bg-amber-600 text-white text-[13px] font-bold hover:bg-amber-700 active:scale-[0.98] transition disabled:opacity-60 flex-shrink-0">
+            {acceptingAll ? 'Accepting…' : `Accept all ${acceptable.length}`}
+          </button>
+        </div>
+      )}
 
       {/* Empty state */}
       {orders.length === 0 ? (
@@ -332,7 +402,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
 
           {/* Chips are hidden while searching — a search overrides them, so leaving
               them looking active would misrepresent what the list is showing. */}
-          {!searching && (<>
+          {!searching && !shipOnly && (<>
           {/* Date filter — Today / Yesterday / pick any day, so the list isn't endless */}
           <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-1 px-1">
             {[
@@ -425,14 +495,41 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
               : 'Orders move by themselves: the buyer confirms on WhatsApp, the courier updates delivery, and delivered cash-on-delivery turns Paid.'}
           </p>
 
-          {/* Order / lead cards */}
+          {/* Computer: the list on the left, the open order on the right */}
+          {wide && pageRows.length > 0 && (
+            <div className="grid grid-cols-[minmax(0,1fr)_440px] gap-5 items-start">
+              <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
+                {dayGroups.map((g) => (
+                  <div key={g.key || 'earlier'}>
+                    <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 flex justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500">{dayLabel(g.key)}</span>
+                      <span className="text-[12px] font-semibold text-gray-500">{g.rows.length} {g.rows.length === 1 ? noun : `${noun}s`}</span>
+                    </div>
+                    {g.rows.map((o) => (
+                      <OrderRow key={o.id} o={o} active={selected?.id === o.id} themeColor={themeColor}
+                                leads={leads} STATUS={STATUS} onPick={() => setSelectedId(o.id)} />
+                    ))}
+                  </div>
+                ))}
+                {remaining > 0 && (
+                  <div className="p-3 text-center border-t border-gray-100">
+                    <button type="button" onClick={() => setMore({ view, n: visible + LIST_PAGE_SIZE })}
+                      className="px-5 py-2.5 rounded-xl bg-white border border-gray-200 text-sm font-bold text-gray-800 hover:bg-gray-50 active:scale-[0.98] transition">
+                      Show {Math.min(LIST_PAGE_SIZE, remaining)} more
+                    </button>
+                    <p className="text-xs text-gray-400 mt-1.5">Showing {pageRows.length} of {filtered.length} {noun}s</p>
+                  </div>
+                )}
+              </div>
+              <div className="sticky top-[88px] max-h-[calc(100vh-104px)] overflow-y-auto rounded-2xl">
+                {selected && cardFor(selected)}
+              </div>
+            </div>
+          )}
+
+          {/* Phone (and narrow screens): one card after another */}
           <div className="space-y-3">
-            {pageRows.map((o) => (leads
-              ? <LeadCard key={o.id} o={o} busy={busy} themeColor={themeColor} slug={slug} pin={pin}
-                          storeName={storeName} onStatus={changeStatus} onPaid={markPaid} leads riders={riders} payInfo={payInfo} store={store} />
-              : <OrderCard key={o.id} o={o} busy={busy} themeColor={themeColor} slug={slug} pin={pin} now={loadedAt}
-                           storeName={storeName} onStatus={changeStatus} onPaid={markPaid} riders={riders} payInfo={payInfo} store={store} />
-            ))}
+            {!wide && pageRows.map(cardFor)}
             {/* The searching case already has its own message above the list. */}
             {filtered.length === 0 && !searching && (
               <p className="text-center text-sm text-gray-400 py-8">
@@ -445,7 +542,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
             )}
 
             {/* A page size, never a cap: every order is one tap away. */}
-            {remaining > 0 && (
+            {!wide && remaining > 0 && (
               <div className="flex flex-col items-center gap-2 pt-1">
                 <button type="button"
                   onClick={() => setMore({ view, n: visible + LIST_PAGE_SIZE })}
@@ -463,6 +560,116 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   );
 }
 
+// ── Computer list row ───────────────────────────────────────────────────────
+// One line per order in the left-hand list; the full card opens on the right.
+const ROW_STAGE = {
+  new:        { label: 'New',        color: '#b45309', bg: '#fef3c7' },
+  to_ship:    { label: 'To ship',    color: '#047857', bg: '#d1fae5' },
+  not_paid:   { label: 'Not paid',   color: '#4b5563', bg: '#f3f4f6' },
+  on_the_way: { label: 'On the way', color: '#4338ca', bg: '#e0e7ff' },
+  delivered:  { label: 'Delivered',  color: '#1d4ed8', bg: '#dbeafe' },
+  returned:   { label: 'Returned',   color: '#b91c1c', bg: '#fee2e2' },
+  cancelled:  { label: 'Cancelled',  color: '#4b5563', bg: '#f3f4f6' },
+};
+const PAY_TONE = { paid: 'text-emerald-700', due: 'text-amber-700', bad: 'text-red-700', muted: 'text-gray-500' };
+
+const OrderRow = memo(function OrderRow({ o, active, themeColor, leads, STATUS, onPick }) {
+  let st;
+  if (leads) {
+    const s = STATUS[o.status] || STATUS.new;
+    st = { label: s.label, color: '#374151', bg: '#f3f4f6' };
+  } else {
+    const stage = orderStage(o);
+    const key = o.status === 'new' && stage === 'to_ship' ? 'new' : stage === 'not_paid' ? 'not_paid' : stageTab(stage);
+    st = ROW_STAGE[key] || ROW_STAGE.to_ship;
+  }
+  const pay = paymentChip(o);
+  const payShort = pay.tone === 'paid' ? 'Paid' : pay.text.startsWith('COD') ? 'COD' : pay.text;
+  const items = Array.isArray(o.items)
+    ? o.items.map((i) => (i?.name ? `${i.name}${Number(i.qty) > 1 ? ` ×${i.qty}` : ''}${i.free ? ' (free)' : ''}` : '')).filter(Boolean).join(', ')
+    : '';
+  const ref = String(o.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase();
+  const name = o.customer_name?.trim() || 'Customer';
+  const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  return (
+    <button type="button" onClick={onPick} aria-current={active ? 'true' : undefined}
+      className={`w-full text-left grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 border-b border-gray-100 last:border-b-0 transition ${active ? '' : 'hover:bg-gray-50'}`}
+      style={active ? { background: `${themeColor}12`, boxShadow: `inset 3px 0 0 ${themeColor}` } : undefined}>
+      <span className="w-9 h-9 rounded-full grid place-items-center text-[13px] font-extrabold flex-shrink-0"
+            style={{ background: `${themeColor}1a`, color: themeColor }}>{initials}</span>
+      <span className="min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
+          <span className={`font-extrabold truncate ${o.status === 'cancelled' ? 'line-through text-gray-400' : 'text-gray-900'}`}>{name}</span>
+          <span className="text-[12px] text-gray-400 font-semibold flex-shrink-0">#{ref} · {timeAgo(o.created_at)}</span>
+        </span>
+        <span className="block text-[13px] text-gray-500 truncate">
+          {items || `${o.item_count || 0} items`}{o.destination ? ` · ${o.destination}` : ''}
+        </span>
+      </span>
+      <span className="flex flex-col items-end gap-1">
+        <span className="font-extrabold tabular-nums text-gray-900">{formatINR(Number(o.total) || 0)}</span>
+        <span className="flex items-center gap-1.5">
+          {!leads && <span className={`text-[11px] font-bold ${PAY_TONE[pay.tone] || 'text-gray-500'}`}>{payShort}</span>}
+          <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-bold whitespace-nowrap" style={{ background: st.bg, color: st.color }}>
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: st.color }} />{st.label}
+          </span>
+        </span>
+      </span>
+    </button>
+  );
+});
+
+// The couriers this store has connected (Settings → Shipping), offered in Book courier.
+const connectedCouriers = (store) => ['shadowfax', 'delhivery'].filter((c) => store?.shipping?.[c]);
+
+// "Deliver it yourself" (founder, 2026-11-27: opening WhatsApp was annoying):
+// mark it delivered right here and note what the delivery cost (delivery boy,
+// petrol), so profit counts it like a courier charge. The last amount is
+// remembered on this device. Sending the address to the delivery boy on
+// WhatsApp stays one tap away for orders that are not delivered yet.
+const OWN_COST_KEY = (slug) => `pl_own_delivery_cost_${slug}`;
+function OwnDeliveryPanel({ o, slug, pin, themeColor, isCod, totalStr, riderHref, onDispatched, onDone, onClose, title = 'Delivered it yourself?' }) {
+  const [cost, setCost] = useState(() => { try { return localStorage.getItem(OWN_COST_KEY(slug)) || ''; } catch { return ''; } });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const unpaidCod = isCod && !o.paid;
+  const save = async () => {
+    setBusy(true); setErr('');
+    try {
+      await markSelfDelivered(slug, pin, o.id, cost === '' ? null : Number(cost));
+      try { if (cost !== '') localStorage.setItem(OWN_COST_KEY(slug), String(cost)); } catch { /* private mode */ }
+      onDone?.();
+    } catch (e) {
+      setErr(e.message || 'Could not mark it delivered.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2.5">
+      <p className="text-[14px] font-extrabold text-gray-900">{title}</p>
+      <div>
+        <label htmlFor={`own-cost-${o.id}`} className="block text-[12px] font-bold text-gray-700 mb-1">Delivery cost (₹) <span className="font-normal text-gray-400">optional</span></label>
+        <input id={`own-cost-${o.id}`} inputMode="decimal" value={cost} placeholder="e.g. 40"
+          onChange={(e) => setCost(e.target.value.replace(/[^0-9.]/g, '').slice(0, 7))}
+          className="w-full h-11 rounded-xl border border-gray-200 bg-white px-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-gray-200" />
+        <p className="text-[11px] text-gray-500 mt-1">What this delivery cost you: delivery boy, petrol. Counted in your profit.</p>
+      </div>
+      {unpaidCod && <p className="text-[12px] font-semibold text-amber-800">{totalStr} cash collected: it is marked received too.</p>}
+      <div className="flex gap-2">
+        <button type="button" disabled={busy} onClick={save}
+          className="flex-1 h-11 rounded-xl text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50" style={{ backgroundColor: themeColor }}>
+          <Check size={16} /> {busy ? 'Saving…' : unpaidCod ? `Delivered · ${totalStr} collected` : 'Mark delivered'}
+        </button>
+        <button type="button" disabled={busy} onClick={onClose} className="h-11 px-3 rounded-xl border border-gray-200 bg-white text-[13px] font-semibold text-gray-600">Cancel</button>
+      </div>
+      {riderHref && (
+        <a href={riderHref} target="_blank" rel="noopener noreferrer" onClick={onDispatched}
+          className="block text-[12px] font-semibold text-gray-600 underline underline-offset-2">Not delivered yet? Send the address to your delivery boy on WhatsApp</a>
+      )}
+      {err && <p className="text-[12px] text-red-600 font-semibold">{err}</p>}
+    </div>
+  );
+}
+
 // One-tap dispatch: prefilled WhatsApp to the store's delivery boy (set in
 // Settings). Without a saved number it opens WhatsApp's chat picker instead.
 function riderLink(o, storeName, phone, riderPhone) {
@@ -471,7 +678,7 @@ function riderLink(o, storeName, phone, riderPhone) {
     `👤 ${o.customer_name || 'Customer'}${phone ? ` · +91 ${phone}` : ''}`,
     `📍 ${o.destination || 'Address on order'}`,
     Array.isArray(o.items) && o.items.length
-      ? `🛍️ ${o.items.map((it) => `${it.qty}× ${it.name}`).join(', ')}`
+      ? `🛍️ ${o.items.map((it) => `${it.qty}× ${it.name}${it.free ? ' (free)' : ''}`).join(', ')}`
       : `🛍️ ${o.item_count} item${o.item_count === 1 ? '' : 's'}`,
     o.payment_method === 'cod'
       ? `💰 COLLECT ₹${Number(o.total).toLocaleString('en-IN')} (cash on delivery)`
@@ -780,8 +987,9 @@ const LeadCard = memo(function LeadCard({ o, busy, themeColor, slug, pin, storeN
           <div key={i} className="flex items-center justify-between gap-3 text-xs py-0.5">
             <span className="truncate text-gray-600">
               {leads ? '💼 ' : ''}{it.name}{it.variant ? ` (${it.variant})` : it.size ? ` (${it.size})` : ''}{leads ? '' : ` × ${it.qty}`}
+              {it.free && <b className="ml-1 text-orange-700">{it.gift ? '· free gift' : '· free'}</b>}
             </span>
-            {!leads && <span className="tabular-nums flex-shrink-0 font-semibold text-gray-700">{formatINR((it.price || 0) * (it.qty || 0))}</span>}
+            {!leads && <span className="tabular-nums flex-shrink-0 font-semibold text-gray-700">{it.free ? <b className="text-orange-700">FREE</b> : formatINR((it.price || 0) * (it.qty || 0))}</span>}
           </div>
         ))}
         {leads && <p className="text-[11px] text-gray-400 mt-1">{o.item_count} service{o.item_count === 1 ? '' : 's'} requested</p>}
@@ -843,7 +1051,10 @@ const LeadCard = memo(function LeadCard({ o, busy, themeColor, slug, pin, storeN
         )}
 
         {!leads && (store.shipping?.delhivery || store.shipping?.shadowfax) && o.destination && !/pickup/i.test(o.destination) && o.status !== 'cancelled' && (
-          <ShipBlock o={o} slug={slug} pin={pin} themeColor={themeColor} courier={o.courier || store.shipping?.courier} />
+          <ShipBlock o={o} slug={slug} pin={pin} themeColor={themeColor} courier={o.courier || store.shipping?.courier}
+            couriers={connectedCouriers(store)} riders={dispatchRiders} riderHref={riderWa}
+            products={store.products} boxG={store.boxWeightG}
+            onRider={() => onStatus(o.id, 'dispatched')} />
         )}
       </div>
 
@@ -939,8 +1150,10 @@ const LeadCard = memo(function LeadCard({ o, busy, themeColor, slug, pin, storeN
 // the loaded row until the list catches up; otherwise the row is the truth, so a
 // status the courier pushed in the background shows on the next refresh.
 function useShipment(o, slug, pin, courier) {
-  const isSfx = String(courier || '').toLowerCase() === 'shadowfax';
-  const cName = isSfx ? 'Shadowfax' : 'Delhivery';
+  const [bookedWith, setBookedWith] = useState(null);   // the courier picked in Book courier
+  const isSfx = String(bookedWith || courier || '').toLowerCase() === 'shadowfax';
+  const isIp = String(bookedWith || courier || '').toLowerCase() === 'indiapost';
+  const cName = isSfx ? 'Shadowfax' : isIp ? 'India Post' : 'Delhivery';
   const [over, setOver]     = useState(null);    // { awb, status } set by this card
   const [busy, setBusy]     = useState('');
   const [err, setErr]       = useState('');
@@ -955,11 +1168,27 @@ function useShipment(o, slug, pin, courier) {
     catch (e) { setErr(e.message || 'Something went wrong.'); }
     finally { setBusy(''); }
   }
-  const label  = () => run('label', async () => { const r = await shipmentOp(slug, pin, o.id, 'label'); if (r.labelUrl) window.open(r.labelUrl, '_blank', 'noopener'); });
+  // The tab opens AT THE TAP (a tab opened seconds later is blocked, and the
+  // PDF downloaded instead). A PDF sent back (Shadowfax) fills it in the
+  // browser's viewer to print; else the courier's link (Delhivery) does.
+  const label  = () => {
+    const tab = openPendingTab();
+    return run('label', async () => {
+      try {
+        const r = await shipmentOp(slug, pin, o.id, 'label');
+        if (r.labelPdf) showPdfIn(tab, r.labelPdf, `label-${awb || o.id}.pdf`);
+        else if (r.labelUrl) showLinkIn(tab, r.labelUrl);
+        else closeTab(tab);
+      } catch (e) {
+        closeTab(tab);
+        throw e;
+      }
+    });
+  };
   const track  = () => run('track', async () => { const r = await shipmentOp(slug, pin, o.id, 'track'); setOver({ awb, status: r.status || status }); });
   const cancel = () => { if (!window.confirm(`Cancel this ${cName} shipment?`)) return; run('cancel', async () => { const r = await shipmentOp(slug, pin, o.id, 'cancel'); if (r.cancelled) setOver({ awb: null, status: 'Cancelled' }); else setErr(`${cName} could not cancel it.`); }); };
-  const booked = (r) => { setOver({ awb: r.awb, status: r.status || 'Manifested' }); setPickup(r.pickup || null); setModal(false); };
-  return { isSfx, cName, awb, status, busy, err, modal, setModal, pickup, label, track, cancel, booked };
+  const booked = (r) => { setBookedWith(r.courier || null); setOver({ awb: r.awb, status: r.status || 'Manifested' }); setPickup(r.pickup || null); setModal(false); };
+  return { isSfx, cName, bookedWith, awb, status, busy, err, modal, setModal, pickup, label, track, cancel, booked };
 }
 
 const STAGE_PILL = {
@@ -985,15 +1214,16 @@ const NEXT_HINT = {
 // The order card: one next step (founder-approved mockup, 2026-10-05). Where the
 // order stands is read from what happened (src/utils/orderCard.js); the shop is
 // shown a button only when there is something for it to do.
-const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, storeName, onStatus, onPaid, riders = [], payInfo = {}, store = {}, now }) {
+const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, storeName, onStatus, onPaid, riders = [], payInfo = {}, store = {}, now, risk, rto = RTO_DEFAULTS, onChanged }) {
   const phone = (o.customer_phone || '').replace(/\D/g, '');
   const firstName = String(o.customer_name || '').trim().split(/\s+/)[0] || 'the customer';
   const [moreOpen, setMoreOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMsg, setLinkMsg]   = useState('');
 
+  const [ownOpen, setOwnOpen] = useState(false);   // "Deliver it yourself": delivered + delivery cost
   const ship = useShipment(o, slug, pin, o.courier || store.shipping?.courier);
-  const live = { ...o, awb: ship.awb, shipment_status: ship.status };
+  const live = { ...o, awb: ship.awb, shipment_status: ship.status, courier: ship.bookedWith || o.courier };
   const stage = orderStage(live);
   const pickupOrder = /pickup/i.test(o.destination || '');
   const courierConnected = Boolean(store.shipping?.delhivery || store.shipping?.shadowfax) && Boolean(o.destination) && !pickupOrder;
@@ -1021,6 +1251,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
     o.customer_confirmed_at && 'Buyer confirmed on WhatsApp',
     o.paid && (o.paid_via === 'razorpay' || o.paid_via === 'payment_link') && 'Paid online',
     o.paid && o.paid_via === 'cod_delivery' && ship.awb && `Cash collected by ${courierInfo(o.courier).name}`,
+    risk?.level === 'low' && stage === 'to_ship' && `Known customer · ${risk.earlier} earlier order${risk.earlier === 1 ? '' : 's'}`,
   ].filter(Boolean);
 
   async function sendPayLink() {
@@ -1042,6 +1273,45 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
     }
   }
 
+  // RTO protection: a risky cash-on-delivery order, before it ships.
+  const highRisk = risk?.level === 'high' && stage === 'to_ship';
+  const discount = Math.round(Number(rto.discount) || 0);
+  const canOfferPrepay = highRisk && canPayLink && discount > 0 && !o.prepay_discount && Number(o.total) - discount >= 1;
+  async function offerPrepay() {
+    const newTotal = Number(o.total) - discount;
+    if (!window.confirm(`Take ₹${discount} off and send ${firstName} a payment link for ₹${newTotal.toLocaleString('en-IN')}?\n\nThe ₹${discount} stays off even if they still pay cash.`)) return;
+    setLinkMsg(''); setLinkBusy(true);
+    // Open the tab inside the tap: browsers block window.open after an await.
+    const win = window.open('', '_blank');
+    if (win) win.opener = null;
+    try {
+      const d = await prepayDiscount(slug, pin, o.id, discount);
+      if (!d?.ok) throw new Error(d?.reason === 'not_allowed' ? 'Only an unpaid cash-on-delivery order that is not shipped can get this offer.' : 'Could not apply the discount.');
+      const r = await createPaymentLink(slug, pin, o.id);
+      if (r.paid) { if (win) win.close(); setLinkMsg('This order is already paid — tap Refresh.'); return; }
+      const text = `₹${discount} off if you pay online now! 🎁\n\n${paymentLinkMessage({ customerName: o.customer_name, storeName, total: d.total, url: r.url })}`;
+      const wa = `https://wa.me/91${phone}?text=${encodeURIComponent(text)}`;
+      if (win) win.location.href = wa; else window.location.href = wa;
+      onChanged?.();
+    } catch (e) {
+      if (win) win.close();
+      setLinkMsg(e.message || 'Could not create the payment link.');
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+  const holdBooking = highRisk && rto.hold && !o.customer_confirmed_at;
+  // The automatic WhatsApp confirmation did not go out (no Coins left, or the
+  // send failed): the shop can send the same confirm link from its own number.
+  const confirmMissed = stage === 'to_ship' && !o.customer_confirmed_at && (o.confirm_msg === 'skipped' || o.confirm_msg === 'failed');
+  const confirmSelfHref = confirmMissed && phone && o.confirm_token
+    ? `https://wa.me/91${phone}?text=${encodeURIComponent(`Hi ${firstName}, thank you for your order from ${storeName || 'our shop'} (${totalStr}). Please tap to confirm it: ${typeof window !== 'undefined' ? window.location.origin : 'https://www.pocketlink.store'}/confirm/${o.confirm_token}`)}`
+    : null;
+  const openBook = () => {
+    if (holdBooking && !window.confirm(`This cash-on-delivery order is high risk and ${firstName} has not confirmed it yet. Book it anyway?`)) return;
+    ship.setModal(true);
+  };
+
   const primaryCls = 'w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl text-[15px] font-bold text-white active:scale-[0.98] disabled:opacity-50';
   const altCls = 'w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white text-[13.5px] font-semibold text-gray-700 hover:bg-gray-50 active:scale-[0.98] disabled:opacity-50';
   // One action button. `main` = the card's single filled button.
@@ -1051,14 +1321,14 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
     const icon = main ? 17 : 15;
     switch (kind) {
       case 'book':
-        return <button type="button" onClick={() => ship.setModal(true)} className={cls} style={style}><Truck size={icon} /> Book {ship.cName}</button>;
+        return <button type="button" onClick={openBook} className={cls} style={style}><Truck size={icon} /> Book courier</button>;
       case 'rider':
+        if (ownOpen) return null;
         return (
-          <a href={riderWa(dispatchRiders.length === 1 ? dispatchRiders[0].phone : null)} target="_blank" rel="noopener noreferrer"
-             onClick={() => onStatus(o.id, 'dispatched')} className={cls} style={style}
-             title="Opens WhatsApp to your delivery boy with the address, and moves the order to On the way">
-            <Bike size={icon} /> {main ? 'Send to delivery boy' : 'Deliver it yourself'}
-          </a>
+          <button type="button" onClick={() => setOwnOpen(true)} className={cls} style={style}
+             title="Mark it delivered and note what the delivery cost">
+            <Bike size={icon} /> Deliver it yourself
+          </button>
         );
       case 'picked_up':
         return <button type="button" disabled={busy} onClick={() => onStatus(o.id, 'delivered')} className={cls} style={style}><Check size={icon} /> Mark picked up</button>;
@@ -1067,8 +1337,9 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
       case 'request_pay':
         return <a href={`https://wa.me/91${phone}?text=${encodeURIComponent(payMsg)}`} target="_blank" rel="noopener noreferrer" className={cls} style={style}><MessageCircle size={icon} /> Request payment · {totalStr}</a>;
       case 'delivered':
+        if (ownOpen) return null;
         return (
-          <button type="button" disabled={busy} onClick={() => onStatus(o.id, 'delivered')} className={cls} style={style}
+          <button type="button" disabled={busy} onClick={() => setOwnOpen(true)} className={cls} style={style}
             title={isCod && !o.paid ? 'Marks it delivered — the cash your delivery boy collected is marked received too' : undefined}>
             <Check size={icon} /> {isCod && !o.paid ? `Delivered · ${totalStr} collected` : 'Mark delivered'}
           </button>
@@ -1111,6 +1382,10 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
     <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
       {ship.modal && (
         <ShipBookModal o={o} slug={slug} pin={pin} themeColor={themeColor} courier={o.courier || store.shipping?.courier}
+          couriers={connectedCouriers(store)} riders={dispatchRiders} riderHref={riderWa}
+          products={store.products} boxG={store.boxWeightG}
+          onRider={() => { ship.setModal(false); onStatus(o.id, 'dispatched'); }}
+          onSelfDelivered={async (cost) => { await markSelfDelivered(slug, pin, o.id, cost); ship.setModal(false); onChanged?.(); }}
           onClose={() => ship.setModal(false)} onBooked={ship.booked} />
       )}
 
@@ -1175,8 +1450,9 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
           <div key={i} className="flex items-center justify-between gap-3 text-[13px] py-0.5">
             <span className="truncate text-gray-700">
               {it.name}{it.variant ? ` (${it.variant})` : it.size ? ` (${it.size})` : ''} <span className="text-gray-500">× {it.qty}</span>
+              {it.free && <b className="ml-1 text-orange-700">{it.gift ? '· free gift' : '· free'}</b>}
             </span>
-            <span className="tabular-nums flex-shrink-0 font-semibold text-gray-900">{formatINR((it.price || 0) * (it.qty || 0))}</span>
+            <span className="tabular-nums flex-shrink-0 font-semibold text-gray-900">{it.free ? <b className="text-orange-700">FREE</b> : formatINR((it.price || 0) * (it.qty || 0))}</span>
           </div>
         ))}
         {pnl.known && (
@@ -1193,10 +1469,44 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
       </div>
 
       {/* What is going on, when the shop needs to know */}
-      {callFirst && alert('amber', 'Not confirmed on WhatsApp yet. Unconfirmed cash-on-delivery orders are often refused at the door — call before you ship.')}
+      {highRisk ? (
+        <div className="mx-4 mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 space-y-1.5" role="note">
+          <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-rose-800"><ShieldAlert size={15} /> High return risk</p>
+          {risk.reasons.map((r) => <p key={r} className="text-[12px] text-rose-800 leading-snug">• {r}</p>)}
+          <p className="text-[12px] text-rose-800 leading-snug">
+            • {o.customer_confirmed_at ? 'Confirmed on WhatsApp ✓' : 'Not confirmed on WhatsApp yet: call before you ship'}
+          </p>
+          {/* Calling is already the card's own button (Call first / Call). */}
+          {canOfferPrepay && (
+            <button type="button" disabled={linkBusy} onClick={offerPrepay}
+              className="w-full min-h-11 mt-1 px-2 rounded-lg border border-rose-300 bg-white text-[13px] font-bold text-rose-800 disabled:opacity-50">
+              {linkBusy ? 'Creating link…' : `Offer ₹${discount} off to pay online`}
+            </button>
+          )}
+          {o.prepay_discount > 0 && <p className="text-[11.5px] text-rose-700">₹{Number(o.prepay_discount).toLocaleString('en-IN')} off offered to pay online.</p>}
+          {holdBooking && <p className="text-[11.5px] text-rose-700">Hold is on: Book courier asks before shipping it.</p>}
+        </div>
+      ) : callFirst && alert('amber', 'Not confirmed on WhatsApp yet. Unconfirmed cash-on-delivery orders are often refused at the door — call before you ship.')}
+      {confirmSelfHref && (
+        <div className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2" role="note">
+          <p className="text-[12.5px] text-amber-900 leading-snug">
+            {o.confirm_msg === 'skipped'
+              ? 'No WhatsApp confirmation went out: this month’s free ones are used and your Coins ran out.'
+              : 'The WhatsApp confirmation did not go through.'} Send it from your own WhatsApp:
+          </p>
+          <a href={confirmSelfHref} target="_blank" rel="noopener noreferrer"
+             className="w-full h-11 rounded-lg bg-white border border-amber-300 text-[13px] font-bold text-amber-900 inline-flex items-center justify-center gap-1.5">
+            <MessageCircle size={14} /> Send confirmation yourself
+          </a>
+        </div>
+      )}
+
       {stage === 'not_paid' && alert('red', `${firstName === 'the customer' ? 'The customer' : firstName} chose Pay Online but left before paying, so this is not a sale yet. Send a payment link — it turns Paid by itself when they pay.`)}
 
-      {stage === 'courier' && (
+      {stage === 'courier' && String(o.courier).toLowerCase() === 'indiapost' && (
+        <div className="mx-4 mt-3"><IndiaPostParcel o={o} slug={slug} pin={pin} themeColor={themeColor} /></div>
+      )}
+      {stage === 'courier' && String(o.courier).toLowerCase() !== 'indiapost' && (
         <div className="mx-4 mt-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-gray-900"><Truck size={15} style={{ color: themeColor }} /> {ship.cName}</span>
@@ -1209,7 +1519,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
             ? <p className="text-[11px] text-green-700">🚚 {ship.pickup.covered ? (ship.isSfx ? 'Pickup requested' : 'Added to today’s pickup') : `Pickup scheduled${ship.pickup.date ? ` · ${ship.pickup.date}` : ''}`} — {ship.cName} will collect</p>
             : <p className="text-[11px] text-amber-700">⚠️ Auto-pickup didn’t schedule — raise a pickup in {ship.cName} for this parcel.</p>)}
           <div className="flex items-center gap-2 pt-0.5">
-            {!ship.isSfx && (
+            {(!ship.isSfx || prog.bucket === 'pickup') && (
               <button type="button" disabled={!!ship.busy} onClick={ship.label}
                 className="flex-1 h-9 inline-flex items-center justify-center gap-1 text-[11.5px] font-semibold text-gray-700 border border-gray-200 bg-white rounded-lg disabled:opacity-50">
                 <Printer size={12} /> {ship.busy === 'label' ? '…' : 'Label'}
@@ -1224,11 +1534,11 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
               {ship.busy === 'cancel' ? '…' : 'Cancel shipment'}
             </button>
           </div>
-          {ship.isSfx && <span className="block text-[10.5px] text-gray-500 leading-tight">The pickup rider carries the label.</span>}
+          {ship.isSfx && prog.bucket === 'pickup' && <span className="block text-[10.5px] text-gray-500 leading-tight">Print the label before pickup, or the rider brings one.</span>}
           {ship.err && <p className="text-[11px] text-red-600">{ship.err}</p>}
         </div>
       )}
-      {stage === 'courier' && (prog.bucket === 'cancelled'
+      {stage === 'courier' && String(o.courier).toLowerCase() !== 'indiapost' && (prog.bucket === 'cancelled'
         ? alert('gray', `${ship.cName} cancelled this booking at their end. Contact support to ship it again.`)
         : prog.problem
           ? alert('amber', `Delivery problem: ${prog.label}. Call ${firstName} to sort it out, or ${ship.cName} may send it back.`)
@@ -1254,6 +1564,15 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
         </div>
       )}
       {step.alt && action(step.alt, false) && <div className="px-4 pt-2">{action(step.alt, false)}</div>}
+      {ownOpen && (
+        <div className="px-4 pt-3">
+          <OwnDeliveryPanel o={o} slug={slug} pin={pin} themeColor={themeColor} isCod={isCod} totalStr={totalStr}
+            title={stage === 'with_rider' ? 'Delivered?' : 'Delivered it yourself?'}
+            riderHref={stage === 'to_ship' ? riderWa(dispatchRiders.length === 1 ? dispatchRiders[0].phone : null) : null}
+            onDispatched={() => { setOwnOpen(false); onStatus(o.id, 'dispatched'); }}
+            onDone={() => { setOwnOpen(false); onChanged?.(); }} onClose={() => setOwnOpen(false)} />
+        </div>
+      )}
 
       {(linkBusy || linkMsg) && (
         <p className="px-4 pt-2 text-[11px] font-semibold text-gray-600" role="status">{linkBusy ? 'Creating payment link…' : linkMsg}</p>
@@ -1336,21 +1655,25 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
 });
 
 // Courier shipping controls for one order (the lead card's old layout).
-function ShipBlock({ o, slug, pin, themeColor, courier }) {
+function ShipBlock({ o, slug, pin, themeColor, courier, couriers, riders, riderHref, onRider, products, boxG }) {
   const { isSfx, cName, awb, status, busy, err, modal, setModal, pickup, label, track, cancel, booked } = useShipment(o, slug, pin, courier);
 
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-2.5">
       {modal && (
         <ShipBookModal o={o} slug={slug} pin={pin} themeColor={themeColor} courier={courier}
+          couriers={couriers} riders={riders} riderHref={riderHref} products={products} boxG={boxG}
+          onRider={() => { setModal(false); onRider?.(); }}
           onClose={() => setModal(false)}
           onBooked={booked} />
       )}
-      {!awb ? (
+      {awb && String(o.courier).toLowerCase() === 'indiapost' ? (
+        <IndiaPostParcel o={o} slug={slug} pin={pin} themeColor={themeColor} />
+      ) : !awb ? (
         <button onClick={() => setModal(true)}
           className="w-full inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white py-2 rounded-lg active:scale-95"
           style={{ backgroundColor: themeColor }}>
-          <Truck size={13} /> Book {cName}
+          <Truck size={13} /> Book courier
         </button>
       ) : (
         <div className="space-y-1.5">
@@ -1369,6 +1692,13 @@ function ShipBlock({ o, slug, pin, themeColor, courier }) {
           {isSfx ? (
             <div className="space-y-1">
               <div className="flex items-center gap-1.5">
+                {/* Shadowfax gives a label only until pickup. */}
+                {classifyBucket({ shipment_status: status }) === 'pickup' && (
+                  <button disabled={!!busy} onClick={label}
+                    className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-gray-600 border border-gray-200 py-1.5 rounded-lg hover:bg-white disabled:opacity-50">
+                    <Printer size={12} /> {busy === 'label' ? '…' : 'Label'}
+                  </button>
+                )}
                 <button disabled={!!busy} onClick={track}
                   className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-gray-600 border border-gray-200 py-1.5 rounded-lg hover:bg-white disabled:opacity-50">
                   {busy === 'track' ? '…' : 'Track'}
@@ -1378,7 +1708,9 @@ function ShipBlock({ o, slug, pin, themeColor, courier }) {
                   {busy === 'cancel' ? '…' : 'Cancel'}
                 </button>
               </div>
-              <span className="block text-[10px] text-gray-400 leading-tight">🏷️ The pickup rider carries the label.</span>
+              {classifyBucket({ shipment_status: status }) === 'pickup' && (
+                <span className="block text-[10px] text-gray-400 leading-tight">🏷️ Print the label before pickup, or the rider brings one.</span>
+              )}
             </div>
           ) : (
             <div className="flex items-center gap-1.5">

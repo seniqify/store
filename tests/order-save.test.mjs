@@ -31,7 +31,7 @@ test('checkout does not start an online payment when the order did not save', ()
   const pay = FORM.indexOf('await payOnline(');
   assert.ok(at > 0 && pay > at, 'save is checked before payment starts');
   const guard = FORM.slice(at, pay);
-  assert.match(guard, /if \(!saved && formData\.paymentMethod === 'online'\) \{[\s\S]*?setPayError\([\s\S]*?return;/);
+  assert.match(guard, /if \(!saved && payMethod === 'online'\) \{[\s\S]*?setPayError\([\s\S]*?return;/);
 });
 
 test('order-notify safety net checks its upsert error', () => {

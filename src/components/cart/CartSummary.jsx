@@ -24,10 +24,12 @@ export default function CartSummary({
   onCheckout,
   compact = false,
   ctaLabel,
+  pickup = false,   // a restaurant takeaway: no delivery charge, picked up at the counter
 }) {
   const config = useBusinessConfig();
-  const { subtotal, savings, tax, shipping, packaging, total, taxInclusive, taxUniformPct } = calcCartTotals(cart, config.cart);
-  const { cart: cartConfig, upi } = config;
+  const { upi } = config;
+  const cartConfig = pickup ? { ...config.cart, shippingCharge: 0, freeShippingAbove: 0 } : config.cart;
+  const { subtotal, savings, tax, shipping, packaging, total, taxInclusive, taxUniformPct } = calcCartTotals(cart, cartConfig);
 
   const itemCount = cart.reduce((sum, i) => sum + i.qty, 0);
   const isEmpty   = cart.length === 0;
@@ -105,7 +107,7 @@ export default function CartSummary({
         )}
 
         {/* Delivery */}
-        {!compact && (
+        {!compact && !pickup && (
           <div className="flex items-center justify-between text-gray-500">
             <span className="flex items-center gap-1">
               <Truck size={13} />
@@ -148,11 +150,20 @@ export default function CartSummary({
       {/* ── Delivery-time estimate — always shown so the customer knows when
              the order will arrive (independent of the delivery fee) ──────── */}
       <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2 text-xs text-gray-600">
-        <Truck size={13} className="text-gray-400 flex-shrink-0" />
-        <span>
-          Estimated delivery in{' '}
-          <strong className="font-semibold text-gray-800">{deliveryEstimate}</strong>
-        </span>
+        {pickup ? (
+          <>
+            <ShoppingBag size={13} className="text-gray-400 flex-shrink-0" />
+            <span><strong className="font-semibold text-gray-800">Takeaway:</strong> pick it up at the counter</span>
+          </>
+        ) : (
+          <>
+            <Truck size={13} className="text-gray-400 flex-shrink-0" />
+            <span>
+              Estimated delivery in{' '}
+              <strong className="font-semibold text-gray-800">{deliveryEstimate}</strong>
+            </span>
+          </>
+        )}
       </div>
 
       {/* ── Free-shipping progress (full only, only when an offer exists) ── */}

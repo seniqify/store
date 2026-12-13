@@ -36,7 +36,14 @@
  * that switches it over, not in this one.
  */
 export const PLAN_BY_ID = Object.freeze({
-  // Current plan -- INR 1,099/mo, INR 9,999/yr (created 2026-09-01).
+  // Current packages (created 2026-12-13): every 3 months INR 3,999, every 6
+  // months INR 7,499; 12 months is the INR 14,999 yearly plan below.
+  plan_UBM8TdqtYJuPgm: { plan: 'premium', period: 'quarterly' },
+  plan_UBMBCdQkOBaTol: { plan: 'premium', period: 'halfyearly' },
+  // INR 1,499/mo (2026-11-10; no longer sold, mandates keep renewing), INR 14,999/yr.
+  plan_TyU4ENXi9KxW9n: { plan: 'premium', period: 'monthly' },
+  plan_TyU4sh6IHQeujG: { plan: 'premium', period: 'yearly' },
+  // INR 1,099/mo, INR 9,999/yr (2026-09-01 to 2026-11-10).
   plan_TX4Yj0ktnJ9Ic3: { plan: 'premium', period: 'monthly' },
   plan_TX4a4orxglrlrC: { plan: 'premium', period: 'yearly' },
   // Retired but permanent: existing mandates keep renewing on these ids, so
@@ -64,7 +71,10 @@ export const KNOWN_PLANS = Object.freeze([
 export const GRACE_MS = 3 * 86400 * 1000;
 
 /** One cycle, used only when Razorpay has not published current_end yet. */
-export const CYCLE_DAYS = Object.freeze({ monthly: 33, yearly: 368 });
+export const CYCLE_DAYS = Object.freeze({ monthly: 33, quarterly: 95, halfyearly: 186, yearly: 368 });
+
+/** Billing periods a plan can have (plan_id map, checkout, webhook). */
+export const PERIODS = Object.freeze(['monthly', 'quarterly', 'halfyearly', 'yearly']);
 
 /** Subscription states that mean money has actually been collected. */
 export const PAID_STATUSES = Object.freeze(['active', 'completed']);

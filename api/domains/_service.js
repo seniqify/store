@@ -157,6 +157,10 @@ export function createDomainService(deps) {
         if (!REFRESHABLE.includes(g.status)) return { outcome: 'not_verified' };
         const s = await syncGroup(ld, g, { attach: g.status === 'verified' || g.status === 'ready' });
         if (s.leaseLost) return LOST;
+        if (s.anyUnknown) {
+          // Fixed short codes only (vercel_http_403: Vercel refuses our key).
+          console.error(`domains/refresh: ${s.results.map((r) => r.reason).filter(Boolean).join(', ') || 'unknown'}`);
+        }
         const dns_records = s.results
           .filter((r) => r.recommended)
           .map((r) => {

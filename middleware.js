@@ -32,9 +32,13 @@
 //                                               store's dashboard)
 //   anything else                               404
 // Nothing here trusts a request header, query value or path segment to name a
-// store. Every answer on a merchant's domain is no-store; every redirect is
-// temporary (a domain's store and primary name can change).
+// store. Every redirect is temporary (a domain's store and primary name can
+// change). Answers made here are no-store; the CDN keeps only the store's pages
+// (api/render.js), under a URL that names the store the database gave (&store=),
+// and this middleware runs, and asks the database, before that copy is used.
 import { normalizeHost, routingMode } from './api/_hosts.js';
+import { isCrmHost } from './src/crm/crmHost.js';
+import { isAdminHost } from './src/admin/adminHost.js';
 import { resolverFromEnv } from './api/_resolve.js';
 import { responses, TEST_ROBOTS } from './api/_pages.js';
 import {
@@ -98,11 +102,32 @@ async function routeMerchantDomain(req, resolver, mode) {
   }
   if (path === '/robots.txt') return robotsTxt(host, mode);
   if (path === '/sitemap.xml') return mode === 'test' ? responses.notFound(robots) : rewrite(new URL('/api/sitemap', url));
-  if (storeRoute(path)) return rewrite(new URL(`/api/render?path=${encodeURIComponent(path)}`, url));
+  if (storeRoute(path)) return rewrite(new URL(`/api/render?path=${encodeURIComponent(path)}&store=${r.slug}`, url));
 
   const pl = pocketlinkTarget(path, url.search, r.slug);
   if (pl) return responses.redirect(pl);
   return responses.notFound(robots);
+}
+
+/**
+ * crm.pocketlink.store (the Sales CRM) and admin.pocketlink.store (PocketLink
+ * Admin) are one app each and nothing else: every page is the SPA (which
+ * renders only that app there), robots are told to stay out, and the four
+ * store endpoints the matcher sends here (render, sitemap, og, qr) are 404 --
+ * no shop is ever served on these hosts. Checked before custom-domain routing,
+ * so turning that on can never treat them as a merchant's domain.
+ */
+function crmHost(req) {
+  const { pathname } = new URL(req.url);
+  if (pathname.startsWith('/api/')) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  if (pathname === '/robots.txt') {
+    return new Response('User-agent: *\nDisallow: /\n', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+  if (pathname === '/sitemap.xml') return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  // Real files (the logo, favicon, training screenshots) are served as they are;
+  // every page path is the single-page app.
+  if (/\.(svg|png|jpe?g|webp|gif|ico|txt|json|webmanifest|woff2?)$/i.test(pathname)) return undefined;
+  return rewrite(new URL('/index.html', req.url));
 }
 
 /**
@@ -113,7 +138,9 @@ async function routeMerchantDomain(req, resolver, mode) {
 export function createMiddleware({ env = process.env, resolverFor = (e) => resolverFromEnv(e) } = {}) {
   let resolver = null;
   return async function middleware(req) {
-    const mode = routingMode(normalizeHost(new URL(req.url).hostname), env);
+    const host = normalizeHost(new URL(req.url).hostname);
+    if (isCrmHost(host) || isAdminHost(host)) return crmHost(req);
+    const mode = routingMode(host, env);
     if (mode === 'off') return legacy(req);
     return routeMerchantDomain(req, (resolver ??= resolverFor(env)), mode);
   };

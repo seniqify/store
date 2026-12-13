@@ -240,7 +240,10 @@ test('wallet-topup checks the PIN through the throttled verifier before any acti
 test('the price is the server\'s: packs in the function, never an amount from the browser', () => {
   const src = strip(EDGE);
   assert.ok(!/body\.amount|body\?\.amount/.test(src), 'no amount is read from the request');
-  assert.match(src, /const amount = PACKS\[messages\]/);
+  assert.match(src, /amount = PACKS\[messages\];/);
+  // A typed amount is whole rupees, checked here against the server's own limits.
+  assert.match(src, /amount = rupees \* 100;/);
+  assert.match(src, /!Number\.isInteger\(rupees\) \|\| amount < CUSTOM_MIN_PAISE \|\| amount > CUSTOM_MAX_PAISE/);
   const packs = Object.fromEntries([...EDGE.matchAll(/^\s+(\d+):\s+(\d+),$/gm)].map((m) => [Number(m[1]), Number(m[2])]));
   assert.deepEqual(packs, Object.fromEntries(WALLET_PACKS.map((p) => [p.messages, p.amountPaise])));
   for (const p of WALLET_PACKS) assert.equal(p.amountPaise, p.messages * MESSAGE_PRICE_PAISE, `${p.messages} at Rs 1.50`);
@@ -274,8 +277,9 @@ test('prices and labels: Rs 1.50 shows as ₹1.50, messages are whole, nothing n
   assert.equal(messagesLeft(14999), 99);
   assert.equal(messagesLeft(-150), 0);
   assert.equal(messagesLeft('x'), 0);
-  assert.deepEqual(ledgerLabel({ kind: 'topup', amount_paise: 15000 }), { sign: '+', text: '100 messages added', tone: 'credit' });
-  assert.deepEqual(ledgerLabel({ kind: 'refund', amount_paise: 150 }), { sign: '+', text: '1 message refunded (not sent)', tone: 'credit' });
+  // The ledger now reads in Coins (1 Coin = 50 paise; tests/whatsapp-coins.test.mjs).
+  assert.deepEqual(ledgerLabel({ kind: 'topup', amount_paise: 15000 }), { sign: '+', coins: 300, text: 'Added', tone: 'credit' });
+  assert.deepEqual(ledgerLabel({ kind: 'refund', amount_paise: 150 }), { sign: '+', coins: 3, text: 'Given back · message not sent', tone: 'credit' });
   assert.equal(ledgerLabel({ kind: 'debit', amount_paise: -150, note: 'Cart reminder · Asha' }).text, 'Cart reminder · Asha');
 });
 

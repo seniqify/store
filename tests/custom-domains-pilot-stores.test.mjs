@@ -1,7 +1,7 @@
 // PR-D.2: the pilot-store gate on the merchant domain API.
 //
-// CUSTOM_DOMAINS_PILOT_STORES lists the exact store slugs that may use
-// POST /api/domains/manage while CUSTOM_DOMAINS_ENABLED is on. Any other store
+// CUSTOM_DOMAINS_PILOT_STORES says which stores may use POST /api/domains/manage
+// while CUSTOM_DOMAINS_ENABLED is on: exact store slugs, or "*" for every store. Any other store
 // gets { outcome: 'feature_disabled' } -- the flag-off answer -- for every action,
 // before its PIN is checked and before any database, DNS, Vercel or WhatsApp call.
 //
@@ -20,7 +20,7 @@ import {
 import { ANON } from '../api/meta/_meta.js';
 import { domainsConfig } from '../api/domains/_config.js';
 import { handleManage, buildDeps } from '../api/domains/manage.js';
-import { pilotStores, isPilotStore } from '../api/domains/_auth.js';
+import { pilotStores, isPilotStore, everyStore } from '../api/domains/_auth.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -112,7 +112,30 @@ test('another valid store with the correct PIN: feature_disabled for every actio
   }
 });
 
-test('exact slugs: trimmed and lowercased; anything cleanSlug would change is ignored; no prefix, suffix or wildcard', async () => {
+test('"*" as the whole value: every store reaches the PIN-checked flow, and a wrong PIN is still refused', async () => {
+  for (const list of ['*', ' * ', '*\n']) {
+    assert.equal(everyStore({ CUSTOM_DOMAINS_PILOT_STORES: list }), true, JSON.stringify(list));
+    for (const slug of STORES) {
+      const w = world({ list });
+      const r = await w.call(slug, 'status');
+      assert.deepEqual([r.status, r.body.outcome], [200, 'ok'], `${JSON.stringify(list)}, ${slug}`);
+      const bad = await w.call(slug, 'status', { hashedPin: 'f'.repeat(64) });
+      assert.deepEqual([bad.status, bad.body.outcome], [403, 'unauthorized'], `${JSON.stringify(list)}, ${slug}: wrong PIN`);
+    }
+  }
+  // A store that does not exist has no PIN to match, so it gets nowhere.
+  assert.equal((await world({ list: '*' }).call('no-such-shop', 'status')).status, 403);
+  // Only on its own: beside anything else it is not a slug, and is ignored as before.
+  for (const list of ['*,showme2', 'showme2,*', '**', '*showme', 'show*', '']) {
+    assert.equal(everyStore({ CUSTOM_DOMAINS_PILOT_STORES: list }), false, JSON.stringify(list));
+    assert.equal(isPilotStore('showme', { CUSTOM_DOMAINS_PILOT_STORES: list }), false, JSON.stringify(list));
+  }
+  assert.equal(isPilotStore('', { CUSTOM_DOMAINS_PILOT_STORES: '*' }), false, 'no slug, no store');
+  // The main switch still wins.
+  await assertRefusedUntouched(world({ enabled: false, list: '*' }), 'showme', 'flag off, list *');
+});
+
+test('exact slugs: trimmed and lowercased; anything cleanSlug would change is ignored; no prefix or suffix matching', async () => {
   const cases = [
     ['showme', ['showme']], ['SHOWME', ['showme']], ['  showme  ', ['showme']], [' ShowMe , otherstore ', ['showme', 'otherstore']],
     ['showme2', ['showme2']], ['myshowme', ['myshowme']],
@@ -135,7 +158,7 @@ test('exact slugs: trimmed and lowercased; anything cleanSlug would change is ig
     assert.notEqual(r.body.outcome, 'feature_disabled', `list ${JSON.stringify(list)}`);
   }
   assert.notEqual((await world({ list: 'showme' }).call('SHOWME', 'status')).body.outcome, 'feature_disabled', 'the request slug is cleaned as before');
-  for (const list of ['*', 'show*', '*showme', 'showme2', 'myshowme']) {
+  for (const list of ['*,showme2', 'show*', '*showme', 'showme2', 'myshowme']) {
     await assertRefusedUntouched(world({ list }), 'showme', `list ${JSON.stringify(list)}`);
   }
 });

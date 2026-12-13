@@ -220,7 +220,7 @@ test('checkout sends no prices to the shadow endpoint', () => {
 
 test('the order is still saved exactly as before, and payment still gated on it', () => {
   assert.match(FORM, /saved = await saveOrder\(sendData, cart, effConfig, appliedCoupon, orderId, confirmToken\);/);
-  assert.match(FORM, /if \(!saved && formData\.paymentMethod === 'online'\) \{[\s\S]{0,200}setPayError\([\s\S]{0,200}return;/);
+  assert.match(FORM, /if \(!saved && payMethod === 'online'\) \{[\s\S]{0,200}setPayError\([\s\S]{0,200}return;/);
 });
 
 test('online payment still runs after the save, unchanged', () => {

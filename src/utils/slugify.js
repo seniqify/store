@@ -11,6 +11,8 @@ const RESERVED = new Set([
   // /confirm/<token>, /review/<token>. A store with one of these names would
   // clash with them.
   'cart', 'order', 'confirm', 'review', 'o',
+  // /bill/<token>: a restaurant table's bill.
+  'bill',
 ]);
 
 export function slugify(name) {
