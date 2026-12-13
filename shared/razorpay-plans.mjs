@@ -36,9 +36,10 @@
  * that switches it over, not in this one.
  */
 export const PLAN_BY_ID = Object.freeze({
-  // Current packages (2026-12): every 3 months INR 3,999 and every 6 months
-  // INR 7,499 are added here when their ids exist; 12 months is the INR 14,999
-  // yearly plan below.
+  // Current packages (created 2026-12-13): every 3 months INR 3,999, every 6
+  // months INR 7,499; 12 months is the INR 14,999 yearly plan below.
+  plan_UBM8TdqtYJuPgm: { plan: 'premium', period: 'quarterly' },
+  plan_UBMBCdQkOBaTol: { plan: 'premium', period: 'halfyearly' },
   // INR 1,499/mo (2026-11-10; no longer sold, mandates keep renewing), INR 14,999/yr.
   plan_TyU4ENXi9KxW9n: { plan: 'premium', period: 'monthly' },
   plan_TyU4sh6IHQeujG: { plan: 'premium', period: 'yearly' },

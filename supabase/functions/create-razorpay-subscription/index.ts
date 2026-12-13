@@ -30,14 +30,14 @@ const PLAN_IDS: Record<string, Record<string, string>> = {
   // The amount debited is the plan_id's amount, NEVER the price shown in the UI:
   // if you change the displayed price, create new plans and swap these ids, and
   // always deploy this function BEFORE the front-end.
-  //   quarterly  = every 3 months, ₹3,999   (created by the founder 2026-12)
-  //   halfyearly = every 6 months, ₹7,499   (created by the founder 2026-12)
+  //   quarterly  = every 3 months, ₹3,999   (created by the founder 2026-12-13)
+  //   halfyearly = every 6 months, ₹7,499   (created by the founder 2026-12-13)
   //   yearly     = every 12 months, ₹14,999 (2026-11, unchanged)
   // The ₹1,499 monthly plan (plan_TyU4ENXi9KxW9n) is no longer sold; mandates
   // already on it keep renewing inside Razorpay.
   premium: {
-    quarterly:  'plan_needed_3_months', // founder: paste the real plan_id here
-    halfyearly: 'plan_needed_6_months', // founder: paste the real plan_id here
+    quarterly:  'plan_UBM8TdqtYJuPgm',
+    halfyearly: 'plan_UBMBCdQkOBaTol',
     yearly:     'plan_TyU4sh6IHQeujG',
   },
 

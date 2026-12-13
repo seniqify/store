@@ -56,6 +56,8 @@ test('the subscription function: one plan_id per package, placeholders refused, 
   const ids = Object.fromEntries([...block.matchAll(/(\w+):\s+'([^']+)'/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(Object.keys(ids), ['quarterly', 'halfyearly', 'yearly'], 'no monthly key: new shops cannot buy monthly');
   assert.equal(ids.yearly, 'plan_TyU4sh6IHQeujG', 'the Rs 14,999 yearly plan');
+  assert.equal(ids.quarterly, 'plan_UBM8TdqtYJuPgm', 'every 3 months, Rs 3,999 (founder, 2026-12-13)');
+  assert.equal(ids.halfyearly, 'plan_UBMBCdQkOBaTol', 'every 6 months, Rs 7,499 (founder, 2026-12-13)');
   const REAL = /^plan_[A-Za-z0-9]+$/;
   for (const k of ['quarterly', 'halfyearly']) {
     // Either the founder's real plan, mapped back to premium for the right period,

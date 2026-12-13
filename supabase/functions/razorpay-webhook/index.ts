@@ -17,7 +17,9 @@ const PLAN_BY_ID: Record<string, { plan: string; period: string }> = {
   // Current plan — ₹1,499/mo · ₹14,999/yr (2026-11-10)
   plan_TyU4ENXi9KxW9n: { plan: 'premium', period: 'monthly' },
   plan_TyU4sh6IHQeujG: { plan: 'premium', period: 'yearly'  },
-  // 3-month and 6-month packages (2026-12) go here, same as the shared PLAN_BY_ID list.
+  // 3-month ₹3,999 and 6-month ₹7,499 packages (2026-12-13)
+  plan_UBM8TdqtYJuPgm: { plan: 'premium', period: 'quarterly'  },
+  plan_UBMBCdQkOBaTol: { plan: 'premium', period: 'halfyearly' },
   // ₹1,099/mo · ₹9,999/yr (2026-09-01 to 2026-11-10)
   plan_TX4Yj0ktnJ9Ic3: { plan: 'premium', period: 'monthly' },
   plan_TX4a4orxglrlrC: { plan: 'premium', period: 'yearly'  },
