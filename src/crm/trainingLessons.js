@@ -6,9 +6,11 @@
 import { PRICE } from '../utils/planLimits.js';
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-const M = inr(PRICE.monthly);
+// 2026-12: three packages, no monthly plan.
+const PACKS = `${inr(PRICE.quarterly)} for 3 months, ${inr(PRICE.halfyearly)} for 6 months or ${inr(PRICE.yearly)} for 12 months`;
+const FROM = inr(Math.round(PRICE.yearly / 12));
 const Y = inr(PRICE.yearly);
-const PER_DAY = inr(Math.round(PRICE.monthly / 30));
+const PER_DAY = inr(Math.round(PRICE.yearly / 12 / 30));
 
 export const LESSONS_V3 = Object.freeze([
   // ── Module 1: PocketLink inside out ─────────────────────────────────────────
@@ -87,12 +89,12 @@ export const LESSONS_V3 = Object.freeze([
     intro: 'Say the price clearly and early. People trust a price they understand.',
     sections: [
       { h: 'The plans', list: [
-        `${M} a month, or ${Y} a year (two months free). GST included.`,
+        `${PACKS}. GST included.`,
         'No setup fee, no contract, no commission on sales.',
         'Cancel any time: the page stays online and only the paid features stop.',
         'Optional: ₹299 a month to lift the shop inside the PocketLink Marketplace.',
       ] },
-      { h: 'Make the price small and real', p: `${M} a month is about ${PER_DAY} a day. One extra order a day pays for it, and PocketLink takes nothing from the shop’s sales.` },
+      { h: 'Make the price small and real', p: `From ${FROM} a month, which is about ${PER_DAY} a day. One extra order a day pays for it, and PocketLink takes nothing from the shop’s sales.` },
       { h: 'Never', list: [
         'A price that is not on pocketlink.store/plans.',
         'A discount or free month your manager has not allowed.',
@@ -100,8 +102,8 @@ export const LESSONS_V3 = Object.freeze([
       ] },
     ],
     mistakes: ['Hiding the price until the end.', 'Quoting old prices.'],
-    check: { q: 'What does a shop pay to start?', options: ['A setup fee plus the plan', `Only the plan: ${M} a month or ${Y} a year`, 'A share of sales', 'Nothing ever'], answer: 1, why: 'No setup fee, no commission, no contract.' },
-    points: [`${M} a month or ${Y} a year, GST included`, 'No setup fee, no contract, no commission', 'Only on pocketlink.store/plans'],
+    check: { q: 'What does a shop pay to start?', options: ['A setup fee plus the plan', `Only the plan: ${PACKS}`, 'A share of sales', 'Nothing ever'], answer: 1, why: 'No setup fee, no commission, no contract.' },
+    points: [`${PACKS}, GST included`, 'No setup fee, no contract, no commission', 'Only on pocketlink.store/plans'],
   },
   {
     key: 'l_who', title: 'Who buys PocketLink and why', minutes: 7,
@@ -302,7 +304,7 @@ export const LESSONS_V3 = Object.freeze([
     key: 'l_obj_price', title: 'Objection: “It costs too much”', minutes: 6,
     intro: 'Price objections are often about value. Make the price small and the value real.',
     sections: [
-      { h: 'What to say', p: `“${M} a month is about ${PER_DAY} a day. One extra order a day pays for it, and we take nothing from your sales: no commission. The yearly plan is ${Y}, two months free.”` },
+      { h: 'What to say', p: `“From ${FROM} a month, which is about ${PER_DAY} a day. One extra order a day pays for it, and we take nothing from your sales: no commission. The yearly plan is ${Y}, two months free.”` },
       { h: 'Make the value real', list: ['Time saved: no more photos and prices one by one.', 'Orders at night and on Sundays, while the shop is closed.', 'Fewer fake COD orders with the confirm message.'] },
       { h: 'Never', list: ['A discount your manager has not allowed.', 'Saying other apps cost more without knowing.'] },
     ],

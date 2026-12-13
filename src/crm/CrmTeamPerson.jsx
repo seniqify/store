@@ -202,7 +202,7 @@ function PersonPage({ s, priv, payStat, urls, training, reload }) {
                   {(KPI_DEFS[s.role] || []).filter((d) => !d.column).map((d) => (
                     <Field key={d.key} label={`${d.label}${d.kind === 'pct' ? ' (%)' : d.kind === 'money' ? ' (₹)' : ''}`} htmlFor={`t-${d.key}-${s.user_id}`}>
                       <input id={`t-${d.key}-${s.user_id}`} type="number" min="0" className={input} value={f.targets[d.key] ?? ''}
-                        placeholder={kpiValue(d.kind, kpiTarget(d, { ...s, targets: {}, daily_target: Number(f.daily_target) || null, monthly_target: Number(f.monthly_target) || null }, PRICE.monthly)).replace(/[₹,%]/g, '')}
+                        placeholder={kpiValue(d.kind, kpiTarget(d, { ...s, targets: {}, daily_target: Number(f.daily_target) || null, monthly_target: Number(f.monthly_target) || null }, PRICE.quarterly)).replace(/[₹,%]/g, '')}
                         onChange={(e) => setF({ ...f, targets: { ...f.targets, [d.key]: e.target.value } })} />
                     </Field>
                   ))}

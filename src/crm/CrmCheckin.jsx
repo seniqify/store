@@ -107,7 +107,7 @@ export default function CrmCheckin() {
         stage, nextAt: at, next: at ? (met === 'closed' ? 'Visit again (shop was closed)' : 'Follow up after visit') : null,
         lat: loc.lat, lng: loc.lng, acc: loc.acc, photo: path_, lost: stage === 'lost' ? lost : null,
       });
-      if (stage === 'won') await updateLead(lead.id, { won_plan: 'monthly', won_amount: 1499 });
+      if (stage === 'won') await updateLead(lead.id, { won_plan: 'monthly', won_amount: 3999 });
       setDone(true);
     } catch (e) {
       setErr(e.message);

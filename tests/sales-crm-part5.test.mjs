@@ -87,7 +87,7 @@ test('the score for Ads & leads', () => {
   const half = scorePerson({ ...row, checked: 20 * 20 }, { share: 1 });
   assert.equal(half.kpis.find((k) => k.key === 'checked_per_day').pct, 50);
   assert.equal(kpiTarget(KPI_DEFS.ads[0], { role: 'ads', daily_target: 60 }), 60, 'Team’s “Leads checked a day” is the target');
-  assert.equal(kpiTarget(KPI_DEFS.ads[4], { role: 'ads' }, PRICE.monthly, { ads: { paid: 6 } }), 6, 'team target from Settings');
+  assert.equal(kpiTarget(KPI_DEFS.ads[4], { role: 'ads' }, PRICE.quarterly, { ads: { paid: 6 } }), 6, 'team target from Settings');
   const perf = read('src/crm/CrmPerformance.jsx');
   assert.match(perf, /board\.filter\(\(p\) => p\.row\.role !== 'ads'\)\.reduce/, 'team totals count sellers only (no double counting)');
 });
@@ -97,12 +97,12 @@ test('their small incentive: Rs 50 / Rs 250 by default, from Settings, same 30-d
   assert.equal(RECOMMENDED_INCENTIVE.verifier_yearly, 250);
   assert.equal(incentiveRule({ verifier_monthly: 80 }).verifier_monthly, 80);
   const lines = incentiveRuleLines({ hold_days: 30 }, 'ads').join(' ');
-  assert.match(lines, /₹50 for each shop that pays for the monthly plan, ₹250 for the yearly plan, when it came from a lead you checked/);
+  assert.match(lines, /₹50 for each shop that pays for 3 or 6 months, ₹250 for 12 months, when it came from a lead you checked/);
   assert.match(lines, /still paying 30 days later/);
   assert.ok(!/own link or code/.test(lines), 'not the seller’s rule');
   // 2026-12-07: the rule is set by the Owner in Admin; Settings only shows it.
   assert.match(read('src/crm/CrmSettings.jsx'), /incentiveRuleLines\(settings\?\.incentive, 'ads'\)/);
-  assert.match(read('src/admin/AdminIncentives.jsx'), /\['verifier_monthly', 'Lead checker: monthly plan shop \(₹\)'\], \['verifier_yearly', 'Lead checker: yearly plan shop \(₹\)'\]/);
+  assert.match(read('src/admin/AdminIncentives.jsx'), /\['verifier_monthly', 'Lead checker: 3 or 6 months shop \(₹\)'\], \['verifier_yearly', 'Lead checker: 12 months shop \(₹\)'\]/);
   const inc = read('src/crm/CrmIncentives.jsx');
   assert.ok(!/setIncentive|Mark paid/.test(inc), 'the CRM only shows incentives');
   assert.match(inc, /key=\{`\$\{r\.lead_id\}:\$\{r\.staff_id\}`\}/);

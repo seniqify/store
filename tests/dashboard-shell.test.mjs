@@ -129,7 +129,7 @@ test('no green trial strip across the top: a running trial shows on the plan car
   assert.ok(!MANAGE.includes('Subscribe to keep it'), 'the strip is gone');
   assert.ok(!/onTrial && \(\s*<div className="bg-emerald-600/.test(MANAGE));
   assert.equal(planLine({ plan: 'premium', onTrial: true, daysLeft: 223 }), 'Free trial · 223 days left');
-  assert.match(MANAGE, /const openPlan  = \(\) => \(rawPlan === 'free' \|\| planLapsed \|\| onTrial \? goPlans\(\) : goTab\('settings'\)\);/);
-  // The warnings that need action stay.
-  for (const w of ['{trialEnded && (', '{renewalDue && (', '{subEnded && (']) assert.ok(MANAGE.includes(w), w);
+  assert.match(MANAGE, /const openPlan  = \(\) => \(rawPlan === 'free' \|\| planLapsed \|\| planEnded \|\| onTrial \? goPlans\(\) : goTab\('settings'\)\);/);
+  // The warnings that need action stay: one plan strip (2026-12 ladder) replaces the three old ones.
+  assert.ok(MANAGE.includes('<PlanBanner config={config} />'), 'the plan strip');
 });

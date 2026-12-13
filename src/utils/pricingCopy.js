@@ -1,13 +1,13 @@
 // What the one PocketLink plan includes, in words: shared by /plans and the
 // landing page (/sell) so the two never describe different products. Only
 // features that are live go here. PURE.
-import { PRICE } from './planLimits.js';
+import { PACKAGES, FROM_PER_MONTH, packagePerMonth } from './planLimits.js';
 import { WALLET_PACKS, packCoins } from './walletPacks.js';
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+// 'a, b or c'
+const orList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}` : xs[0] || '');
 
-export const YEARLY_SAVING = PRICE.monthly * 12 - PRICE.yearly;          // ₹2,989
-export const YEARLY_PER_MONTH = Math.round(PRICE.yearly / 12);           // ₹1,250
 export const FREE_ORDER_MESSAGES = 500;                                  // order_message_free_limit()
 
 // Every feature, grouped the way a shop owner thinks about the day.
@@ -92,7 +92,7 @@ export const COIN_PACKS = WALLET_PACKS.map(packCoins);
 export const PRICING_FAQS = [
   {
     q: 'How much does PocketLink cost?',
-    a: `One plan with every feature: ${inr(PRICE.monthly)} a month, or ${inr(PRICE.yearly)} a year (${inr(YEARLY_PER_MONTH)} a month, two months free). Prices include GST. No setup fee, no contract, cancel anytime.`,
+    a: `One plan with every feature, in three packages: ${orList(PACKAGES.map((p) => `${inr(p.price)} for ${p.label}`))}, from ${inr(FROM_PER_MONTH)} a month. Prices include GST. No setup fee, no contract.`,
   },
   {
     q: 'Are there different plans or tiers?',
@@ -107,8 +107,8 @@ export const PRICING_FAQS = [
     a: 'Never. 0% commission: online payments go straight into your own Razorpay account, and cash on delivery is yours.',
   },
   {
-    q: 'Is paying yearly cheaper?',
-    a: `Yes: ${inr(PRICE.yearly)} a year instead of ${inr(PRICE.monthly * 12)}, so you save ${inr(YEARLY_SAVING)}, about two months free. Yearly renews automatically so your shop never lapses.`,
+    q: 'Which package should I pick?',
+    a: `All three include everything. ${PACKAGES.map((p) => `${p.label} comes to ${inr(packagePerMonth(p))} a month`).join(', ')}. Longer packages mean fewer renewals. Every package renews automatically, so your shop never stops.`,
   },
   {
     q: 'I already pay for PocketLink. Does my price change?',
@@ -119,8 +119,8 @@ export const PRICING_FAQS = [
     a: 'An optional ₹299 a month boost that lifts your shop inside the PocketLink Marketplace: a featured badge, priority listing and festival promotions.',
   },
   {
-    q: 'Can I cancel anytime?',
-    a: 'Anytime, with no lock-in. Your page stays online; only the paid features stop.',
+    q: 'Can I cancel anytime? What happens if I don’t renew?',
+    a: 'You can stop auto-pay any time, with no lock-in. When your plan ends, everything keeps working for 7 days. Then products, offers, marketing messages and Stats pause, though orders still come in and can be shipped. After 30 days the shop page shows “Closed for now” until you renew. Nothing is deleted, and renewing brings everything back at once.',
   },
   {
     q: 'How do I pay, and how soon does it start?',

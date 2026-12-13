@@ -17,7 +17,7 @@ function Timeline({ r }) {
     { icon: 'wa', title: 'Share your link or code', text: 'With every shop you call or visit.' },
     { icon: 'user', title: 'The shop signs up', text: 'With your link: the lead becomes yours.' },
     { icon: 'coin', title: 'Day 0: the shop pays', text: 'The CRM marks it Won with the plan and amount. Your incentive starts “waiting”.' },
-    { icon: 'calendar', title: `Day ${r.hold_days}: the first renewal`, text: 'A monthly shop pays its second month.' },
+    { icon: 'calendar', title: `Day ${r.hold_days}: the first renewal`, text: 'The shop is still on its PocketLink plan.' },
     { icon: 'shield', title: `Day ${r.hold_days + 4}: the CRM checks`, text: 'Still paying: Earned. Stopped: Cancelled.' },
     { icon: 'check', title: 'You are paid', text: `Paid ${r.pay_day}.` },
   ];

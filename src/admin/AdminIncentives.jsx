@@ -16,9 +16,9 @@ const STATUS = {
   check: ['To confirm', 'info'], waiting: ['30-day check', 'warn'], earned: ['Earned', 'ok'], cancelled: ['Cancelled', 'bad'], paid: ['Paid out', 'ok'],
 };
 const RULE_FIELDS = [
-  ['monthly', 'Monthly plan shop (₹)'], ['yearly', 'Yearly plan shop (₹)'], ['slab_after', 'Higher rate after this many shops a month (0 = none)'],
-  ['slab_monthly', 'Higher rate, monthly (₹)'], ['slab_yearly', 'Higher rate, yearly (₹)'], ['hold_days', 'Shop must still pay after (days)'],
-  ['verifier_monthly', 'Lead checker: monthly plan shop (₹)'], ['verifier_yearly', 'Lead checker: yearly plan shop (₹)'],
+  ['monthly', '3 or 6 months shop (₹)'], ['yearly', '12 months shop (₹)'], ['slab_after', 'Higher rate after this many shops a month (0 = none)'],
+  ['slab_monthly', 'Higher rate, 3 or 6 months (₹)'], ['slab_yearly', 'Higher rate, 12 months (₹)'], ['hold_days', 'Shop must still pay after (days)'],
+  ['verifier_monthly', 'Lead checker: 3 or 6 months shop (₹)'], ['verifier_yearly', 'Lead checker: 12 months shop (₹)'],
 ];
 const day = (t) => (t ? dateLabel(String(t).slice(0, 10)) : '');
 

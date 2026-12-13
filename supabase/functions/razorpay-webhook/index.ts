@@ -17,6 +17,7 @@ const PLAN_BY_ID: Record<string, { plan: string; period: string }> = {
   // Current plan — ₹1,499/mo · ₹14,999/yr (2026-11-10)
   plan_TyU4ENXi9KxW9n: { plan: 'premium', period: 'monthly' },
   plan_TyU4sh6IHQeujG: { plan: 'premium', period: 'yearly'  },
+  // 3-month and 6-month packages (2026-12) go here, same as the shared PLAN_BY_ID list.
   // ₹1,099/mo · ₹9,999/yr (2026-09-01 to 2026-11-10)
   plan_TX4Yj0ktnJ9Ic3: { plan: 'premium', period: 'monthly' },
   plan_TX4a4orxglrlrC: { plan: 'premium', period: 'yearly'  },
@@ -92,7 +93,8 @@ serve(async (req) => {
     }
 
     // Decide the new expiry based on the event
-    const fallbackMs = (period === 'yearly' ? 368 : 33) * 86400000;
+    const CYCLE_DAYS: Record<string, number> = { monthly: 33, quarterly: 95, halfyearly: 186, yearly: 368 };
+    const fallbackMs = (CYCLE_DAYS[period] ?? 33) * 86400000;
     let planExpiresAt: string | null = null;
     let active = false; // true for paid/active events (vs. a stop event)
     if (type === 'subscription.charged' || type === 'subscription.activated') {

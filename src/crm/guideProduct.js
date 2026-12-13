@@ -6,8 +6,8 @@ import { PRICE } from '../utils/planLimits.js';
 import { FREE_ORDER_MESSAGES } from '../utils/pricingCopy.js';
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-const M = inr(PRICE.monthly);
-const Y = inr(PRICE.yearly);
+// 2026-12: three packages, no monthly plan.
+const PACKS = `${inr(PRICE.quarterly)} for 3 months, ${inr(PRICE.halfyearly)} for 6 months or ${inr(PRICE.yearly)} for 12 months`;
 
 export const CHAPTERS_PRODUCT = [
   {
@@ -135,7 +135,7 @@ export const CHAPTERS_PRODUCT = [
           { p: 'When the owner is ready, they pay for the plan themselves, on their own phone. You guide; you never touch the money.' },
           { flow: { h: 'Paying', steps: ['pocketlink.store/plans', 'Monthly or yearly', 'WhatsApp number + code (typed by the owner)', 'Pay by UPI, card or net banking', 'Plan starts at once, with a GST invoice'] } },
           { list: [
-            `${M} a month, or ${Y} a year (two months free). GST included.`,
+            `${PACKS}. GST included.`,
             'When the payment succeeds, the CRM marks your lead Won by itself.',
             'Never take cash or money to your own UPI for the plan.',
           ] },

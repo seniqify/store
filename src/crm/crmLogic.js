@@ -541,7 +541,7 @@ export const KPI_DEFS = Object.freeze({
  * their own target > their daily / monthly column > the team target for
  * their role (Settings) > the usual.
  */
-export function kpiTarget(def, person, price = 1499, teamTargets = null) {
+export function kpiTarget(def, person, price = 3999, teamTargets = null) {
   const own = Number(person?.targets?.[def.key]);
   if (Number.isFinite(own) && own > 0) return own;
   const col = def.column ? Number(person?.[def.column]) : NaN;
@@ -589,7 +589,7 @@ export function band(score) {
  * One person's KPIs, KPAs and score from their scoreboard row.
  * share: periodShare(...) for count / money targets.
  */
-export function scorePerson(row, { share = 1, price = 1499, weights = DEFAULT_WEIGHTS, teamTargets = null } = {}) {
+export function scorePerson(row, { share = 1, price = 3999, weights = DEFAULT_WEIGHTS, teamTargets = null } = {}) {
   const defs = KPI_DEFS[row?.role] || KPI_DEFS.caller;
   const kpis = defs.map((d) => {
     const full = kpiTarget(d, row, price, teamTargets);
@@ -825,16 +825,16 @@ export function incentiveRuleLines(cfg, role) {
   const r = incentiveRule(cfg);
   if (role === 'ads') {
     return [
-      `${rs(r.verifier_monthly)} for each shop that pays for the monthly plan, ${rs(r.verifier_yearly)} for the yearly plan, when it came from a lead you checked and marked Verified.`,
+      `${rs(r.verifier_monthly)} for each shop that pays for 3 or 6 months, ${rs(r.verifier_yearly)} for 12 months, when it came from a lead you checked and marked Verified.`,
       `Earned only if the shop is still paying ${r.hold_days} days later (checked automatically on day ${r.hold_days + 4}, after the renewal).`,
       'Spam, wrong numbers and duplicates earn nothing, so check carefully: a good lead is one a caller can sell to.',
       `Paid ${r.pay_day}.`,
     ];
   }
   const lines = [
-    `${rs(r.monthly)} for each shop that pays for the monthly plan, ${rs(r.yearly)} for the yearly plan.`,
+    `${rs(r.monthly)} for each shop that pays for 3 or 6 months, ${rs(r.yearly)} for 12 months.`,
   ];
-  if (r.slab_after > 0) lines.push(`From your ${r.slab_after + 1}th paid shop in a month: ${rs(r.slab_monthly)} (monthly) and ${rs(r.slab_yearly)} (yearly) for each.`);
+  if (r.slab_after > 0) lines.push(`From your ${r.slab_after + 1}th paid shop in a month: ${rs(r.slab_monthly)} (3 or 6 months) and ${rs(r.slab_yearly)} (12 months) for each.`);
   lines.push(`Earned only if the shop is still paying ${r.hold_days} days later (checked automatically on day ${r.hold_days + 4}, after the renewal).`);
   lines.push('It is yours when the shop signed up with your own link or code, or when you called or visited the shop before it paid. A win you mark yourself counts once the manager approves it.');
   lines.push(`Paid ${r.pay_day}.`);

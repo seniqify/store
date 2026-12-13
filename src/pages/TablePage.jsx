@@ -21,6 +21,7 @@ import {
   orderPayload, ROUND_LOOK, instagramUrl, mergedLines, placeName,
 } from '../utils/dine';
 import { dineTable, dineOrder, dineCall, dinePayStart } from '../utils/dineService';
+import { planPaused } from '../../shared/plan-stage.mjs';
 
 const GUEST_KEY = 'pl_dine_guest';
 // The table bills this phone ordered on or paid. A paid bill is shown only to
@@ -142,7 +143,7 @@ export default function TablePage() {
   if (!code) return <Problem title="This table link is not complete" text="Tap the card on your table again, or ask a waiter for the menu." />;
   if (configMissing) return <Problem title="Restaurant not found" text="This link does not open a restaurant on PocketLink. Please ask a waiter." />;
   if (!config || data === undefined) return <Spinner />;
-  if (config.adminStatus === 'paused' || config.adminStatus === 'deleted' || data === null) {
+  if (config.adminStatus === 'paused' || config.adminStatus === 'deleted' || planPaused(config) || data === null) {
     return <Problem title="This table link is not working" text="Please ask a waiter. They can take your order or give you a new card." />;
   }
 

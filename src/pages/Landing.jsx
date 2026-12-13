@@ -10,7 +10,7 @@ import {
 import { listBusinesses } from '../utils/BusinessLoader';
 import { normalizeBusiness, isMarketplaceVisible } from '../utils/marketplace';
 import { getStoreStatus } from '../utils/storeHours';
-import { PRICE } from '../utils/planLimits';
+import { PACKAGES, FROM_PER_MONTH } from '../utils/planLimits';
 import CallBackForm from '../components/CallBackForm';
 import { CARD_FEATURES, PRICING_FAQS, FREE_ORDER_MESSAGES } from '../utils/pricingCopy';
 
@@ -61,8 +61,8 @@ const STATS = [
 const PRICING_PLANS = [
   {
     name: 'PocketLink', icon: '👑', tagline: 'Everything included — one simple plan', accent: '#34d399',
-    price: PRICE.monthly.toLocaleString('en-IN'), originalPrice: null,
-    priceNote: `incl. GST · billed monthly · or ₹${PRICE.yearly.toLocaleString('en-IN')}/year · cancel anytime`,
+    price: FROM_PER_MONTH.toLocaleString('en-IN'), pricePrefix: 'from', originalPrice: null,
+    priceNote: `incl. GST · ${PACKAGES.map((p) => `${p.label} ₹${p.price.toLocaleString('en-IN')}`).join(' · ')}`,
     popular: true, to: '/plans', cta: 'Get started',
     features: CARD_FEATURES,
     caveat: null,   // the card's caveat line renders struck through, as a 'not included'
@@ -1272,6 +1272,7 @@ export default function Landing() {
 
                     {/* Price */}
                     <div className="flex items-end gap-2 mb-1">
+                      {plan.pricePrefix && <span className="text-sm text-white/40 mb-1.5">{plan.pricePrefix}</span>}
                       <span className="text-4xl font-extrabold tracking-tight text-white">₹{plan.price}</span>
                       <span className="text-sm text-white/40 mb-1.5">/month</span>
                       {plan.originalPrice && (
@@ -1415,7 +1416,7 @@ export default function Landing() {
               </h2>
               <p className="text-emerald-50 text-sm sm:text-base mb-8 leading-relaxed">
                 Meet them there. Launch a beautiful business page in two minutes —<br className="hidden sm:block" />
-                {' '}₹{PRICE.monthly.toLocaleString('en-IN')}/mo — everything included, no commission, no setup fee. Cancel anytime.
+                {' '}From ₹{FROM_PER_MONTH.toLocaleString('en-IN')} a month — everything included, no commission, no setup fee.
               </p>
               <Link
                 to="/start"

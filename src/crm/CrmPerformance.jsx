@@ -122,7 +122,7 @@ export default function CrmPerformance() {
     return () => { alive = false; };
   }, [cur.from, cur.to, prev.from, prev.to, isManager, reload]);
 
-  const opts = useMemo(() => ({ price: PRICE.monthly, weights: weightsFrom(settings?.score), teamTargets: settings?.score?.targets || null }), [settings]);
+  const opts = useMemo(() => ({ price: PRICE.quarterly, weights: weightsFrom(settings?.score), teamTargets: settings?.score?.targets || null }), [settings]);
   const board = useMemo(() => (data ? rankBoard(data.now, { ...opts, share: periodShare(cur.from, cur.to, today) }) : []), [data, cur.from, cur.to, today, opts]);
   const lastScore = useMemo(() => {
     const m = new Map();
