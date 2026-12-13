@@ -200,3 +200,15 @@ export const payrollAdvanceAdd = (userId, amount, givenOn, perMonth, note) => rp
 export const payrollAdvanceRemove = (id, reason) => rpc('admin_payroll_advance_remove', { p_id: id, p_reason: reason });
 /** The WhatsApp "salary paid" message (sent only when its template is set). */
 export const payrollNotify = (slipId) => fn('admin-salary', { action: 'notify', slipId });
+
+// ── GST invoices for payments to PocketLink (supabase/invoices-forward.sql) ──
+export const plSeller = () => rpc('admin_pl_seller');
+export const plSellerSave = (data, reason) => rpc('admin_pl_seller_set', { p_data: data, p_reason: reason });
+export const plInvoices = (from, to) => rpc('admin_pl_invoices', { p_from: from, p_to: to });
+export const plIssueWaiting = () => rpc('admin_pl_issue_waiting');
+/** The PDF of one issued invoice, as the signed-in admin. */
+export async function plInvoicePdf(id, invoiceNo) {
+  const { data } = await supabase.auth.getSession();
+  const { downloadInvoice } = await import('../utils/billingService');
+  await downloadInvoice({ id, invoiceNo, accessToken: data?.session?.access_token });
+}

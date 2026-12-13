@@ -27,10 +27,11 @@ export const ACCOUNT_ENV = Object.freeze({
 const KEY_ID = /^rzp_(live|test)_[A-Za-z0-9]+$/;
 
 /**
- * { all, preferred, webhookSecrets }
+ * { all, preferred, webhookSecrets, webhooks }
  *   all            accounts with a usable key pair, the PocketLink account first
  *   preferred      the account new payments go to (null if none is set up)
  *   webhookSecrets every configured webhook secret, PocketLink's first
+ *   webhooks       the same, with the account each belongs to: { name, secret }
  * Each account: { name, keyId, keySecret, webhookSecret }.
  */
 export function razorpayAccounts(get) {
@@ -48,6 +49,7 @@ export function razorpayAccounts(get) {
     all,
     preferred: all[0] ?? null,
     webhookSecrets: accounts.map((a) => a.webhookSecret).filter(Boolean),
+    webhooks: accounts.filter((a) => a.webhookSecret).map((a) => ({ name: a.name, secret: a.webhookSecret })),
   };
 }
 

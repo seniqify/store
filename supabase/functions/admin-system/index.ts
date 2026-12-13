@@ -36,7 +36,7 @@ const json = (body: unknown, status = 200) =>
 // Every server function in supabase/functions (this one excluded).
 export const FUNCTIONS = [
   'admin-billing', 'admin-people', 'admin-salary', 'cart-reminders', 'cart-reminders-now', 'console-assistant', 'console-team',
-  'create-razorpay-subscription', 'meta-capi', 'meta-insights-snapshot', 'order-create', 'payments-connect',
+  'create-razorpay-subscription', 'invoice-pdf', 'meta-capi', 'meta-insights-snapshot', 'order-create', 'payments-connect',
   'payments-create-order', 'payments-link', 'payments-verify', 'plan-activate', 'razorpay-webhook', 'review-asks',
   'review-asks-now', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
   'ship-updates', 'shipping-book', 'shipping-connect', 'shipping-ops', 'shipping-rate', 'shipping-sync',

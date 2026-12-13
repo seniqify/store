@@ -76,8 +76,8 @@ test('every function that uses PocketLink\'s Razorpay goes through the one rule'
 
 test('signatures: either account, compared in constant time', () => {
   const hook = read('supabase/functions/razorpay-webhook/index.ts');
-  assert.match(hook, /for \(const secret of secrets\) \{\n\s+if \(timingSafeEqual\(await hmacHex\(secret, raw\), signature\)\) \{ signed = true; break; \}/);
-  assert.match(hook, /if \(!signed\) return new Response\('Invalid signature', \{ status: 401 \}\);/);
+  assert.match(hook, /for \(const hook of hooks\) \{\n\s+if \(timingSafeEqual\(await hmacHex\(hook\.secret, raw\), signature\)\) \{ account = hook\.name; break; \}/);
+  assert.match(hook, /if \(!account\) return new Response\('Invalid signature', \{ status: 401 \}\);/);
   assert.ok(!/expected !== signature/.test(hook));
   const verify = read('supabase/functions/verify-razorpay-payment/index.ts');
   assert.match(verify, /for \(const account of accounts\.all\) \{\n\s+const computed = await hmacHex\(account\.keySecret, message\);\n\s+if \(timingSafeEqual\(computed, String\(razorpay_signature\)\)\)/);

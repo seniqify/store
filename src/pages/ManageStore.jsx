@@ -63,6 +63,7 @@ import TablesTab                                            from '../components/
 import ShipUpdates                                          from '../components/manage/ShipUpdates';
 import PinGate                                              from '../components/manage/PinGate';
 import { PlanBanner, RenewPopup, PausedScreen, LockedScreen } from '../components/manage/PlanBanner';
+import BillingInvoicesCard from '../components/manage/BillingInvoicesCard';
 import { popupDue, last30, LIMITED_LOCKED_TABS, PAUSED_OPEN_TABS } from '../utils/planLadder';
 import { planStage, planLimited } from '../../shared/plan-stage.mjs';
 import { rtoSettings }                                      from '../utils/rtoRisk';
@@ -2556,6 +2557,9 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
 
       {/* New-order alerts — badge/pop-up always on; toggle the chime + buzz */}
       <OrderAlertsCard themeColor={themeColor} />
+
+      {/* GST invoices for what the shop pays PocketLink, and the details on them */}
+      {pin && <BillingInvoicesCard slug={config.slug} pin={pin} themeColor={themeColor} />}
 
       {/* Remove-branding upsell — shown only on the Free plan */}
       {showBrandBadge(effectivePlan(config)) && (
