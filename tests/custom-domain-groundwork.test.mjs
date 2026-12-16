@@ -404,7 +404,7 @@ test('storePath: a product wins over a category; only undefined means "not given
 test('the storefront no longer builds slug paths by hand in the files this PR moved to storeUrls', () => {
   const HAND_BUILT = /[`'"]\/\$\{(?:config\.slug|store\.slug|slug|businessSlug)\}/;
   for (const [file, helper] of [
-    ['src/pages/Home.jsx', 'storePath'],
+    ['src/pages/Home.jsx', 'shopPath'],
     ['src/components/layout/Footer.jsx', 'managePath'],
     ['src/pages/OrderTracking.jsx', 'storePath'],
   ]) {

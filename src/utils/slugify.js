@@ -14,7 +14,7 @@ const RESERVED = new Set([
   // /bill/<token>: a restaurant table's bill.
   'bill',
   // The public website (src/site/paths.mjs) and the app's own first words.
-  'pricing', 'product', 'business', 'restaurants', 'metapartner', 'about', 'contact', 'blog', 'site',
+  'pricing', 'product', 'business', 'restaurants', 'metapartner', 'about', 'contact', 'blog', 'site', 'mr', 'for', 'codcalculator',
   'start', 'plans', 'checkout', 'marketplace', 'explore', 'sell', 'register', 'hub', 'crm', 'console', 'assets',
 ]);
 

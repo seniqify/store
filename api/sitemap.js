@@ -10,7 +10,7 @@
 // PocketLink's own sitemap, in 'global' mode only, leaves out every store with a
 // connected domain: that store's canonical is on its domain (api/render.js), and
 // the domain's own sitemap lists it. Each store is looked up (store_primary_host);
-// if any lookup fails, the sitemap is 503, never cached -- a guess could list a
+// a failed lookup is asked again; if one still fails, the sitemap is 503, never cached -- a guess could list a
 // page whose canonical is elsewhere, or drop one whose canonical is here.
 // Which stores it lists changes as domains connect and disconnect, so with
 // routing on a CDN copy is kept ten minutes, with no stale-while-revalidate
@@ -26,6 +26,7 @@ const ORIGIN  = 'https://www.pocketlink.store';
 const STATIC  = [...SITE_PATHS, '/marketplace', '/plans', '/start', '/terms', '/privacy'];
 const DEMOS   = ['aanyaboutique', 'glowup', 'swad'];
 const LOOKUP_CONCURRENCY = 8;
+const LOOKUP_TRIES = 4;                 // the first calls after a quiet spell are slow; asking again is quick
 const CACHE = 's-maxage=3600, stale-while-revalidate=86400';
 const ROUTED_CACHE = 's-maxage=600';
 
@@ -106,7 +107,11 @@ async function withoutDomainStores(stores, resolver) {
   async function worker() {
     while (!failed && next < stores.length) {
       const i = next++;
-      const r = await resolver.lookupPrimaryHost(stores[i].slug);
+      let r = await resolver.lookupPrimaryHost(stores[i].slug);
+      for (let t = 1; r.status !== 'ok' && t < LOOKUP_TRIES && !failed; t++) {
+        await new Promise((ok) => setTimeout(ok, 150 * t));
+        r = await resolver.lookupPrimaryHost(stores[i].slug);
+      }
       if (r.status !== 'ok') { failed = true; return; }
       keep[i] = !r.host;
     }

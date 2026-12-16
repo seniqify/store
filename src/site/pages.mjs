@@ -7,6 +7,10 @@ import { PACKAGES, FROM_PER_MONTH, packagePerMonth } from '../utils/planLimits.j
 import { FEATURE_GROUPS, PRICING_FAQS, COIN_PRICES, COIN_PACKS, FREE_ORDER_MESSAGES } from '../utils/pricingCopy.js';
 import { esc, icon, ICONS, KINDS, ORIGIN, waLink, callBack, faqList, faqData, closing, htmlPage } from './layout.mjs';
 import { home as homePage } from './home.mjs';
+import { calculator, trade } from './more.mjs';
+import { TRADES } from './trades.mjs';
+import { visitsLabel } from './totals.mjs';
+import { PLAN_MR } from './home-text.mjs';
 import { PREVIEWS } from './previews.mjs';
 import { SITE_PAGES, BLOG_SLUGS } from './paths.mjs';
 import { POSTS, dayLabel } from './blog.mjs';
@@ -17,13 +21,20 @@ const rows = (title, items) => `<div class="sample"><p>${esc(title)}<i>Example</
 const postCard = (p, level = 'h3') => `<a class="card post" href="/blog/${p.slug}"${p.lang === 'mr' ? ' lang="mr"' : ''}><img src="/site/blog/${p.slug}.webp" alt="" width="640" height="336" loading="lazy" decoding="async"><span class="meta">${dayLabel(p.date)} · ${p.minutes} min read${p.lang === 'mr' ? ' · मराठी' : ''}</span><${level}>${esc(p.title)}</${level}><p>${esc(p.description)}</p><i>${p.lang === 'mr' ? 'वाचा' : 'Read it'}</i></a>`;
 
 // ── Home ────────────────────────────────────────────────────────────────────
-const planCards = (short) => `<div class="plans">${PACKAGES.map((p) => {
+const planCards = (short, lang) => `<div class="plans">${PACKAGES.map((p) => {
   const hot = p.key === 'halfyearly';
-  const why = { quarterly: 'Try everything for a season', halfyearly: 'Two seasons, one payment', yearly: 'Pay once a year' }[p.key];
-  return `<article class="plan${hot ? ' hot' : ''}"><header><h3>${p.label}</h3>${p.tag ? `<span class="badge">${p.tag}</span>` : ''}</header><p class="dim">${why}</p><p class="price">${inr(p.price)}</p><p class="dim">${inr(packagePerMonth(p))} a month</p>${short ? '' : `<a class="btn" href="/plans?period=${p.key}">Choose ${p.label}</a>`}</article>`;
+  const mr = lang === 'mr' ? PLAN_MR : null;
+  const [label, whyMr] = mr ? mr[p.key] : [p.label];
+  const why = mr ? whyMr : { quarterly: 'Try everything for a season', halfyearly: 'Two seasons, one payment', yearly: 'Pay once a year' }[p.key];
+  return `<article class="plan${hot ? ' hot' : ''}"><header><h3>${label}</h3>${p.tag ? `<span class="badge">${mr ? mr.tags[p.tag] || p.tag : p.tag}</span>` : ''}</header><p class="dim">${why}</p><p class="price">${inr(p.price)}</p><p class="dim">${mr ? `${mr.month} ${inr(packagePerMonth(p))}` : `${inr(packagePerMonth(p))} a month`}</p>${short ? '' : `<a class="btn" href="/plans?period=${p.key}">${mr ? `${label} ${mr.choose}` : `Choose ${p.label}`}</a>`}</article>`;
 }).join('')}</div>`;
 
-const home = () => homePage({ planCards, posts: POSTS.slice(0, 3).map((p) => postCard(p)).join('') });
+const firstPosts = (lang) => [...POSTS.filter((p) => p.lang === lang), ...POSTS.filter((p) => p.lang !== lang)].slice(0, 3).map((p) => postCard(p)).join('');
+const home = (o) => homePage({ ...o, planCards, posts: POSTS.slice(0, 3).map((p) => postCard(p)).join('') });
+const homeMr = (o) => homePage({ ...o, planCards, lang: 'mr', posts: firstPosts('mr') });
+
+// The sample shop for each kind of business (src/businesses). A hotel has none yet.
+const SAMPLE = { shop: 'aanyaboutique', restaurant: 'swad', service: 'glowup' };
 
 // ── Pricing ─────────────────────────────────────────────────────────────────
 const pricing = () => ({
@@ -61,7 +72,7 @@ const business = () => ({
 <section class="wrap" style="max-width:1048px;padding-bottom:26px"><div class="picker" role="tablist" aria-label="Your business">${KINDS.map((k, i) => `<button type="button" role="tab" id="tab-${k.id}" aria-controls="kind-${k.id}" aria-selected="${i === 0}" data-kind-tab="${k.id}"${i ? ' tabindex="-1"' : ''}><span class="chip" style="width:40px;height:40px;border-radius:12px;background:${k.color}">${icon(k.icon, 20)}</span><span><b>${k.name}</b><small>${k.sub}</small></span></button>`).join('')}</div></section>
 <section class="wrap">${KINDS.map((k, i) => {
     const [eyebrow, title, points, cta] = KIND_COPY[k.id];
-    return `<div class="panel split" id="kind-${k.id}" data-kind="${k.id}" role="tabpanel" aria-labelledby="tab-${k.id}"${i ? ' hidden' : ''}><div class="phones" role="img" aria-label="Example of ${esc(eyebrow.toLowerCase())} on a phone">${PREVIEWS[k.id]}</div><div class="stack" style="flex:1 1 300px"><p class="eyebrow">${eyebrow}</p><h2 style="font-size:30px">${title}</h2>${list(points)}<a class="btn wide" href="/start">${cta}</a><a class="more" href="/contact" style="align-self:center">Book a free demo</a></div></div>`;
+    return `<div class="panel split" id="kind-${k.id}" data-kind="${k.id}" role="tabpanel" aria-labelledby="tab-${k.id}"${i ? ' hidden' : ''}><div class="phones" role="img" aria-label="Example of ${esc(eyebrow.toLowerCase())} on a phone">${PREVIEWS[k.id]}</div><div class="stack" style="flex:1 1 300px"><p class="eyebrow">${eyebrow}</p><h2 style="font-size:30px">${title}</h2>${list(points)}<a class="btn wide" href="/start">${cta}</a>${SAMPLE[k.id] ? `<a class="btn line wide" href="/demo/${SAMPLE[k.id]}">Try a sample page</a>` : ''}<a class="more" href="/contact" style="align-self:center">Book a free demo</a></div></div>`;
   }).join('')}<p class="dim" style="margin-top:16px;text-align:center;font-size:14px">Same plan for every business: ${PACKAGES.map((p) => `${p.label} ${inr(p.price)}`).join(' · ')}</p></section>
 <section class="wrap narrow sec last">${callBack({ where: 'business', title: 'Want this for your business?' })}</section>`,
 });
@@ -143,11 +154,11 @@ const STORY = [
   ['30 November 2026', 'Table ordering for restaurants: a link for every table, a kitchen screen and table bills.'],
   ['December 2026', 'Rooms and room service for hotels, and every shop can connect its own domain.'],
 ];
-const about = () => ({
+const about = ({ visits }) => ({
   title: 'About PocketLink: online shops for India’s small businesses, made in Solapur',
   description: 'PocketLink turns selling on WhatsApp into a real online shop, with orders, delivery, payments and messages handled in one place. Made in Solapur, Maharashtra.',
   body: `<section class="wrap" style="padding-top:68px;padding-bottom:40px"><div class="split" style="align-items:flex-end;gap:44px"><div class="stack" style="flex:1 1 520px"><p class="eyebrow">About us</p><h1>We build the online shop India's small businesses actually use.</h1></div><p class="lead">Most small shops already sell on WhatsApp: photos sent one by one, prices typed again and again, addresses lost in chats. PocketLink turns that into a real shop, with a dashboard that handles orders, delivery, payments and messages, so the owner can get back to the counter.</p></div></section>
-<section class="wrap"><div class="grid" style="--min:220px;gap:16px">${[['60+', 'shops selling on PocketLink'], ['0%', 'commission on every sale'], ['3', 'languages we help you in: English, मराठी and Hindi']].map(([n, t]) => `<div class="card"><p class="big" style="font-size:40px">${n}</p><p class="dim" style="font-size:15px">${t}</p></div>`).join('')}</div></section>
+<section class="wrap"><div class="grid" style="--min:220px;gap:16px">${[[visits, 'visits to PocketLink shops so far'], ['0%', 'commission on every sale'], ['3', 'languages we help you in: English, मराठी and Hindi']].map(([n, t]) => `<div class="card"><p class="big" style="font-size:40px">${n}</p><p class="dim" style="font-size:15px">${t}</p></div>`).join('')}</div></section>
 <section class="band"><div class="wrap" style="padding-top:60px;padding-bottom:60px"><h2 style="margin-bottom:26px">What we believe</h2><div class="grid" style="--min:240px;gap:24px">${[['Your money stays yours', 'Payments go straight into your own account. We never take a cut of your sales.'], ['One plan, no tiers', 'Every shop gets every feature. Nothing to compare, nothing locked behind an upgrade.'], ['Made for the phone in your hand', 'Built for Indian shops, their customers and the languages they speak.'], ['The customer always gets their order', 'Whatever happens with your plan, an order that was placed can always be shipped.']].map(([t, x]) => `<div><h3 style="margin-bottom:8px">${t}</h3><p class="dim" style="font-size:15px">${x}</p></div>`).join('')}</div></div></section>
 <section class="wrap sec"><h2>Our story so far</h2><p class="dim" style="margin:8px 0 26px">What we shipped in 2026:</p><ul class="story">${STORY.map(([w, t]) => `<li><b>${w}</b>${t}</li>`).join('')}</ul></section>
 <section class="wrap sec last"><div class="row"><div class="panel stack" style="flex:1 1 420px;background:var(--band);border-color:#1f6b50;gap:10px"><h2 style="font-size:26px">The company</h2><p class="dim">PocketLink is built by Seniqify, a verified Meta Tech Provider, in Solapur, Maharashtra.</p><p class="dim">Registered company: POKETLINK PRIVATE LIMITED, Solapur, Maharashtra.</p></div><div class="panel stack" style="flex:1 1 420px;gap:12px"><h2 style="font-size:26px">See what your page will look like</h2><p class="dim">Pick your business, shop, restaurant, hotel or services, and see what your customers will see.</p><div class="row" style="gap:10px"><a class="btn" href="/business">Select your business</a><a class="btn line" href="/contact">Contact us</a></div></div></div></section>`,
@@ -189,11 +200,12 @@ const article = (p) => {
   };
 };
 
-const PAGES = { home, pricing, product, business, restaurants, 'meta-partner': metaPartner, about, contact, blog };
+const PAGES = { home, 'home-mr': homeMr, pricing, product, business, restaurants, 'meta-partner': metaPartner, about, contact, blog, 'cod-calculator': calculator };
 
-/** The whole HTML of one address, or null. `assets` = { css, js }. */
+/** The whole HTML of one address, or null. `assets` = { css, js, visits? } (visits: the counted total, see totals.mjs). */
 export function renderSite(path, assets) {
-  if (Object.hasOwn(SITE_PAGES, path)) return htmlPage({ ...PAGES[SITE_PAGES[path]](), path }, assets);
+  if (TRADES.some((t) => path === `/for/${t.slug}`)) return htmlPage({ ...trade(path), path }, assets);
+  if (Object.hasOwn(SITE_PAGES, path)) return htmlPage({ ...PAGES[SITE_PAGES[path]]({ visits: visitsLabel(assets.visits) }), path }, assets);
   const post = path.startsWith('/blog/') && BLOG_SLUGS.includes(path.slice(6)) ? POSTS.find((p) => p.slug === path.slice(6)) : null;
   return post ? htmlPage({ ...article(post), path }, assets) : null;
 }

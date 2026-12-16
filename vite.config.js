@@ -54,8 +54,11 @@ function sitePages() {
       if (!entry || !css) throw new Error('site-pages: the website script or stylesheet was not built');
       const { SITE_PATHS, sitePage } = await load('src/site/paths.mjs');
       const { renderSite } = await load('src/site/pages.mjs');
+      const { countVisits } = await load('src/site/totals.mjs');
+      const visits = await countVisits({ url: process.env.VITE_SUPABASE_URL, key: process.env.VITE_SUPABASE_ANON_KEY });
+      this.info?.(visits ? `visits counted: ${visits}` : 'visits: not counted, the last known figure is used');
       for (const path of SITE_PATHS) {
-        this.emitFile({ type: 'asset', fileName: sitePage(path).file.slice(1), source: renderSite(path, { css: `/${css.fileName}`, js: `/${entry.fileName}` }) });
+        this.emitFile({ type: 'asset', fileName: sitePage(path).file.slice(1), source: renderSite(path, { css: `/${css.fileName}`, js: `/${entry.fileName}`, visits }) });
       }
     },
   };

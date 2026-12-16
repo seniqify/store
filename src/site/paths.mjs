@@ -7,6 +7,10 @@
 export const SITE_PAGES = Object.freeze({
   '/': 'home', '/pricing': 'pricing', '/product': 'product', '/business': 'business', '/restaurants': 'restaurants',
   '/meta-partner': 'meta-partner', '/about': 'about', '/contact': 'contact', '/blog': 'blog',
+  '/mr': 'home-mr', '/cod-calculator': 'cod-calculator',
+  // One page per trade (trades.mjs).
+  '/for/saree-shops': 'for-saree-shops', '/for/sweet-shops': 'for-sweet-shops', '/for/kirana-shops': 'for-kirana-shops',
+  '/for/jewellery-shops': 'for-jewellery-shops', '/for/homemade-food': 'for-homemade-food', '/for/salons': 'for-salons',
 });
 
 // Newest first. Each one is src/site/blog/<slug>.md
