@@ -40,7 +40,7 @@ export const FUNCTIONS = [
   'payments-create-order', 'payments-link', 'payments-verify', 'plan-activate', 'razorpay-webhook', 'review-asks',
   'review-asks-now', 'sales-call', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
   'ship-updates', 'shipping-book', 'shipping-connect', 'shipping-ops', 'shipping-rate', 'shipping-sync',
-  'shipping-webhook', 'status-sweep', 'subscription-sync', 'verify-razorpay-payment', 'wallet-topup',
+  'shipping-webhook', 'site-meta', 'status-sweep', 'subscription-sync', 'verify-razorpay-payment', 'wallet-topup',
 ];
 
 // Connection keys the functions read, and what each one is for.
@@ -74,6 +74,7 @@ export const KEYS: [string, string][] = [
   ['AGENTIVE_KEY', 'Phone calls from the CRM (Agentive)'],
   ['AGENTIVE_SECRET', 'Phone calls from the CRM (Agentive)'],
   ['AGENTIVE_WEBHOOK_SECRET', 'Incoming calls and recordings into the CRM (Agentive)'],
+  ['META_SITE_CAPI_TOKEN', 'Telling Meta which website leads became paying shops'],
   ['SHADOWFAX_WEBHOOK_SECRET', 'Parcel messages from Shadowfax'],
   ['META_APP_SECRET', 'Facebook lead forms (sales leads)'],
   ['META_CAPI_SECRET', 'Facebook purchase tracking for shops'],

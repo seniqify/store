@@ -108,9 +108,10 @@ const SECTIONS = [
         <p>
           <strong>PocketLink's own pages</strong> (our website, blog, sign-up and payment pages) may load the Meta
           Pixel and the Google tag. They use cookies to tell us which of our ads brought a visitor, and whether
-          that visitor asked for a call, signed up or paid. We never send your name, phone number or
-          order details through them. You can block these cookies in your browser and everything will
-          still work.
+          that visitor asked for a call, signed up or paid. If you came from one of our ads, asked for a call
+          and later bought a plan, we also tell Meta that this ad click led to a sale, using the number Meta
+          itself gave the click, your browser type and the amount. We never send your name, phone number or
+          order details. You can block these cookies in your browser and everything will still work.
         </p>
         <p>
           These tags are <strong>never</strong> loaded on a shop's page, in your dashboard or on a customer's order page.
