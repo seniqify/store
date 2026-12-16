@@ -38,6 +38,12 @@ export function storePath(slug, opts = {}, mode = hostMode()) {
   return `/${slug}${tail(opts)}`;
 }
 
+/**
+ * The same, for the shop a page is showing. A sample shop (src/businesses/demo.js)
+ * has no slug: it lives under /demo/<name>, so a product opened there stays there.
+ */
+export const shopPath = (config, opts) => (config?.demoPath ? `${config.demoPath}${tail(opts)}` : storePath(config?.slug, opts));
+
 /** Absolute URL of a store page on `origin` (no trailing slash), e.g. https://www.pocketlink.store. */
 export function storeUrl(origin, slug, opts) {
   return `${origin}/${slug}${tail(opts)}`;

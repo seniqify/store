@@ -27,7 +27,7 @@ import { fetchProductSales, proofFor } from '../utils/salesService';
 import { applyOffersToProducts, isOfferLive, applyCartOffers } from '../utils/offers';
 import { initMetaPixel, pixelTrack } from '../utils/metaPixel';
 import { resolveCategory, categoryLinkId } from '../../api/_categoryLink.js';
-import { storePath } from '../utils/storeUrls';
+import { shopPath } from '../utils/storeUrls';
 import { onlineOnly } from '../utils/codChoice';
 import { shopOffers } from '../../shared/plan-stage.mjs';
 import { takeRestoreIntent, restoreCartLines } from '../utils/cartRestore';
@@ -196,10 +196,10 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     setCatsOpen(false);
     if (productId) { setLocalCategory(id); scrollToProducts(); return; }
     const cat = (categories || []).find((c) => c.id === id);
-    const to = id === 'all' ? storePath(config.slug) : storePath(config.slug, { categoryId: categoryLinkId(cat) });
+    const to = id === 'all' ? shopPath(config) : shopPath(config, { categoryId: categoryLinkId(cat) });
     // replace: true — browsing categories must not stack history entries
     // between the shop and wherever the shopper came from.
-    if (config.slug && to !== window.location.pathname) navigate(to, { replace: true });
+    if ((config.slug || config.demoPath) && to !== window.location.pathname) navigate(to, { replace: true });
     setLocalCategory(id);
     scrollToProducts();
   };
@@ -488,7 +488,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                     const rp     = salesMap ? proofFor(salesMap.get(p.name)) : null;
                     return (
                       <div key={p.id} className="flex-shrink-0 w-[146px] bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm">
-                        <button type="button" onClick={() => navigate(storePath(config.slug, { productId: p.id }))} className="block w-full text-left">
+                        <button type="button" onClick={() => navigate(shopPath(config, { productId: p.id }))} className="block w-full text-left">
                           <div className="h-28 bg-gray-50 relative">
                             {img
                               ? <img src={img} alt={p.name} loading="lazy" className="w-full h-full object-cover" />
@@ -538,7 +538,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                 onAdd={handleAddToCart}
                 onIncrease={increaseQty}
                 onDecrease={decreaseQty}
-                onOpenDetail={(id) => navigate(storePath(config.slug, { productId: id }))}
+                onOpenDetail={(id) => navigate(shopPath(config, { productId: id }))}
                 readOnly={dineIn}
                 primary={menuColor}
               />
@@ -558,7 +558,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               onIncrease={increaseQty}
               onDecrease={decreaseQty}
               onSetQty={setQty}
-              onOpenDetail={(id) => navigate(storePath(config.slug, { productId: id }))}
+              onOpenDetail={(id) => navigate(shopPath(config, { productId: id }))}
               activeCategory={activeCategory}
               onCategoryChange={selectCategory}
               categoryRailClassName="hidden"   /* category nav now lives in the pills above */
@@ -696,9 +696,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
           product={detailProduct}
           rating={heroRating}
           itemCount={itemCount}
-          onClose={() => navigate(storePath(config.slug))}
+          onClose={() => navigate(shopPath(config))}
           onAddToCart={handleAddToCart}
-          onViewCart={() => { navigate(storePath(config.slug)); setCartOpen(true); }}
+          onViewCart={() => { navigate(shopPath(config)); setCartOpen(true); }}
           premium={premium}
           config={config}
         />

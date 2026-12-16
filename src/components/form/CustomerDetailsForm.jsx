@@ -320,6 +320,19 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     }
     if (cartEmpty) return;
 
+    // A sample shop stops here: nothing saved, nothing sent, nothing charged.
+    if (config.demo) {
+      setOrderSummary({
+        ref: 'DEMO', itemCount, total: finalTotal, name: (sendData.partyName || '').trim(),
+        where: isPickup ? pickupWord : [formData.destination, formData.pincode].filter(Boolean).join(' — '),
+        payment: payMethod === 'cod' ? cashLabel.replace('💵 ', '') : 'Confirm on WhatsApp',
+        estimate: isPickup ? null : deliveryEstimate, track: null,
+      });
+      setSubmitted(true);
+      onOrderPlaced?.();
+      return;
+    }
+
     setPlacing(true);
     setPayError('');
     // The other way out when a payment fails -- only where the shop offers it.
@@ -514,10 +527,12 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
             <CheckCircle2 size={38} className="text-white" strokeWidth={2.4} />
           </div>
           <h3 className="text-xl font-extrabold text-gray-900 tracking-tight">
-            {autoNotified ? `Sent to ${config.businessName} ✓` : 'Order sent on WhatsApp!'}
+            {config.demo ? 'That’s a complete order' : autoNotified ? `Sent to ${config.businessName} ✓` : 'Order sent on WhatsApp!'}
           </h3>
           <p className="text-sm text-gray-500 max-w-xs mx-auto mt-2 leading-relaxed">
-            {autoNotified
+            {config.demo
+              ? <>This is a sample, so nothing was sent or charged. In your own shop, the order is now in your dashboard, and you and your customer both get a WhatsApp message.</>
+              : autoNotified
               ? <>They've got your order and will confirm on WhatsApp in a few minutes. A copy is on its way to you too.</>
               : <>Finish it in the WhatsApp chat that just opened — <strong className="text-gray-700">{config.businessName}</strong> will confirm &amp; dispatch soon.</>}
           </p>
@@ -541,10 +556,17 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
 
           {/* Actions — the WhatsApp thread is the real place to follow up */}
           <div className="mt-5 flex flex-col gap-2.5">
+            {config.demo && (
+              <a href="/start" target="_top"
+                 className="w-full flex items-center justify-center bg-brand hover:bg-brand-dark text-white font-bold
+                            text-sm py-3 rounded-xl transition-colors active:scale-[0.98]">
+                Start my own shop
+              </a>
+            )}
             <a href={waLink} target="_blank" rel="noopener noreferrer"
                className="w-full flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d]
                           text-white font-bold text-sm py-3 rounded-xl transition-colors active:scale-[0.98]">
-              <WhatsAppIcon size={18} /> Chat with {config.businessName}
+              <WhatsAppIcon size={18} /> Chat with {config.demo ? 'PocketLink' : config.businessName}
             </a>
             {/* The buyer's own order page — the same link their WhatsApp message
                 carries, so they have it before that message even arrives. */}

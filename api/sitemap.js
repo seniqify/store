@@ -24,7 +24,7 @@ import { sendNotConnected, sendUnavailable, sendNotFound, sendRedirect, TEST_ROB
 
 const ORIGIN  = 'https://www.pocketlink.store';
 const STATIC  = [...SITE_PATHS, '/marketplace', '/plans', '/start', '/terms', '/privacy'];
-const DEMOS   = ['aanyaboutique', 'glowup'];
+const DEMOS   = ['aanyaboutique', 'glowup', 'swad'];
 const LOOKUP_CONCURRENCY = 8;
 const CACHE = 's-maxage=3600, stale-while-revalidate=86400';
 const ROUTED_CACHE = 's-maxage=600';

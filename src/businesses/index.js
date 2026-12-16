@@ -9,12 +9,14 @@
  *   2. Import it below and add one line to REGISTRY
  */
 
-import { aanyaBoutiqueConfig }  from './aanyaboutique';   // product / retail
-import { glowUpConfig }         from './glowup';          // service / agency
+import { aanyaBoutiqueConfig }  from './aanyaboutique.js';   // product / retail
+import { glowUpConfig }         from './glowup.js';          // service / agency
+import { swadConfig }           from './swad.js';            // restaurant
 
 const REGISTRY = {
   aanyaboutique: aanyaBoutiqueConfig,
   glowup:        glowUpConfig,
+  swad:          swadConfig,
 };
 
 export default REGISTRY;
