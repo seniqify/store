@@ -25,7 +25,7 @@ function beep() {
 }
 
 export default function NewLeadAlert() {
-  const { me, path } = useCrm();
+  const { me, path, voice } = useCrm();
   const [fresh, setFresh] = useState([]);
   const seen = useRef(null);
 
@@ -60,8 +60,9 @@ export default function NewLeadAlert() {
   return (
     <div role="alert" className="fixed top-0 inset-x-0 lg:left-60 z-40 shadow-lg bg-green-700 text-white px-4 lg:px-7 py-2.5 flex flex-wrap items-center gap-2">
       <span className="flex-1 min-w-[180px] text-sm"><b>New lead: {l.shop_name}</b> · {sourceLabel(l.source)} · call within 5 minutes{fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}</span>
-      <a href={telHref(l.phone)} onClick={() => { startCallTimer(l.id); }} className={`${btn.small} border-white`}><Icon name="phone" size={14} />Call</a>
-      <Link to={path(`leads/${l.id}`)} onClick={() => setFresh((f) => f.slice(1))} className={`${btn.small} border-white`}>Open</Link>
+      {/* With the phone system on, the call starts on the lead's own page. */}
+      {!(voice?.on && voice?.me) && <a href={telHref(l.phone)} onClick={() => { startCallTimer(l.id); }} className={`${btn.small} border-white`}><Icon name="phone" size={14} />Call</a>}
+      <Link to={path(`leads/${l.id}`)} onClick={() => setFresh((f) => f.slice(1))} className={`${btn.small} border-white`}>{voice?.on && voice?.me ? 'Open and call' : 'Open'}</Link>
       <button type="button" aria-label="Close" onClick={() => setFresh((f) => f.slice(1))} className="w-9 h-9 grid place-items-center rounded-lg bg-white/10"><Icon name="x" size={16} /></button>
     </div>
   );

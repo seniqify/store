@@ -35,10 +35,10 @@ const json = (body: unknown, status = 200) =>
 
 // Every server function in supabase/functions (this one excluded).
 export const FUNCTIONS = [
-  'admin-billing', 'admin-people', 'admin-salary', 'cart-reminders', 'cart-reminders-now', 'console-assistant', 'console-team',
+  'admin-billing', 'admin-people', 'admin-salary', 'agentive-webhook', 'cart-reminders', 'cart-reminders-now', 'console-assistant', 'console-team',
   'create-razorpay-subscription', 'invoice-pdf', 'invoice-send', 'meta-capi', 'meta-insights-snapshot', 'order-create', 'payments-connect',
   'payments-create-order', 'payments-link', 'payments-verify', 'plan-activate', 'razorpay-webhook', 'review-asks',
-  'review-asks-now', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
+  'review-asks-now', 'sales-call', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
   'ship-updates', 'shipping-book', 'shipping-connect', 'shipping-ops', 'shipping-rate', 'shipping-sync',
   'shipping-webhook', 'status-sweep', 'subscription-sync', 'verify-razorpay-payment', 'wallet-topup',
 ];
@@ -71,6 +71,9 @@ export const KEYS: [string, string][] = [
   ['SENIQIFY_SALES_DAILY_TEMPLATE_URL', 'The 7 pm sales report to managers'],
   ['SENIQIFY_SALES_WEEKLY_TEMPLATE_URL', 'The Monday sales report to managers'],
   ['SENIQIFY_SALARY_PAID_TEMPLATE_URL', '"Salary paid" message to the sales team'],
+  ['AGENTIVE_KEY', 'Phone calls from the CRM (Agentive)'],
+  ['AGENTIVE_SECRET', 'Phone calls from the CRM (Agentive)'],
+  ['AGENTIVE_WEBHOOK_SECRET', 'Incoming calls and recordings into the CRM (Agentive)'],
   ['SHADOWFAX_WEBHOOK_SECRET', 'Parcel messages from Shadowfax'],
   ['META_APP_SECRET', 'Facebook lead forms (sales leads)'],
   ['META_CAPI_SECRET', 'Facebook purchase tracking for shops'],

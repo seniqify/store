@@ -5,13 +5,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useCrm } from './crmContext.js';
 import {
-  listLeads, getLead, updateLead, listActivities, logActivity, assignLeads, photoUrl,
+  listLeads, getLead, updateLead, listActivities, logActivity, assignLeads, photoUrl, listLeadCalls, linkCall,
 } from './crmService.js';
 import {
-  STAGES, sourceLabel, SOURCES, prettyPhone, telHref, waHref, mapHref, dueLabel, istTime, shortDay, istDate, whenPresets,
+  STAGES, sourceLabel, SOURCES, prettyPhone, waHref, mapHref, secondsLabel, dueLabel, istTime, shortDay, istDate, whenPresets,
 } from './crmLogic.js';
 import { Icon, Field, StagePill, Spinner, Empty, Notice, OutcomePanel } from './ui.jsx';
-import { startCallTimer, useCallTimer } from './crmCallTimer.js';
+import { useCallTimer } from './crmCallTimer.js';
+import { CallButton, CallStrip, PlayCall, useLeadCall } from './CrmVoiceCall.jsx';
+import { callStatus } from '../../shared/agentive.mjs';
 import { reviewWin } from './crmService.js';
 import { btn, input, card, toLocalInput, toInstantLocal } from './crmStyles.js';
 
@@ -21,6 +23,7 @@ const ACT_LABEL = {
 const OUTCOME_LABEL = {
   no_answer: 'did not pick up', busy: 'busy, call later', interested: 'interested', demo: 'demo booked', won: 'won · paid',
   not_interested: 'not interested', wrong_number: 'wrong number', moved_from_hub: 'Moved from the Hub', signed_up: 'Signed up on PocketLink',
+  called_us: 'Called us', call_ok: 'Agreed to a call',
 };
 
 function Photo({ path }) {
@@ -30,29 +33,41 @@ function Photo({ path }) {
     : <span className="w-16 h-16 rounded-lg bg-gray-100 inline-block" aria-hidden="true" />;
 }
 
-function History({ items, nameOf }) {
-  if (!items) return <Spinner />;
+// calls: this lead's phone calls. A call whose result was saved shows its talk
+// time and recording on that line; any other call is a line of its own (and then
+// the "Called us" note would only repeat it).
+function History({ items: acts, calls = [], nameOf }) {
+  if (!acts) return <Spinner />;
+  const byAct = new Map(calls.filter((c) => c.activity_id).map((c) => [c.activity_id, c]));
+  const loose = calls.filter((c) => !c.activity_id && c.state === 'ended');
+  const items = [
+    ...acts.filter((a) => !(a.kind === 'system' && a.outcome === 'called_us' && calls.some((c) => c.direction === 'in'))),
+    ...loose.map((c) => ({ id: `call-${c.id}`, kind: 'phone', phone: c, staff_id: c.staff_id, created_at: c.started_at })),
+  ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   if (!items.length) return <Empty>No history yet.</Empty>;
   return (
     <ol className="divide-y divide-gray-100">
       {items.map((a) => {
-        const what = a.kind === 'system' ? (OUTCOME_LABEL[a.outcome] || 'Update')
+        const pc = a.phone || byAct.get(a.id);
+        const what = a.kind === 'phone' ? `${a.phone.direction === 'in' ? 'They called us' : 'We called'} · ${callStatus(a.phone).text.toLowerCase()}`
+          : a.kind === 'system' ? (OUTCOME_LABEL[a.outcome] || 'Update')
           : a.kind === 'assign' ? `Given to ${nameOf(a.outcome) || 'nobody'}`
           : a.kind === 'stage' ? `Stage → ${STAGES.find((s) => s.key === a.outcome)?.label || a.outcome}`
           : `${ACT_LABEL[a.kind]}${a.outcome ? ` · ${OUTCOME_LABEL[a.outcome] || a.outcome.replace(/_/g, ' ')}` : ''}`;
         return (
           <li key={a.id} className="py-2.5 flex gap-3">
-            <span aria-hidden="true" className={`w-8 h-8 rounded-full grid place-items-center text-[11px] font-extrabold shrink-0 ${a.kind === 'visit' ? 'bg-green-100 text-green-800' : a.kind === 'call' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'}`}>
-              {a.kind === 'visit' ? 'V' : a.kind === 'call' ? 'C' : 'i'}
+            <span aria-hidden="true" className={`w-8 h-8 rounded-full grid place-items-center text-[11px] font-extrabold shrink-0 ${a.kind === 'visit' ? 'bg-green-100 text-green-800' : a.kind === 'call' || a.kind === 'phone' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'}`}>
+              {a.kind === 'visit' ? 'V' : a.kind === 'call' || a.kind === 'phone' ? 'C' : 'i'}
             </span>
             <div className="flex-1 min-w-0">
               <div className="text-[13.5px] font-bold">{what}</div>
               {a.note && <div className="text-[13px] text-gray-700 whitespace-pre-line mt-0.5">{a.note}</div>}
               <div className="text-[12px] text-gray-500 mt-0.5">
-                {[nameOf(a.staff_id), `${shortDay(istDate(Date.parse(a.created_at)))} ${istTime(a.created_at)}`].filter(Boolean).join(' · ')}
+                {[nameOf(a.staff_id), pc?.talk_sec > 0 ? `talked ${secondsLabel(pc.talk_sec)}` : '', `${shortDay(istDate(Date.parse(a.created_at)))} ${istTime(a.created_at)}`].filter(Boolean).join(' · ')}
                 {a.lat != null && <> · <a href={mapHref(a.lat, a.lng)} target="_blank" rel="noreferrer" className="font-semibold">place ±{a.accuracy_m ?? '?'} m</a></>}
               </div>
             </div>
+            {pc?.has_recording && pc.talk_sec > 0 && <PlayCall callId={pc.id} />}
             {a.photo_path && <Photo path={a.photo_path} />}
           </li>
         );
@@ -76,6 +91,8 @@ export function LeadDetail({ leadId, onChanged }) {
   const [loadedAt, setLoadedAt] = useState(0);
   const [nextAt, setNextAt] = useState('');
   const [callSecs, clearCall] = useCallTimer(leadId);
+  const [calls, setCalls] = useState([]);
+  const vc = useLeadCall(lead);
   const [nextText, setNextText] = useState('');
   const [edit, setEdit] = useState({});
   const isManager = me.role === 'manager';
@@ -90,10 +107,14 @@ export function LeadDetail({ leadId, onChanged }) {
       const at = Date.now();
       setLoadedAt(at);
       setNoteWhen(l?.next_action_at && Date.parse(l.next_action_at) > at ? 'keep' : 'tomorrow');
-      setHist(await listActivities(leadId));
+      const [acts, phone] = await Promise.all([listActivities(leadId), listLeadCalls(leadId)]);
+      setHist(acts); setCalls(phone);
     } catch (e) { setErr(e.message); }
   }, [leadId]);
-  useEffect(() => { setLead(null); setHist(null); setMode(null); load(); }, [load]);
+  useEffect(() => { setLead(null); setHist(null); setCalls([]); setMode(null); load(); }, [load]);
+  // The call ended: open "How did the call go?" and bring in the new history line.
+  const endedId = vc.done?.id;
+  useEffect(() => { if (endedId) { setMode('call'); listLeadCalls(leadId).then(setCalls); } }, [endedId, leadId]);
 
   const run = async (fn) => {
     setBusy(true); setErr('');
@@ -150,21 +171,23 @@ export function LeadDetail({ leadId, onChanged }) {
       )}
 
       <div className="grid grid-cols-3 gap-2">
-        <a href={telHref(lead.phone)} onClick={() => startCallTimer(lead.id)} className={btn.primary}><Icon name="phone" size={16} />Call</a>
+        <CallButton lead={lead} vc={vc} size={16} />
         <a href={waHref(lead.phone)} target="_blank" rel="noreferrer" className={btn.ghost}>WhatsApp</a>
         {canWork ? <button type="button" className={btn.ghost} onClick={() => setMode(mode === 'call' ? null : 'call')}>Log call</button>
           : <span className={`${btn.ghost} opacity-50`}>Log call</span>}
       </div>
+      <CallStrip lead={lead} vc={vc} onOk={load} />
 
       {mode === 'call' && (
         <div className={`${card} p-4`}>
           <h3 className="font-extrabold mb-3">How did the call go?</h3>
           <OutcomePanel lead={lead} busy={busy} onSave={(r) => run(async () => {
-            await logActivity({ leadId: lead.id, kind: 'call', outcome: r.outcome, note: r.note, stage: r.stage, nextAt: r.nextAt, next: r.next, lost: r.lost, duration: r.duration });
+            const act = await logActivity({ leadId: lead.id, kind: 'call', outcome: r.outcome, note: r.note, stage: r.stage, nextAt: r.nextAt, next: r.next, lost: r.lost, duration: r.duration });
             clearCall();
+            if (vc.done) { await linkCall(vc.done.id, act); vc.clear(); }
             if (r.outcome === 'won') await updateLead(lead.id, { won_plan: r.wonPlan, won_amount: r.wonAmount });
             setMode(null);
-          })} callSecs={callSecs} onClearCall={clearCall} />
+          })} callSecs={vc.talkSecs ?? callSecs} callExact={vc.talkSecs != null} suggest={vc.suggest} onClearCall={vc.talkSecs != null ? undefined : clearCall} />
         </div>
       )}
 
@@ -237,7 +260,7 @@ export function LeadDetail({ leadId, onChanged }) {
 
       <div>
         <h3 className="text-[13px] font-extrabold uppercase tracking-wide text-gray-500 mb-1">History</h3>
-        <History items={hist} nameOf={nameOf} />
+        <History items={hist} calls={calls} nameOf={nameOf} />
       </div>
       {me.role !== 'caller' && canWork && (
         <Link to={`${path('checkin')}?lead=${lead.id}`} className={btn.ghost}><Icon name="pin" size={16} />Check in at this shop</Link>

@@ -38,6 +38,8 @@ import CrmGuide from './CrmGuide.jsx';
 import CrmReports from './CrmReports.jsx';
 import CrmCheckLeads from './CrmCheckLeads.jsx';
 import CrmWelcome from './CrmWelcome.jsx';
+import CrmCalls from './CrmCalls.jsx';
+import { voiceState } from './crmService.js';
 import { CrmCtx, useCrm, initials, ROLE_LABEL } from './crmContext.js';
 
 
@@ -210,14 +212,15 @@ function useBadges(me, staff) {
 const Badge = ({ n }) => (n ? <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-amber-950 text-[11px] font-extrabold grid place-items-center">{n}</span> : null);
 
 function Shell({ children }) {
-  const { me, base, staff } = useCrm();
+  const { me, base, staff, voice } = useCrm();
   const [more, setMore] = useState(false);
   const badges = useBadges(me, staff);
   const { pathname } = useLocation();
   const [seenPath, setSeenPath] = useState(pathname);
   if (seenPath !== pathname) { setSeenPath(pathname); setMore(false); }
   // A team lead also gets My team, right after their score (part 3, 2026-12-07).
-  const roleItems = MENUS[me.role] || MENUS.caller;
+  // Calls is in the menu once the phone system is switched on (Settings › Calling).
+  const roleItems = (MENUS[me.role] || MENUS.caller).filter((x) => x[0] !== 'calls' || voice?.on);
   const items = me.team_lead && me.role !== 'manager'
     ? roleItems.flatMap((x) => (x[0] === 'performance' ? [x, ['my-team', 'My team', 'team']] : [x]))
     : roleItems;
@@ -340,7 +343,9 @@ export default function CrmApp({ base = '' }) {
 
   const refreshStaff = useCallback(async () => setStaff(await fetchStaff()), []);
   const refreshSettings = useCallback(async () => setSettings(await fetchSettings()), []);
-  useEffect(() => { if (me) { refreshStaff(); refreshSettings(); } }, [me, refreshStaff, refreshSettings]);
+  const [voice, setVoice] = useState(null);         // { on, me }: calling through Agentive
+  const refreshVoice = useCallback(async () => setVoice(await voiceState()), []);
+  useEffect(() => { if (me) { refreshStaff(); refreshSettings(); refreshVoice(); } }, [me, refreshStaff, refreshSettings, refreshVoice]);
 
   // Login time and "last active": once on open, then every 5 minutes while the tab is visible.
   useEffect(() => {
@@ -362,14 +367,14 @@ export default function CrmApp({ base = '' }) {
     const myDept = myDepts ? myDepts[0] : null;
     const scoped = myDepts ? staff.filter((s) => myDepts.includes(s.department) || s.user_id === me.user_id) : staff;
     return {
-      me, staff: scoped, allStaff: staff, base, refreshStaff, settings, refreshSettings,
+      me, staff: scoped, allStaff: staff, base, refreshStaff, settings, refreshSettings, voice, refreshVoice,
       myDept, myDepts, wideManager: me?.role === 'manager' && !myDept,
       path: (p = '') => (p ? `${base}/${p}` : `${base}/`),
       go: (p = '') => navigate(p ? `${base}/${p}` : `${base}/`),
       nameOf: (id) => staff.find((s) => s.user_id === id)?.name || '',
       refreshMe: async () => { if (session?.user) setMe(await fetchMe(session.user.id)); },
     };
-  }, [me, staff, base, refreshStaff, settings, refreshSettings, navigate, session]);
+  }, [me, staff, base, refreshStaff, settings, refreshSettings, voice, refreshVoice, navigate, session]);
 
   if (session === undefined) return <Spinner />;
   if (!session || recovery) return <Login key={ended ? 'ended' : 'in'} recovery={recovery} ended={ended} onDone={async () => { setRecovery(false); window.history.replaceState(null, '', base || '/'); await value.refreshMe(); }} />;
@@ -396,6 +401,7 @@ export default function CrmApp({ base = '' }) {
           <Route path="add" element={needsTraining && isAds ? <TrainingFirst /> : <CrmAddLead />} />
           <Route path="queue" element={isAds ? home : needsTraining ? <TrainingFirst /> : <CrmQueue />} />
           <Route path="followups" element={isAds ? home : <CrmFollowups />} />
+          <Route path="calls" element={isAds ? home : <CrmCalls />} />
           <Route path="checkin" element={isAds ? home : needsTraining ? <TrainingFirst /> : <CrmCheckin />} />
           <Route path="attendance" element={<CrmAttendance />} />
           <Route path="assign" element={isManager ? <CrmAssign /> : <Navigate to={value.path()} replace />} />

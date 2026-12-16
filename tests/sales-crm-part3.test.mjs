@@ -83,7 +83,9 @@ test('wiring: Lead sources for managers (and, from part 5, Ads & leads) only, al
   const app = read('src/crm/CrmApp.jsx');
   assert.match(app, /path="sources" element=\{isManager \|\| isAds \? <CrmSources \/> : home\}/);
   assert.match(app, /<NewLeadAlert \/>/);
-  assert.match(read('src/crm/CrmQueue.jsx'), /onClick=\{\(\) => startCallTimer\(current\.id\)\}/);
+  // The queue's Call button is CallButton (2026-12-16): the phone link keeps the timer.
+  assert.match(read('src/crm/CrmQueue.jsx'), /<CallButton lead=\{current\}/);
+  assert.match(read('src/crm/CrmVoiceCall.jsx'), /onClick=\{\(\) => startCallTimer\(lead\.id\)\}/);
   assert.match(read('src/crm/CrmQueue.jsx'), /duration: r\.duration/);
   assert.match(read('src/crm/crmService.js'), /won_proof, won_proof_at[,']/);
   const landing = read('src/pages/Landing.jsx');

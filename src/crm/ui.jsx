@@ -14,6 +14,9 @@ const PATHS = {
   team: <path d="M3 21V10M10 21V4M17 21v-8" />,
   assign: <><path d="M16 11l2 2 4-4" /><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6 1.5 0 2.8.3 4 .8" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  play: <path d="M6 4l14 8-14 8z" />,
+  callin: <path d="M19 5L6 18M6 9v9h9" />,
+  callout: <path d="M5 19L18 6M9 6h9v9" />,
   back: <path d="M15 18l-6-6 6-6" />,
   out: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
   camera: <><path d="M3 7h3l2-3h8l2 3h3v13H3z" /><circle cx="12" cy="13" r="4" /></>,
@@ -85,8 +88,10 @@ export function Notice({ kind = 'error', children }) {
  * How did the call go? One tap per outcome, the follow-up it needs, a note,
  * Save. Calls onSave({ outcome, stage, nextAt, next, lost, note, wonPlan, wonAmount }).
  */
-export function OutcomePanel({ lead, onSave, busy, saveLabel = 'Save', callSecs = null, onClearCall }) {
-  const [out, setOut] = useState(null);
+// callExact: the time came from the phone system. suggest: the result to tick first (they did not pick up).
+export function OutcomePanel({ lead, onSave, busy, saveLabel = 'Save', callSecs = null, callExact = false, suggest = null, onClearCall }) {
+  const [picked, setOut] = useState(null);
+  const out = picked || suggest;
   const [whenKey, setWhenKey] = useState('tomorrow');
   const [custom, setCustom] = useState('');
   const [demoAt, setDemoAt] = useState('');
@@ -170,7 +175,7 @@ export function OutcomePanel({ lead, onSave, busy, saveLabel = 'Save', callSecs 
         <textarea id="outnote" rows={2} className={`${input} h-auto py-2`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything the next person should know" />
       </Field>
       {callSecs != null && out !== 'no_answer' && (
-        <p className="text-[13px] text-gray-600">Call time about <b>{secondsLabel(callSecs)}</b> (from tapping Call to coming back).{' '}
+        <p className="text-[13px] text-gray-600">{callExact ? <>Talk time <b>{secondsLabel(callSecs)}</b>, from the phone system.</> : <>Call time about <b>{secondsLabel(callSecs)}</b> (from tapping Call to coming back).</>}{' '}
           {onClearCall && <button type="button" className="font-bold text-gray-700 underline" onClick={onClearCall}>Not right? Clear it</button>}</p>
       )}
       {out === 'won' && <p className="text-[12.5px] text-gray-500">It counts in your score once PocketLink sees their payment, or your manager approves it.</p>}

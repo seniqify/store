@@ -2,10 +2,11 @@
 // "Save and call next". Due and late calls first, then later today, then new.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCrm } from './crmContext.js';
-import { listLeads, listActivities, logActivity, updateLead, activitiesSince } from './crmService.js';
-import { buildQueue, dueLabel, telHref, waHref, prettyPhone, sourceLabel, istDate, istInstant, shortDay, istTime } from './crmLogic.js';
-import { Icon, Spinner, Empty, Notice, OutcomePanel, StagePill } from './ui.jsx';
-import { startCallTimer, useCallTimer } from './crmCallTimer.js';
+import { listLeads, listActivities, logActivity, updateLead, activitiesSince, linkCall } from './crmService.js';
+import { buildQueue, dueLabel, waHref, prettyPhone, sourceLabel, istDate, istInstant, shortDay, istTime } from './crmLogic.js';
+import { Spinner, Empty, Notice, OutcomePanel, StagePill } from './ui.jsx';
+import { useCallTimer } from './crmCallTimer.js';
+import { CallButton, CallStrip, useLeadCall } from './CrmVoiceCall.jsx';
 import { btn, card } from './crmStyles.js';
 
 // A line or two to start with, by type of business. The full scripts come in
@@ -50,6 +51,7 @@ export default function CrmQueue() {
   const order = useMemo(() => [...q.now, ...q.later, ...q.fresh, ...q.nostep, ...q.ahead], [q]);
   const current = useMemo(() => order.find((l) => l.id === cur) || q.now[0] || q.fresh[0] || q.later[0] || q.nostep[0] || q.ahead[0] || null, [order, cur, q]);
   const [callSecs, clearCall] = useCallTimer(current?.id);
+  const vc = useLeadCall(current);
 
   useEffect(() => {
     if (!current) { setLast(null); return undefined; }
@@ -62,8 +64,9 @@ export default function CrmQueue() {
   const save = async (r) => {
     setBusy(true); setErr('');
     try {
-      await logActivity({ leadId: current.id, kind: 'call', outcome: r.outcome, note: r.note, stage: r.stage, nextAt: r.nextAt, next: r.next, lost: r.lost, duration: r.duration });
+      const act = await logActivity({ leadId: current.id, kind: 'call', outcome: r.outcome, note: r.note, stage: r.stage, nextAt: r.nextAt, next: r.next, lost: r.lost, duration: r.duration });
       clearCall();
+      if (vc.done) { await linkCall(vc.done.id, act); vc.clear(); }
       if (r.outcome === 'won') await updateLead(current.id, { won_plan: r.wonPlan, won_amount: r.wonAmount });
       const idx = order.findIndex((l) => l.id === current.id);
       const next = order[idx + 1] || null;
@@ -119,9 +122,10 @@ export default function CrmQueue() {
                   <StagePill stage={current.stage} />
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <a href={telHref(current.phone)} onClick={() => startCallTimer(current.id)} className={`${btn.primary} h-12 px-6 text-base`}><Icon name="phone" />Call {prettyPhone(current.phone)}</a>
+                  <CallButton lead={current} vc={vc} className={`${btn.primary} h-12 px-6 text-base`} label={`Call ${prettyPhone(current.phone)}`} />
                   <a href={waHref(current.phone)} target="_blank" rel="noreferrer" className={`${btn.ghost} h-12`}>WhatsApp</a>
                 </div>
+                <CallStrip lead={current} vc={vc} onOk={load} />
                 <div className="bg-gray-50 rounded-xl px-4 py-3 text-sm text-gray-700">
                   <b className="text-gray-900">Last time: </b>
                   {last === undefined ? '…' : !last ? 'never contacted.' : `${shortDay(istDate(Date.parse(last.created_at)))} ${istTime(last.created_at)} · ${last.kind}${last.outcome ? ` · ${last.outcome.replace(/_/g, ' ')}` : ''}${last.note ? ` · “${last.note}”` : ''}`}
@@ -134,7 +138,7 @@ export default function CrmQueue() {
               <div className={`${card} p-5`}>
                 <h3 className="font-extrabold text-lg mb-3">How did the call go?</h3>
                 {err && <div className="mb-3"><Notice>{err}</Notice></div>}
-                <OutcomePanel key={`${current.id}-${panelKey}`} lead={current} busy={busy} onSave={save} saveLabel="Save and call next" callSecs={callSecs} onClearCall={clearCall} />
+                <OutcomePanel key={`${current.id}-${panelKey}`} lead={current} busy={busy} onSave={save} saveLabel="Save and call next" callSecs={vc.talkSecs ?? callSecs} callExact={vc.talkSecs != null} suggest={vc.suggest} onClearCall={vc.talkSecs != null ? undefined : clearCall} />
               </div>
             </section>
           )}
