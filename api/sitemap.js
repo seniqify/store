@@ -16,13 +16,14 @@
 // routing on a CDN copy is kept ten minutes, with no stale-while-revalidate
 // (routing off: an hour, plus a day of stale-while-revalidate, as before).
 import { esc } from './_seo.js';
+import { SITE_PATHS } from '../src/site/paths.mjs';
 import { categoryLinkId } from './_categoryLink.js';
 import { normalizeHost, routingEnabled, routingMode } from './_hosts.js';
 import { createResolver } from './_resolve.js';
 import { sendNotConnected, sendUnavailable, sendNotFound, sendRedirect, TEST_ROBOTS } from './_pages.js';
 
 const ORIGIN  = 'https://www.pocketlink.store';
-const STATIC  = ['/', '/marketplace', '/plans', '/start', '/terms', '/privacy'];
+const STATIC  = [...SITE_PATHS, '/marketplace', '/plans', '/start', '/terms', '/privacy'];
 const DEMOS   = ['aanyaboutique', 'glowup'];
 const LOOKUP_CONCURRENCY = 8;
 const CACHE = 's-maxage=3600, stale-while-revalidate=86400';

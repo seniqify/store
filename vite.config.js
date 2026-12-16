@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 // A unique id per build. Baked into the app (as __APP_VERSION__) AND written to
 // dist/version.json, so an open tab can detect when a newer build is deployed
@@ -23,6 +24,43 @@ function versionFile() {
   };
 }
 
+// PocketLink's public website (src/site): plain HTML pages, made once at build
+// time into dist/site/, with one small script. Not part of the app. The edge
+// middleware serves them at their addresses (src/site/paths.mjs). In dev they
+// are made fresh on every request.
+const SITE_ENTRY = 'src/site/client.js';
+function sitePages() {
+  const load = (file, fresh) => import(pathToFileURL(resolve(process.cwd(), file)).href + (fresh ? `?t=${Date.now()}` : ''));
+  return {
+    name: 'site-pages',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const path = String(req.url || '').split('?')[0];
+        try {
+          const { sitePage } = await load('src/site/paths.mjs');
+          const p = sitePage(path);
+          if (!p) { next(); return; }
+          if (p.redirect) { res.statusCode = 308; res.setHeader('Location', p.redirect); res.end(); return; }
+          if (p.missing) { res.statusCode = 404; res.end('Not found'); return; }
+          const { renderSite } = await load('src/site/pages.mjs', true);
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.end(renderSite(path, { css: '/src/site/site.css?direct', js: `/${SITE_ENTRY}` }));
+        } catch (e) { next(e); }
+      });
+    },
+    async generateBundle(_options, bundle) {
+      const entry = Object.values(bundle).find((f) => f.type === 'chunk' && f.isEntry && f.name === 'site');
+      const css = Object.values(bundle).find((f) => f.type === 'asset' && /(^|\/)site-[^/]*\.css$/.test(f.fileName));
+      if (!entry || !css) throw new Error('site-pages: the website script or stylesheet was not built');
+      const { SITE_PATHS, sitePage } = await load('src/site/paths.mjs');
+      const { renderSite } = await load('src/site/pages.mjs');
+      for (const path of SITE_PATHS) {
+        this.emitFile({ type: 'asset', fileName: sitePage(path).file.slice(1), source: renderSite(path, { css: `/${css.fileName}`, js: `/${entry.fileName}` }) });
+      }
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: {
@@ -32,9 +70,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
     versionFile(),
+    sitePages(),
   ],
   build: {
     rollupOptions: {
+      input: { index: resolve(process.cwd(), 'index.html'), site: resolve(process.cwd(), SITE_ENTRY) },
       output: {
         // Split rarely-changing vendor code into its own long-cached chunk so
         // app updates don't re-download React, and so the entry stays lean.

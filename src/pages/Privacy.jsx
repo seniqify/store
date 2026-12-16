@@ -3,7 +3,7 @@ import {
 } from 'lucide-react';
 import LegalPage, { Bullets, Callout } from '../components/legal/LegalPage';
 
-const LAST_UPDATED = 'September 2026';
+const LAST_UPDATED = 'December 2026';
 
 const SECTIONS = [
   {
@@ -20,6 +20,10 @@ const SECTIONS = [
         <Bullets items={[
           'Name, mobile number, delivery destination and payment preference.',
           'These details are sent straight to the business owner over WhatsApp to fulfil the order.',
+        ]} />
+        <p className="pt-1"><strong>Visitors</strong> who ask us to call them provide:</p>
+        <Bullets items={[
+          'Name, mobile number and, if they like, shop name and city. We use these only to call or WhatsApp them about PocketLink.',
         ]} />
       </>
     ),
@@ -56,7 +60,8 @@ const SECTIONS = [
       <p>
         We only share data with the infrastructure providers needed to run the service (e.g. Supabase
         for the database and storage, and our WhatsApp/messaging partner when you send messages). We
-        never sell your data to advertisers, analytics brokers or data resellers. If you connect Meta
+        never sell your data to advertisers, analytics brokers or data resellers. Our own website uses
+        Meta and Google tags to see which of our ads work (see “Cookies &amp; local storage”). If you connect Meta
         to run ads, we share the specific data described in the “Advertising &amp; Meta” section below
         with Meta to operate and measure those ads — and nothing more.
       </p>
@@ -98,8 +103,17 @@ const SECTIONS = [
     content: (
       <>
         <p>
-          We use your browser's local storage to cache your store configuration for faster loads. By
-          default we do not use third-party tracking cookies.
+          We use your browser's local storage to cache your store configuration for faster loads.
+        </p>
+        <p>
+          <strong>PocketLink's own pages</strong> (our website, blog, sign-up and payment pages) may load the Meta
+          Pixel and the Google tag. They use cookies to tell us which of our ads brought a visitor, and whether
+          that visitor asked for a call, signed up or paid. We never send your name, phone number or
+          order details through them. You can block these cookies in your browser and everything will
+          still work.
+        </p>
+        <p>
+          These tags are <strong>never</strong> loaded on a shop's page, in your dashboard or on a customer's order page.
         </p>
         <p>
           If a store owner connects Meta and enables the Meta Pixel, that store's pages load Meta's
@@ -150,7 +164,7 @@ export default function Privacy() {
       title="Privacy Policy"
       lastUpdated={LAST_UPDATED}
       intro="This explains what we collect, why, and what we never do with your data. No jargon, no surprises."
-      summary="We collect only what's needed to run your store, and we never sell your data. Advertising is optional: only if you connect Meta do we create and measure ads for you, sharing hashed event data with Meta. You can disconnect Meta or delete your store and its data anytime."
+      summary="We collect only what's needed to run your store, and we never sell your data. Our own website uses Meta and Google tags to see which of our ads work. Running ads for your shop is optional: only if you connect Meta do we create and measure ads for you, sharing hashed event data with Meta. You can disconnect Meta or delete your store and its data anytime."
       sections={SECTIONS}
       other={{ to: '/terms', label: 'Terms of Service' }}
     />

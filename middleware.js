@@ -3,9 +3,10 @@
 // Whether a host is routed as a merchant's domain is routingMode() (api/_hosts.js),
 // the decision render, sitemap and the og/qr guard use too:
 //   'off'     PocketLink hosts, this project's own Vercel URLs, and every custom
-//             host not routed: exactly the old behaviour -- only the retired
-//             market.pocketlink.store root is 308'd here (vercel.json redirects
-//             its other paths), and everything else falls through untouched.
+//             host not routed: the retired market.pocketlink.store root is 308'd
+//             here (vercel.json redirects its other paths); on PocketLink's own
+//             hosts the public website's pages (/, /pricing, /blog, ...) are
+//             served from dist/site/; everything else falls through untouched.
 //   'global'  CUSTOM_DOMAINS_ROUTING_ENABLED on: every custom host, as below.
 //   'test'    the flag off, the host listed in CUSTOM_DOMAINS_ROUTING_TEST_HOSTS:
 //             as below, but never indexed -- every HTML answer says noindex,
@@ -36,10 +37,11 @@
 // change). Answers made here are no-store; the CDN keeps only the store's pages
 // (api/render.js), under a URL that names the store the database gave (&store=),
 // and this middleware runs, and asks the database, before that copy is used.
-import { normalizeHost, routingMode } from './api/_hosts.js';
+import { classifyHost, normalizeHost, routingMode } from './api/_hosts.js';
 import { isCrmHost } from './src/crm/crmHost.js';
 import { isAdminHost } from './src/admin/adminHost.js';
 import { resolverFromEnv } from './api/_resolve.js';
+import { sitePage } from './src/site/paths.mjs';
 import { responses, TEST_ROBOTS } from './api/_pages.js';
 import {
   storeRoute, pocketlinkTarget, isPassThrough, imageEndpointSlug,
@@ -57,16 +59,30 @@ export const config = {
 };
 
 
-/** The old middleware, unchanged: the retired market.* root goes to the main site. */
-function legacy(req) {
-  const { hostname, pathname } = new URL(req.url);
-  if (pathname === '/' && hostname.startsWith('market.')) {
-    return Response.redirect('https://www.pocketlink.store/', 308);
-  }
-  return undefined;
-}
-
 const rewrite = (target) => new Response(null, { headers: { 'x-middleware-rewrite': String(target) } });
+
+/**
+ * Hosts that are not a routed merchant's domain. The retired market.* root goes
+ * to the main site. On PocketLink's own hosts (and this project's own Vercel
+ * URLs) the website's pages (src/site/paths.mjs) are served from their
+ * ready-made files. Everything else -- shops, the app, a custom host that is not
+ * routed -- falls through untouched.
+ */
+function legacy(req, host, env) {
+  const url = new URL(req.url);
+  const { hostname, pathname } = url;
+  if (hostname.startsWith('market.')) {
+    return pathname === '/' ? Response.redirect('https://www.pocketlink.store/', 308) : undefined;
+  }
+  const page = classifyHost(host, env) === 'custom' ? null : sitePage(pathname);
+  if (!page) return undefined;
+  if (page.redirect) return Response.redirect(new URL(page.redirect + url.search, url).href, 308);
+  if (page.missing) {
+    return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Article not found | PocketLink</title></head><body style="font-family:system-ui,sans-serif;background:#061310;color:#e6efe9;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center"><div><h1>This article is not here</h1><p><a style="color:#6ee7b7" href="/blog">See all articles</a></p></div></body></html>',
+      { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+  return rewrite(new URL(page.file, url));
+}
 
 // A test domain may be crawled -- a crawler kept out would never see the pages'
 // noindex -- but names no sitemap.
@@ -141,7 +157,7 @@ export function createMiddleware({ env = process.env, resolverFor = (e) => resol
     const host = normalizeHost(new URL(req.url).hostname);
     if (isCrmHost(host) || isAdminHost(host)) return crmHost(req);
     const mode = routingMode(host, env);
-    if (mode === 'off') return legacy(req);
+    if (mode === 'off') return legacy(req, host, env);
     return routeMerchantDomain(req, (resolver ??= resolverFor(env)), mode);
   };
 }

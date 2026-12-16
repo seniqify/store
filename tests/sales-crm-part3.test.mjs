@@ -88,9 +88,9 @@ test('wiring: Lead sources for managers (and, from part 5, Ads & leads) only, al
   assert.match(read('src/crm/CrmVoiceCall.jsx'), /onClick=\{\(\) => startCallTimer\(lead\.id\)\}/);
   assert.match(read('src/crm/CrmQueue.jsx'), /duration: r\.duration/);
   assert.match(read('src/crm/crmService.js'), /won_proof, won_proof_at[,']/);
-  const landing = read('src/pages/Landing.jsx');
-  assert.match(landing, /<CallBackForm \/>/);
-  assert.match(read('src/components/CallBackForm.jsx'), /sales-lead-in\?src=web/);
+  // The website's call-back form (src/site, 2026-12-16).
+  assert.match(read('src/site/pages.mjs'), /callBack\(\{ where: 'home' \}\)/);
+  assert.match(read('src/site/client.js'), /sales-lead-in\?src=web/);
   const fn = read('supabase/functions/sales-lead-in/index.ts');
   assert.match(fn, /WEB_ORIGINS = new Set\(\['https:\/\/www\.pocketlink\.store', 'https:\/\/pocketlink\.store'/);
   assert.match(fn, /fromGoogle\(body, String\(cfg\.google_key \|\| ''\)\)/, 'the Google key comes from the manager settings');
