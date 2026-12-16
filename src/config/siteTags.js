@@ -7,7 +7,7 @@
 // (src/utils/metaPixel.js). These ids are public by nature, not secrets.
 // An empty id loads nothing.
 export const SITE_TAGS = Object.freeze({
-  metaPixel: '',      // Meta Events Manager > Data sources > Dataset ID (15 or 16 digits)
+  metaPixel: '1483740153932572',      // Meta Events Manager > Data sources > Dataset ID (15 or 16 digits)
   googleTag: '',      // Google tag / GA4 "Measurement ID", G-XXXXXXXXXX
   googleAds: '',      // Google Ads tag, AW-XXXXXXXXXX
   adsLead: '',        // conversion label for "asked for a call", from Google Ads
