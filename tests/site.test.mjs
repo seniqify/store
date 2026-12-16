@@ -166,6 +166,10 @@ test('tags: only PocketLink’s own pages, and nothing at all while the ids are 
 
 test('tags: the ids in the project are real ones or empty', () => {
   for (const k of ['metaPixel', 'googleTag', 'googleAds']) assert.ok(SITE_TAGS[k] === '' || tagOn(k), k);
+  assert.equal(SITE_TAGS.metaPixel, '1483740153932572');
+  // Meta's dataset has automatic matching on, which can read forms. Off here: the
+  // privacy page says we never send a name or a number.
+  assert.match(read('src/config/siteTags.js'), /fbq\('set', 'autoConfig', false, tags\.metaPixel\)/);
 });
 
 test('the app sends "/" to the website and no longer carries the old landing page', () => {
