@@ -85,7 +85,7 @@ export const TRADES = Object.freeze([
       ['Courier from home', 'Book Delhivery or Shadowfax and print the label, or use a ready sheet for India Post. The customer gets tracking on WhatsApp.'],
       ['The profit, honestly', 'Enter what a packet costs you to make. Every order then shows what is left after making, packing and courier.'],
     ],
-    say: 'Fresh kala masala, made this week. See the packs and order from here:',
+    say: 'Fresh mango pickle, made this week. See the sizes and order from here:',
     faqs: [
       { q: 'I work alone from home. Can I manage this?', a: 'Yes. Everything runs from your phone: adding a product, seeing an order, booking the courier and checking the money.' },
       { q: 'Do I need a licence to sell food?', a: 'Food sellers in India need FSSAI registration or a licence, whether they sell online or not. Please check the rule for your size of business, and show your number on your page.' },
