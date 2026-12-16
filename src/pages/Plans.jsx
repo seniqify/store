@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Check, ChevronDown, ShieldCheck, Sparkles, Star, ArrowRight, Zap,
@@ -45,12 +45,22 @@ const GROUP_ICON = {
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 
+// "Choose 12 months" on the website (/plans?period=yearly), or the package picked
+// before the phone number was checked.
+function pickedPeriod() {
+  try {
+    const p = new URLSearchParams(window.location.search).get('period') || sessionStorage.getItem('pocketlink_period');
+    return packageFor(p) ? p : '';
+  } catch { return ''; }
+}
+
 export default function Plans() {
   const navigate = useNavigate();
   const phone    = sessionStorage.getItem('pocketlink_verified_phone');
 
   // The package picked (its key is the billing period sent to Razorpay). 6 months by default.
-  const [period, setPeriod] = useState('halfyearly');
+  const [period, setPeriod] = useState(() => pickedPeriod() || 'halfyearly');
+  useEffect(() => { try { sessionStorage.setItem('pocketlink_period', period); } catch { /* private mode */ } }, [period]);
   const [faq,    setFaq]    = useState(null);
 
   function choosePlan() {

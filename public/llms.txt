@@ -1,17 +1,19 @@
 # PocketLink
 
-> PocketLink (https://www.pocketlink.store) lets any small business in India create a free WhatsApp storefront in about two minutes — a shareable page with a product catalogue, cart, and orders that land directly in the owner's WhatsApp chat. No app to install, no coding, and zero commission on orders. PocketLink also runs a local-business discovery marketplace where customers find shops, restaurants, salons, lodges and services near them and order on WhatsApp.
+> PocketLink (https://www.pocketlink.store) gives small businesses in India their own online shop: a page with products, cart and checkout, a dashboard for orders, delivery and payments, and WhatsApp messages that send themselves. Buyers need no app. PocketLink takes 0% commission. It works for shops, restaurants and cafés (with table ordering), hotels (room service) and service businesses. Made in Solapur, Maharashtra.
 
 ## Key pages
-- [Home](https://www.pocketlink.store/): Create a free WhatsApp business page — catalogue, cart and orders on WhatsApp.
-- [Marketplace](https://www.pocketlink.store/marketplace): Discover local businesses near you and order directly on WhatsApp. No app, no login.
-- [Pricing](https://www.pocketlink.store/plans): Free plan plus paid tiers — Starter ₹149/mo, Pro ₹249/mo, Business ₹499/mo (yearly = 12× monthly).
-
-## How it works
-- A business owner registers, builds a catalogue, and shares one link (pocketlink.store/their-name).
-- Customers open the page (or find it on the marketplace), browse products, add to cart, and place the order via a pre-filled WhatsApp message to the owner.
-- Payments are arranged directly between customer and business (UPI / bank / cash); PocketLink takes no per-order commission.
+- [Home](https://www.pocketlink.store/): What PocketLink does.
+- [Pricing](https://www.pocketlink.store/pricing): One plan with every feature. 3 months ₹3,999, 6 months ₹7,499, 12 months ₹14,999, GST included.
+- [Product](https://www.pocketlink.store/product): Online shop, orders, payments, delivery, WhatsApp, ads, stats.
+- [Select your business](https://www.pocketlink.store/business): How the page looks for a shop, restaurant, hotel or service.
+- [Restaurants and hotels](https://www.pocketlink.store/restaurants): QR and NFC table ordering, kitchen screen, table bills, room service.
+- [Blog](https://www.pocketlink.store/blog): Practical guides for shop owners, in English and Marathi.
+- [Contact](https://www.pocketlink.store/contact): Book a free demo, or WhatsApp +91 84828 40808.
+- [Marketplace](https://www.pocketlink.store/marketplace): Discover local businesses and order from them.
 
 ## Good to know
-- Business types supported: shops/retail, restaurants & food, services, and lodges/stay.
-- Built for Indian small businesses; prices in INR; GST-ready pricing on storefronts.
+- Online payments go into the shop's own Razorpay account. UPI and cash on delivery also work.
+- Delhivery and Shadowfax are built in. India Post works through a bulk-booking sheet. Own delivery boys are supported.
+- WhatsApp messages are paid in Coins (1 Coin = ₹0.50). 500 order confirmations a month are free.
+- Built by Seniqify, a verified Meta Tech Provider.

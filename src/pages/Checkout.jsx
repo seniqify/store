@@ -5,6 +5,7 @@ import { validateCoupon } from '../utils/coupons';
 import { findStoreByPhone, upgradePlan, savePendingSignup } from '../utils/storeService';
 import { activatePaidPlan, logActivation } from '../utils/planActivation';
 import { PRICE, packageFor } from '../utils/planLimits';
+import { tagEvent } from '../config/siteTags.js';
 
 // Display names follow the pricing page: internal key 'business' = Growth,
 // 'premium' = Pro. ('pro' key is the retired ₹249 tier — grandfathered only.)
@@ -119,6 +120,7 @@ export default function Checkout() {
   async function handlePay() {
     setPaying(true);
     setPayError('');
+    tagEvent('checkout', { value: amount, plan: PERIOD_LABEL[period] });
 
     try {
       // 1. Load Razorpay JS
@@ -155,6 +157,7 @@ export default function Checkout() {
             // on we NEVER tell the customer their payment "failed" — the webhook
             // provisions the plan server-side as a safety net, so any hiccup on
             // our side should reassure, not alarm.
+            tagEvent('paid', { value: amount, id: response.razorpay_payment_id, plan: PERIOD_LABEL[period] });
             try {
               // 4. Hand the three identifiers to provisioning. Which path runs
               //    depends on whether a store already exists — see below.

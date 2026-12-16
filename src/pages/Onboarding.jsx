@@ -7,6 +7,7 @@ import StepProducts     from '../components/onboarding/StepProducts';
 import StepPublish      from '../components/onboarding/StepPublish';
 import { buildBusinessConfig } from '../utils/buildConfig';
 import { saveBusiness, cacheStore } from '../utils/businessStorage';
+import { tagEvent } from '../config/siteTags.js';
 import { readSalesRef } from '../utils/salesRef';
 import { sendWelcome }              from '../utils/otpService';
 import { listSlugs }           from '../utils/BusinessLoader';
@@ -360,6 +361,7 @@ export default function Onboarding() {
       sessionStorage.removeItem('pocketlink_plan_expires');
       sessionStorage.removeItem('pocketlink_subscription_id');
 
+      tagEvent('signup');         // PocketLink's own pixel (config/siteTags.js)
       setLaunchedSlug(slug);
       setLaunched(true);          // show success screen instead of navigating away
 

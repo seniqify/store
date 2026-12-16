@@ -13,6 +13,9 @@ const RESERVED = new Set([
   'cart', 'order', 'confirm', 'review', 'o',
   // /bill/<token>: a restaurant table's bill.
   'bill',
+  // The public website (src/site/paths.mjs) and the app's own first words.
+  'pricing', 'product', 'business', 'restaurants', 'metapartner', 'about', 'contact', 'blog', 'site',
+  'start', 'plans', 'checkout', 'marketplace', 'explore', 'sell', 'register', 'hub', 'crm', 'console', 'assets',
 ]);
 
 export function slugify(name) {

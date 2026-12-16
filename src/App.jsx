@@ -19,9 +19,9 @@ import { isCrmHost, CRM_ORIGIN } from './crm/crmHost.js';
 import { isAdminHost } from './admin/adminHost.js';
 import { planPaused } from '../shared/plan-stage.mjs';
 import { whatsappLink } from './utils/theme';
+import { startSiteTags, tagPageView, tagsAllowed } from './config/siteTags.js';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
-const Landing    = lazy(() => import('./pages/Landing'));
 const Start      = lazy(() => import('./pages/Start'));
 const Plans      = lazy(() => import('./pages/Plans'));
 const Checkout   = lazy(() => import('./pages/Checkout'));
@@ -50,6 +50,35 @@ function PageLoader() {
       <div className="w-8 h-8 border-4 border-gray-200 border-t-gray-700 rounded-full animate-spin" />
     </div>
   );
+}
+
+// "/" is the public website (src/site), a page of its own and not part of this
+// app: a link to it from inside the app loads it from the server. Should the
+// server ever answer with the app instead, show a way on rather than reload again.
+const HOME_TRY = 'pl_home_try';
+function GoToWebsite() {
+  const [stuck] = useState(() => { try { return Date.now() - Number(sessionStorage.getItem(HOME_TRY) || 0) < 8000; } catch { return true; } });
+  useEffect(() => {
+    if (stuck) return;
+    try { sessionStorage.setItem(HOME_TRY, String(Date.now())); } catch { return; }
+    window.location.replace('/');
+  }, [stuck]);
+  if (!stuck) return <PageLoader />;
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-gray-50 px-6 text-center">
+      <p className="text-lg font-bold text-gray-900">PocketLink</p>
+      <a href="/start" className="inline-flex items-center justify-center bg-emerald-600 text-white font-bold text-sm px-6 h-11 rounded-xl">Start your shop, or sign in</a>
+      <a href="/plans" className="text-sm font-semibold text-emerald-700">See the packages</a>
+    </div>
+  );
+}
+
+// PocketLink's own Meta Pixel and Google tag, on its sign-up and payment pages
+// only (src/config/siteTags.js): never on a shop, Manage or an order page.
+function SiteTags() {
+  const { pathname } = useLocation();
+  useEffect(() => { if (tagsAllowed(pathname)) { startSiteTags(); tagPageView(pathname); } }, [pathname]);
+  return null;
 }
 
 function ThemeApplier() {
@@ -354,8 +383,10 @@ export default function App() {
               <Route path="*" element={<ToMainSite />} />
             </Routes>
           ) : (
+          <>
+          <SiteTags />
           <Routes>
-            <Route path="/"                      element={<Landing />} />
+            <Route path="/"                      element={<GoToWebsite />} />
             <Route path="/marketplace"           element={<Marketplace />} />
             <Route path="/explore"               element={<Marketplace />} />
             <Route path="/start"                 element={<Start />} />
@@ -399,6 +430,7 @@ export default function App() {
             <Route path="/:businessSlug"         element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />
             <Route path="*"                      element={<NotFound />} />
           </Routes>
+          </>
           )}
         </Suspense>
       </ErrorBoundary>
