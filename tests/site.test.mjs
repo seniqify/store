@@ -66,6 +66,18 @@ test('every picture the pages use is in the project', () => {
   for (const k of used) assert.ok(css.includes(`.ph-${k} {`), `a photo for ${k}`);
 });
 
+test('home page: every photo exists in each size, and nobody in a photo is called a customer', () => {
+  const home = html['/'];
+  const photos = [...home.matchAll(/(?:src|srcset)="(\/site\/home\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(photos.length >= 10);
+  for (const p of photos) assert.ok(existsSync(new URL(`../public${p}`, import.meta.url)), p);
+  // Stock photos: no quotes, names or claims may sit beside them until real shops agree.
+  assert.doesNotMatch(home, /testimonial|<blockquote|\bour customers?\b/i);
+  assert.equal((home.match(/class="step"/g) || []).length, 5);
+  assert.equal((home.match(/data-rail-go=/g) || []).length, 2);
+  assert.match(words(home), /Example/);
+});
+
 test('a hidden preview stays hidden (the CSS must not bring it back)', () => {
   assert.match(read('src/site/site.css'), /\[hidden\] \{ display: none !important; \}/);
   assert.equal((html['/business'].match(/data-kind="[a-z]+"/g) || []).length, 4);

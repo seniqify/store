@@ -52,6 +52,18 @@ if (tabs.length) {
   fromHash();
 }
 
+// ── A row that moves sideways: its two arrows ───────────────────────────────
+const rail = $('[data-rail]');
+if (rail) {
+  const arrows = $$('[data-rail-go]');
+  const step = () => (rail.children[1]?.offsetLeft || 0) - (rail.children[0]?.offsetLeft || 0) || 300;
+  const mark = () => { for (const a of arrows) a.disabled = Number(a.dataset.railGo) < 0 ? rail.scrollLeft < 8 : rail.scrollLeft > rail.scrollWidth - rail.clientWidth - 8; };
+  for (const a of arrows) a.addEventListener('click', () => rail.scrollBy({ left: step() * Number(a.dataset.railGo), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+  rail.addEventListener('scroll', mark, { passive: true });
+  window.addEventListener('resize', mark);
+  mark();
+}
+
 // ── Call me back ────────────────────────────────────────────────────────────
 const mr = document.documentElement.lang === 'mr';
 const SAY = mr
