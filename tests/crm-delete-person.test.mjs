@@ -206,7 +206,7 @@ test('wiring: the edge function, the Team page, the service, the SQL', () => {
 test('a sign-in the server ended: the CRM asks to sign in again; sign-out is this device only', () => {
   const svc = read('src/crm/crmService.js');
   assert.match(svc, /if \(res\.status === 401\) \{ sessionEnded\(\); throw new Error\(ENDED_TEXT\); \}/);
-  assert.equal((svc.match(/if \(error\) await fnFail\(error\);/g) || []).length, 2, 'every CRM function call (new password, bot test)');
+  assert.equal((svc.match(/if \(error\) await fnFail\(error\);/g) || []).length, 3, 'every CRM function call (new password, bot test, phone calls)');
   assert.ok(!/functions\.invoke\([^\n]*\n  if \(error\) fail\(error\);/.test(svc), 'no function call left on the vague error');
   assert.match(svc, /export async function crmSignOut\(\) \{ await supabase\.auth\.signOut\(\{ scope: 'local' \}\); \}/);
   assert.match(svc, /const \{ error \} = await supabase\.auth\.getUser\(\);/);

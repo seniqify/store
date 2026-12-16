@@ -100,7 +100,7 @@ export const SOURCES = Object.freeze({
   manual: 'Added by hand', field: 'Field visit', calling_list: 'Calling list', referral: 'Referral',
   walk_in: 'Walk-in / expo', import: 'Imported list', hub: 'Moved from the Hub', signup: 'Signed up on PocketLink',
   pending_signup: 'Sign-up not finished', facebook: 'Facebook ad', instagram: 'Instagram ad', google: 'Google ad',
-  whatsapp: 'WhatsApp ad', website: 'Website',
+  whatsapp: 'WhatsApp ad', website: 'Website', incoming_call: 'Called us',
 });
 export const sourceLabel = (k) => SOURCES[k] || 'Other';
 

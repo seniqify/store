@@ -13,10 +13,11 @@ import {
 import { DAILY_TEMPLATE, WEEKLY_TEMPLATE } from '../../shared/sales-report-text.mjs';
 import { Field, Notice, Icon, Spinner } from './ui.jsx';
 import IncentiveExplainer from './CrmIncentiveExplainer.jsx';
+import CrmVoiceSettings from './CrmVoiceSettings.jsx';
 import { btn, card, input } from './crmStyles.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const SECTIONS = [['score', 'Score'], ['incentive', 'Incentive'], ['work', 'Work hours'], ['people', 'Shifts & weekly offs'], ['holidays', 'Holidays'], ['training', 'Training'], ['reports', 'Reports']];
+const SECTIONS = [['score', 'Score'], ['incentive', 'Incentive'], ['work', 'Work hours'], ['people', 'Shifts & weekly offs'], ['holidays', 'Holidays'], ['training', 'Training'], ['reports', 'Reports'], ['calling', 'Calling']];
 const TARGET_ROLES = [['caller', 'Calling executives'], ['field', 'Field executives'], ['ads', 'Ads & leads executives']];
 
 // locked: the team's shared rules, for a manager of one department (they see
@@ -288,6 +289,10 @@ function SettingsForm() {
             </div>
           ))}
         </div>
+      </Section>
+
+      <Section id="calling" locked={locked} title="Calling" sub="Call leads from the CRM with the office number (Agentive). People who call the office number become leads by themselves.">
+        {!locked && <CrmVoiceSettings />}
       </Section>
     </div>
   );

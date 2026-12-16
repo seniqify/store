@@ -98,7 +98,7 @@ export async function resetStaffPassword(userId, password) {
 }
 
 // ── Leads ───────────────────────────────────────────────────────────────────
-const LEAD_COLS = 'id, created_at, updated_at, shop_name, owner_name, phone, business_type, city, area, source, source_detail, stage, heat, won_plan, won_amount, lost_reason, signed_up, next_action_at, next_action, assigned_to, created_by, last_activity_at, call_attempts, won_proof, won_proof_at, verify_status, verified_by, verified_at, verify_note';
+const LEAD_COLS = 'id, created_at, updated_at, shop_name, owner_name, phone, business_type, city, area, source, source_detail, stage, heat, won_plan, won_amount, lost_reason, signed_up, next_action_at, next_action, assigned_to, created_by, last_activity_at, call_attempts, won_proof, won_proof_at, verify_status, verified_by, verified_at, verify_note, call_ok_at';
 
 /** Every lead the person may see (the database decides which). */
 export async function listLeads() {
@@ -156,6 +156,50 @@ export async function logActivity(a) {
   if (error) fail(error);
   return data;
 }
+
+// ── Phone calls (Agentive, through the sales-call function) ─────────────────
+const CALL_COLS = 'id, c2c_id, call_id, lead_id, staff_id, activity_id, direction, phone, state, outcome, detail, handled_by, started_at, answered_at, ended_at, talk_sec, has_recording';
+/** { on, me }: is calling on, and can I make calls? */
+export async function voiceState() {
+  const { data, error } = await supabase.rpc('sales_voice_state');
+  return error || !data ? { on: false, me: false } : data;
+}
+async function voice(body) {
+  const { data, error } = await supabase.functions.invoke('sales-call', { body });
+  if (error) await fnFail(error);
+  if (data?.error) { const e = new Error(data.error); e.code = data.code || ''; throw e; }
+  return data || {};
+}
+export async function startVoiceCall(leadId) { return (await voice({ action: 'start', lead_id: leadId, tap: crypto.randomUUID() })).call; }
+/** Ask the phone system again (when an event is late). */
+export async function checkVoiceCall(callId) { return (await voice({ action: 'check', call_id: callId })).call; }
+/** A link that plays a call's recording for 10 minutes: { url, ready }. */
+export async function playVoiceCall(callId) { return voice({ action: 'play', call_id: callId }); }
+export async function getCall(id) {
+  const { data } = await supabase.from('sales_calls').select(CALL_COLS).eq('id', id).maybeSingle();
+  return data || null;
+}
+export async function listLeadCalls(leadId) {
+  const { data, error } = await supabase.from('sales_calls').select(CALL_COLS).eq('lead_id', leadId).order('started_at', { ascending: false }).limit(100);
+  return error ? [] : data || [];
+}
+/** Calls since an instant that I may see, newest first, with the lead's name. */
+export async function listCalls(iso) {
+  const { data, error } = await supabase.from('sales_calls').select(`${CALL_COLS}, sales_leads(shop_name, stage, assigned_to)`).gte('started_at', iso).order('started_at', { ascending: false }).limit(1000);
+  if (error) fail(error);
+  return data || [];
+}
+/** Join the result I saved to the phone call it was about. Never blocks the save. */
+export async function linkCall(callId, activityId) {
+  if (callId && activityId) await supabase.rpc('sales_call_link', { p_call: callId, p_activity: activityId });
+}
+export async function markCallOk(leadId) {
+  const { error } = await supabase.rpc('sales_call_ok', { p_lead: leadId });
+  if (error) fail(error);
+}
+export async function voiceSetup() { return voice({ action: 'setup' }); }
+export async function voiceMatch(memberId, userId) { return voice({ action: 'match', member_id: memberId, user_id: userId || '' }); }
+export async function voiceCatchUp(days) { return voice({ action: 'catchup', days }); }
 
 // ── Visit photos ────────────────────────────────────────────────────────────
 /** Shrink a camera photo to at most 1280 px, JPEG. */
