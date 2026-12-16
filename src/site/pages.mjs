@@ -6,6 +6,7 @@
 import { PACKAGES, FROM_PER_MONTH, packagePerMonth } from '../utils/planLimits.js';
 import { FEATURE_GROUPS, PRICING_FAQS, COIN_PRICES, COIN_PACKS, FREE_ORDER_MESSAGES } from '../utils/pricingCopy.js';
 import { esc, icon, ICONS, KINDS, ORIGIN, waLink, callBack, faqList, faqData, closing, htmlPage } from './layout.mjs';
+import { home as homePage } from './home.mjs';
 import { PREVIEWS } from './previews.mjs';
 import { SITE_PAGES, BLOG_SLUGS } from './paths.mjs';
 import { POSTS, dayLabel } from './blog.mjs';
@@ -16,79 +17,13 @@ const rows = (title, items) => `<div class="sample"><p>${esc(title)}<i>Example</
 const postCard = (p, level = 'h3') => `<a class="card post" href="/blog/${p.slug}"${p.lang === 'mr' ? ' lang="mr"' : ''}><img src="/site/blog/${p.slug}.webp" alt="" width="640" height="336" loading="lazy" decoding="async"><span class="meta">${dayLabel(p.date)} · ${p.minutes} min read${p.lang === 'mr' ? ' · मराठी' : ''}</span><${level}>${esc(p.title)}</${level}><p>${esc(p.description)}</p><i>${p.lang === 'mr' ? 'वाचा' : 'Read it'}</i></a>`;
 
 // ── Home ────────────────────────────────────────────────────────────────────
-const HOME_FEATURES = [
-  ['Your own online shop', 'Unlimited products with sizes, colours and stock. Your own link and QR code, or your own .com. Buyers need no app.', ICONS.shop],
-  ['Orders and payments', 'Every order in your dashboard and on WhatsApp. Online payments straight into your own Razorpay, plus UPI and cash on delivery.', ICONS.card],
-  ['Delivery built in', 'Delhivery and Shadowfax inside your dashboard, India Post in bulk, or your own delivery boy. Live tracking with your shop name.', ICONS.truck],
-  ['WhatsApp on autopilot', `${FREE_ORDER_MESSAGES} free order confirmations every month and shipping updates. Cart reminders, offers and review requests go out in English or Marathi.`, ICONS.chat],
-  ['Grow your sales', 'Facebook and Instagram ads made and measured for you, verified reviews, bestseller badges and the PocketLink Marketplace.', ICONS.up],
-  ['Know your numbers', 'Real profit on every order after product cost, packaging, courier and ads, with stats and AI insights.', ICONS.chart],
-];
-const HOME_TABS = ['Orders', 'Payments and Hisaab', 'Delivery', 'WhatsApp', 'Customers', 'Abandoned carts', 'Offers', 'Reviews', 'Stats', 'AI Insights', 'Ads', 'Tables'];
-const HOME_FAQS = [
-  { q: 'Do my customers need to download an app?', a: 'No. Your shop opens in any browser. Customers order with a few taps and get updates on WhatsApp, which they already have.' },
-  { q: 'Do you take a commission on my sales?', a: 'Never. Online payments go straight into your own Razorpay account, and cash on delivery is yours.' },
-  { q: 'Can I use my own domain?', a: 'Yes. Connect a domain you own, like yourbrand.com, from your dashboard. Your PocketLink link keeps working too.' },
-  { q: 'Which couriers can I use?', a: 'Delhivery and Shadowfax are built in, India Post works through a bulk-booking sheet, and you can send orders with your own delivery boy.' },
-  { q: 'What are WhatsApp Coins?', a: `Coins pay for WhatsApp messages PocketLink sends for you. 1 Coin = ₹0.50. Your plan includes ${FREE_ORDER_MESSAGES} free order confirmations every month.` },
-  { q: 'I am not good with computers. Can someone help me start?', a: 'Yes. Leave your number on this page and someone from PocketLink calls you, in English, Marathi or Hindi. You can run the whole shop from your phone.' },
-];
 const planCards = (short) => `<div class="plans">${PACKAGES.map((p) => {
   const hot = p.key === 'halfyearly';
   const why = { quarterly: 'Try everything for a season', halfyearly: 'Two seasons, one payment', yearly: 'Pay once a year' }[p.key];
   return `<article class="plan${hot ? ' hot' : ''}"><header><h3>${p.label}</h3>${p.tag ? `<span class="badge">${p.tag}</span>` : ''}</header><p class="dim">${why}</p><p class="price">${inr(p.price)}</p><p class="dim">${inr(packagePerMonth(p))} a month</p>${short ? '' : `<a class="btn" href="/plans?period=${p.key}">Choose ${p.label}</a>`}</article>`;
 }).join('')}</div>`;
 
-const home = () => ({
-  title: 'PocketLink: your own online shop on WhatsApp, 0% commission',
-  description: `Give your shop its own online store, with orders, delivery, payments and WhatsApp messages in one dashboard. 0% commission. From ${inr(FROM_PER_MONTH)} a month.`,
-  data: [{ '@type': 'WebSite', '@id': `${ORIGIN}/#website`, name: 'PocketLink', url: `${ORIGIN}/`, publisher: { '@id': `${ORIGIN}/#org` }, inLanguage: 'en-IN' }, faqData(HOME_FAQS)],
-  body: `<section class="hero"><div class="wrap">
-  <div class="say">
-    <span class="pill">Built by a verified Meta Tech Provider</span>
-    <h1>Sell online from WhatsApp. Run your whole shop from one place.</h1>
-    <p class="lead">PocketLink gives your shop its own online store, a dashboard for orders, delivery and payments, and WhatsApp messages that send themselves. Live in minutes, with 0% commission.</p>
-    <div class="row"><a class="btn" href="/start">Start your shop</a><a class="btn line" href="/business">See how your page looks</a></div>
-    <div class="facts"><span><b>60+ shops</b> sell on PocketLink</span><span><b>0%</b> commission</span><span>Help in English, <b>मराठी</b> and Hindi</span></div>
-  </div>
-  <div class="show" role="img" aria-label="Example: a shop page on a phone, with a new paid order and a courier booked">
-    <div class="mini"><div>
-      <div class="ph ph-shop" style="height:90px;background-color:#15803d"></div>
-      <div style="padding:12px;line-height:1.35"><p style="font-weight:800;font-size:15px">Sai Masala House</p><p style="margin:2px 0 10px;font-size:11.5px;color:#4b5563">Verified shop · Cash on delivery</p>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-          <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:8px"><div class="ph ph-garam" style="height:56px;border-radius:8px;background-color:#fde68a"></div><p style="margin-top:6px;font-size:11px;font-weight:700">Garam Masala</p><p style="font-size:11px;color:#15803d;font-weight:800">₹240</p></div>
-          <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:8px"><div class="ph ph-mirchi" style="height:56px;border-radius:8px;background-color:#fecaca"></div><p style="margin-top:6px;font-size:11px;font-weight:700">Lal Mirchi</p><p style="font-size:11px;color:#15803d;font-weight:800">₹160</p></div>
-        </div>
-        <p style="margin-top:10px;background:#128c4a;color:#fff;text-align:center;font-weight:800;font-size:12.5px;border-radius:10px;padding:9px">Order on WhatsApp</p></div>
-    </div></div>
-    <div class="toasts">
-      <div class="toast"><small style="color:#15803d">NEW ORDER</small><b>₹640 · Paid online</b><span>2 items · Asha, Solapur</span></div>
-      <div class="toast"><small style="color:#1d4ed8">SHIPPED</small><b>Delhivery booked</b><span>Customer told on WhatsApp</span></div>
-    </div>
-  </div>
-</div></section>
-<section class="works" aria-label="Works with"><div class="wrap"><span>Works with</span><span>WhatsApp</span><span>Razorpay</span><span>Delhivery</span><span>Shadowfax</span><span>India Post</span><span>Facebook and Instagram</span></div></section>
-<section class="wrap sec"><p class="eyebrow">Select your business</p><h2 style="margin:8px 0 26px">What do you run? See your page.</h2>
-  <div class="grid kinds">${KINDS.map((k) => `<a class="card" href="/business#${k.id}"><span class="swatch ph ph-${k.id}" style="background-color:${k.color}">${k.example}</span><b>${k.name}</b><small>${k.sub}</small><i>See the page</i></a>`).join('')}</div></section>
-<section class="wrap sec"><p class="eyebrow">Everything in one plan</p><h2 style="margin:8px 0 30px;max-width:720px">One dashboard for everything your shop does all day</h2>
-  <div class="grid">${HOME_FEATURES.map(([t, x, i]) => `<article class="card feature"><span class="ic">${icon(i)}</span><h3>${t}</h3><p>${x}</p></article>`).join('')}</div>
-  <p style="margin-top:20px"><a href="/product" class="more">See everything PocketLink does</a></p></section>
-<section class="wrap sec"><h2 style="margin-bottom:26px">Live in three steps</h2>
-  <ol class="steps"><li><span class="n">1</span><div><h3>Add your products</h3><p>Photos, prices, sizes and stock, from your phone.</p></div></li><li><span class="n">2</span><div><h3>Share your link and QR</h3><p>On WhatsApp status, Instagram, your counter, or your own .com.</p></div></li><li><span class="n">3</span><div><h3>Orders come in, you ship</h3><p>Book the courier with a tap. Customers get updates on WhatsApp.</p></div></li></ol></section>
-<section class="wrap sec"><div class="panel split">
-  <div class="stack"><p class="eyebrow">The dashboard</p><h2>Manage: your shop's control room</h2><p class="dim">On your phone or computer, locked with your own PIN.</p><div class="tabs">${HOME_TABS.map((t) => `<span>${t}</span>`).join('')}</div></div>
-  ${rows('Today’s orders', [['Asha Rao · ₹480', 'Garam Masala × 2 · Paid online', 'New'], ['Imran Shaikh · ₹230', 'Kala Masala × 1 · COD, confirmed on WhatsApp', 'Shipped'], ['Priya Joshi · ₹270', 'Haldi 500 g × 3 · COD', 'Delivered']])}
-</div></section>
-<section class="wrap sec"><div class="row">
-  <div class="green stack" style="flex:1 1 480px"><p class="eyebrow">Restaurants, cafés and hotels</p><h2>Guests tap the card on the table and order. The kitchen sees it at once.</h2><p>A link and QR for every table and room, a kitchen screen, table bills and room service.</p><a class="btn" href="/restaurants">See it for restaurants</a></div>
-  <div class="panel stack" style="flex:1 1 380px"><p class="eyebrow">Fewer parcels coming back</p><p class="big">3% <small>vs 27%</small></p><p class="dim">Across PocketLink shops, prepaid parcels came back 3% of the time and cash-on-delivery parcels 27%. That's why PocketLink asks COD buyers to confirm on WhatsApp, and lets you take payment online.</p><a href="/blog/stop-cod-parcels-coming-back" class="more">How to stop COD parcels coming back</a></div>
-</div></section>
-<section class="wrap sec"><div class="row" style="align-items:flex-end;margin-bottom:24px"><h2 style="flex:1 1 380px">One plan, every feature. Pick how long.</h2><a href="/pricing" class="more">See full pricing</a></div>${planCards(true)}<p class="dim" style="margin-top:16px;font-size:14px">Prices include GST. Renews by auto-pay, cancel any time. 0% commission on your sales.</p></section>
-<section class="wrap sec" id="call"><div class="split" style="align-items:center"><div class="stack"><p class="eyebrow">Talk to a person</p><h2>Not sure yet? We'll call you.</h2><p class="dim">Tell us what you sell and we'll show you how it would look online, and answer your questions. No pressure and nothing to pay.</p><a class="wa" href="${esc(waLink('Hi PocketLink, I want to know more about an online shop.'))}">${icon(ICONS.chat, 26)}<span><b>Or chat on WhatsApp</b>+91 84828 40808</span></a></div>${callBack({ where: 'home' })}</div></section>
-<section class="wrap sec"><div class="row" style="align-items:flex-end;margin-bottom:22px"><h2 style="flex:1 1 380px">Helpful reads for shop owners</h2><a href="/blog" class="more">All articles</a></div><div class="grid posts">${POSTS.slice(0, 3).map((p) => postCard(p)).join('')}</div></section>
-<section class="wrap narrow sec"><h2 style="margin-bottom:20px">Questions shop owners ask</h2>${faqList(HOME_FAQS)}</section>
-${closing()}`,
-});
+const home = () => homePage({ planCards, posts: POSTS.slice(0, 3).map((p) => postCard(p)).join('') });
 
 // ── Pricing ─────────────────────────────────────────────────────────────────
 const pricing = () => ({
