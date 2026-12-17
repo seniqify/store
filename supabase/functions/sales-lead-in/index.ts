@@ -21,6 +21,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { fromGoogle, metaLeadIds, fromMetaLead, fromWebsite, sameText } from '../../../shared/sales-lead-map.mjs';
+import { adIds } from '../../../shared/site-meta.mjs';
 
 const GRAPH = `https://graph.facebook.com/${Deno.env.get('META_GRAPH_VERSION') || 'v25.0'}`;
 const WEB_ORIGINS = new Set(['https://www.pocketlink.store', 'https://pocketlink.store', 'http://localhost:5173']);
@@ -142,7 +143,10 @@ serve(async (req: Request) => {
       if (!l.ok) return l.silent ? reply({ ok: true }, 200, webOrigin) : reply({ error: l.why }, 400, webOrigin);
       const ip = (req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || '').split(',')[0].trim();
       const ipHash = ip ? (await sha256Hex(`${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}|${ip}`)).slice(0, 40) : null;
-      const r = await leadIn(db, 'website', l as Lead, ipHash, null);
+      // Meta's own number for the ad click, if one brought them: lets site-meta
+      // tell Meta later that this lead became a paying shop.
+      const ad = adIds(body, req.headers.get('user-agent') || '');
+      const r = await leadIn(db, 'website', l as Lead, ipHash, ad ? { ad } : null);
       if (r.outcome === 'rate_limited') return reply({ error: 'Too many requests. Please try again later.' }, 429, webOrigin);
       if (r.outcome === 'bad_phone') return reply({ error: 'Enter a 10-digit mobile number.' }, 400, webOrigin);
       return reply({ ok: true }, 200, webOrigin);

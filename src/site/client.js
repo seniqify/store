@@ -22,6 +22,22 @@ function source() {
 }
 const from = source();
 
+// The number Meta gave this ad click and this browser. They go with a call-back
+// request, so Meta can be told later that the person became a customer (never
+// who they are: shared/site-meta.mjs).
+function adNumbers() {
+  const KEY = 'pl_fbc';
+  const cookie = (n) => (document.cookie.match(new RegExp(`(?:^|; )${n}=([^;]*)`)) || [])[1] || '';
+  let kept = '';
+  try {
+    const id = new URLSearchParams(location.search).get('fbclid');
+    if (id) sessionStorage.setItem(KEY, `fb.1.${Date.now()}.${id}`);
+    kept = sessionStorage.getItem(KEY) || '';
+  } catch { /* private window */ }
+  return () => ({ fbc: cookie('_fbc') || kept, fbp: cookie('_fbp') });
+}
+const ad = adNumbers();
+
 // ── Menus: one open at a time, closed by a tap outside or Escape ────────────
 const menus = $$('details[data-menu]');
 for (const m of menus) m.addEventListener('toggle', () => { if (m.open) for (const o of menus) if (o !== m) o.open = false; });
@@ -106,7 +122,7 @@ for (const form of $$('form[data-callback]')) {
       const r = await fetch(LEAD_URL, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         // "Page contact · Restaurant or café · facebook/solapur" is what the CRM shows.
-        body: JSON.stringify({ name: val('name'), phone: digits.slice(-10), shop: val('shop'), city: val('city'), hp: val('hp'),
+        body: JSON.stringify({ name: val('name'), phone: digits.slice(-10), shop: val('shop'), city: val('city'), hp: val('hp'), ...ad(),
           page: [form.dataset.callback, val('type'), from].filter(Boolean).join(' · ').slice(0, 60) }),
       });
       const j = await r.json().catch(() => ({}));
