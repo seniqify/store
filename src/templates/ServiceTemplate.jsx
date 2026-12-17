@@ -83,6 +83,7 @@ export default function ServiceTemplate({ onCartCountChange }) {
 
   function handleSubmit(e) {
     e.preventDefault();
+    if (config.demo) { setSent(true); return; }   // a sample shop sends nothing
     setSending(true);
     // Persist the lead FIRST (fire-and-forget — the owner sees it in the Leads
     // tab even if the customer never presses send in WhatsApp), then open the
@@ -309,7 +310,7 @@ export default function ServiceTemplate({ onCartCountChange }) {
               <div className="rounded-[22px] p-10 text-center" style={{ backgroundColor: '#0b1220' }}>
                 <p className="text-4xl mb-3">✅</p>
                 <p className="font-bold text-white text-xl">Request sent!</p>
-                <p className="text-sm text-slate-400 mt-2">We’ll get back to you on WhatsApp shortly.</p>
+                <p className="text-sm text-slate-400 mt-2">{config.demo ? 'This is a sample, so nothing was sent. In your own shop, this enquiry reaches your Leads list and your WhatsApp.' : 'We’ll get back to you on WhatsApp shortly.'}</p>
                 <button onClick={() => { setSent(false); setForm(INITIAL_FORM); }}
                   className="mt-6 text-sm font-semibold underline underline-offset-4" style={{ color: primary }}>
                   Send another request

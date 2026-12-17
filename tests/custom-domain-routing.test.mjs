@@ -770,7 +770,8 @@ test('PocketLink sitemap, routing on: any failed lookup is a 503, never cached, 
     assert.equal(r.status, 503, mode);
     assert.deepEqual([r.headers['cache-control'], r.headers['retry-after']], ['no-store', '5'], mode);
     assert.equal(r.text.includes('<urlset'), false, mode);
-    assert.ok(Date.now() - t0 < 4000, `${mode}: bounded by the lookup timeout`);
+    // Each lookup may take 1.5 s and is tried four times (LOOKUP_TRIES in api/sitemap.js).
+    assert.ok(Date.now() - t0 < 8000, `${mode}: bounded by the lookup timeout`);
     w.supabase.knobs.resolver = 'ok';
     assert.equal((await w.get('https://www.pocketlink.store/sitemap.xml')).text, withoutStore(MAIN_SITEMAP.xml, 'brandshop'), `${mode}: recovered`);
   }

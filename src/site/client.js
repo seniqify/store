@@ -64,6 +64,27 @@ if (rail) {
   mark();
 }
 
+// ── What do returned parcels cost you? (the same sum as codCost in more.mjs) ─
+const calc = $('form[data-calc]');
+if (calc) {
+  const inr = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+  const work = () => {
+    const [parcels, back, courier] = ['parcels', 'back', 'courier'].map((k) => Number(calc.elements[k].value));
+    const each = courier * 2;
+    const lost = Math.round(parcels * (back / 100) * each);
+    const after = Math.round((parcels / 2) * (back / 100) * each + (parcels / 2) * (Math.min(back, 3) / 100) * each);
+    const out = { lost: inr(lost), returned: Math.round(parcels * (back / 100)), year: inr(lost * 12), saved: inr(Math.max(0, lost - after)) };
+    for (const el of $$('[data-out]', calc)) el.textContent = out[el.dataset.out];
+    for (const el of $$('input', calc)) $(`#o-${el.name}`).textContent = el.dataset.unit === '₹' ? `₹${el.value}` : `${el.value}${el.dataset.unit}`;
+    // The person who calls back sees the same numbers on the lead.
+    const form = $('form[data-callback]');
+    if (form) form.dataset.callback = `cod calculator ${parcels}/month ${back}% back`;
+  };
+  calc.addEventListener('input', work);
+  calc.addEventListener('submit', (e) => e.preventDefault());
+  work();
+}
+
 // ── Call me back ────────────────────────────────────────────────────────────
 const mr = document.documentElement.lang === 'mr';
 const SAY = mr

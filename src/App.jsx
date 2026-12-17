@@ -19,6 +19,7 @@ import { isCrmHost, CRM_ORIGIN } from './crm/crmHost.js';
 import { isAdminHost } from './admin/adminHost.js';
 import { planPaused } from '../shared/plan-stage.mjs';
 import { whatsappLink } from './utils/theme';
+import { asDemo } from './businesses/demo.js';
 import { startSiteTags, tagPageView, tagsAllowed } from './config/siteTags.js';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
@@ -112,15 +113,14 @@ function DemoShell() {
   // Unknown demo slug — render 404 inline (NotFound is already lazy-loaded above)
   if (!config) return <NotFound slug={demoSlug} />;
 
-  // Strip the slug so Footer doesn't show a "Manage Store" link for demo stores
-  const demoConfig = { ...config, slug: null };
+  const demoConfig = asDemo(config);
 
   return (
     <BusinessProvider config={demoConfig}>
       <ThemeApplier />
       {/* Demo ribbon */}
       <div className="w-full bg-amber-500 text-white text-center text-xs font-bold py-1.5 px-4 z-[60] relative">
-        👁️ Demo page — <a href="/start" className="underline underline-offset-2">create your own free page →</a>
+        Sample shop: try it, nothing is charged or sent. <a href="/start" target="_top" className="underline underline-offset-2 whitespace-nowrap">Start your own</a>
       </div>
       <div className="min-h-screen flex flex-col bg-[#f8fafc] overflow-x-hidden w-full">
         <Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} />
@@ -414,6 +414,9 @@ export default function App() {
             <Route path="/admin/*"              element={<AdminApp base="/admin" />} />
             <Route path="/hub"                   element={<HubMoved />} />
             <Route path="/console"               element={<Console />} />
+            {/* Sample shops. Same element on all three, so the cart stays when a product opens. */}
+            <Route path="/demo/:demoSlug/p/:productId"  element={<ErrorBoundary><DemoShell /></ErrorBoundary>} />
+            <Route path="/demo/:demoSlug/c/:categoryId" element={<ErrorBoundary><DemoShell /></ErrorBoundary>} />
             <Route path="/demo/:demoSlug"        element={<ErrorBoundary><DemoShell /></ErrorBoundary>} />
             <Route path="/:businessSlug/manage"  element={<ErrorBoundary><ManageStore /></ErrorBoundary>} />
             {/* Restaurants: the NFC card / QR on a table opens /{slug}/t/{table}-{code};

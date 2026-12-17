@@ -5,6 +5,10 @@
 ## Key pages
 - [Home](https://www.pocketlink.store/): What PocketLink does.
 - [Pricing](https://www.pocketlink.store/pricing): One plan with every feature. 3 months ₹3,999, 6 months ₹7,499, 12 months ₹14,999, GST included.
+- [मराठी](https://www.pocketlink.store/mr): The home page in Marathi.
+- [Sample shop](https://www.pocketlink.store/demo/aanyaboutique): A clothes shop anyone can try. Also a restaurant (/demo/swad) and a salon (/demo/glowup).
+- [COD return calculator](https://www.pocketlink.store/cod-calculator): What returned cash-on-delivery parcels cost a shop each month.
+- For one kind of shop: [sarees and clothing](https://www.pocketlink.store/for/saree-shops), [sweets](https://www.pocketlink.store/for/sweet-shops), [kirana](https://www.pocketlink.store/for/kirana-shops), [jewellery](https://www.pocketlink.store/for/jewellery-shops), [homemade food](https://www.pocketlink.store/for/homemade-food), [salons](https://www.pocketlink.store/for/salons).
 - [Product](https://www.pocketlink.store/product): Online shop, orders, payments, delivery, WhatsApp, ads, stats.
 - [Select your business](https://www.pocketlink.store/business): How the page looks for a shop, restaurant, hotel or service.
 - [Restaurants and hotels](https://www.pocketlink.store/restaurants): QR and NFC table ordering, kitchen screen, table bills, room service.

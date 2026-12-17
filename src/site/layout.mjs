@@ -31,19 +31,28 @@ export const KINDS = [
 
 const LINKS = [['/pricing', 'Pricing'], ['/blog', 'Blog'], ['/meta-partner', 'Meta partner'], ['/about', 'About'], ['/contact', 'Contact']];
 
-const kindLinks = () => KINDS.map((k) => `<a class="kind" href="/business#${k.id}"><span class="chip" style="background:${k.color}">${icon(k.icon, 18)}</span><span><b>${k.name}</b><small>${k.sub}</small></span></a>`).join('');
+const LINKS_MR = [['/mr#plans', 'किंमत'], ['/blog', 'ब्लॉग'], ['/mr#watch', 'व्हिडिओ'], ['/mr#call', 'संपर्क']];
+const KINDS_MR = { shop: ['दुकान', 'कपडे, खाद्यपदार्थ, भेटवस्तू'], restaurant: ['रेस्टॉरंट किंवा कॅफे', 'डिलिव्हरी, पार्सल, टेबल'], hotel: ['हॉटेल', 'खोल्या आणि रूम सर्व्हिस'], service: ['सेवा', 'सलून, क्लासेस, दुरुस्ती'] };
 
-function header(path) {
+const kindLinks = (mr) => KINDS.map((k) => `<a class="kind" href="/business#${k.id}"><span class="chip" style="background:${k.color}">${icon(k.icon, 18)}</span><span><b>${mr ? KINDS_MR[k.id][0] : k.name}</b><small>${mr ? KINDS_MR[k.id][1] : k.sub}</small></span></a>`).join('');
+
+function header(path, lang) {
+  const mr = lang === 'mr';
+  const home = mr ? '/mr' : '/';
+  const links = mr ? LINKS_MR : LINKS;
+  const t = mr ? { skip: 'थेट पेजवर जा', pick: 'व्यवसाय निवडा', all: 'तुमचे पेज कसे दिसेल', inn: 'साइन इन', start: 'दुकान सुरू करा', menu: 'मेनू' } : { skip: 'Skip to the page', pick: 'Select your business', all: 'See how your page looks', inn: 'Sign in', start: 'Start your shop', menu: 'Menu' };
+  // The other language: the home page has both, every other page leads there.
+  const other = mr ? '<a class="lang" href="/" hreflang="en" lang="en">English</a>' : '<a class="lang" href="/mr" hreflang="mr" lang="mr">मराठी</a>';
   const link = ([href, label]) => `<a href="${href}"${path === href || (href === '/blog' && path.startsWith('/blog/')) ? ' aria-current="page"' : ''}>${label}</a>`;
-  return `<a class="skip" href="#main">Skip to the page</a>
+  return `<a class="skip" href="#main">${t.skip}</a>
 <header class="top"><div class="wrap">
-  <a class="logo" href="/" aria-label="PocketLink home"><img src="/pocketlink-logo-white.svg" alt="PocketLink" width="150" height="36"></a>
+  <a class="logo" href="${home}" aria-label="PocketLink home"><img src="/pocketlink-logo-white.svg" alt="PocketLink" width="150" height="36"></a>
   <nav class="links" aria-label="Main">
-    <details class="pick" data-menu><summary>Select your business ${icon(ICONS.down, 14)}</summary><div class="drop">${kindLinks()}<a class="all" href="/business">See how your page looks</a></div></details>
-    ${LINKS.map(link).join('')}
+    <details class="pick" data-menu><summary>${t.pick} ${icon(ICONS.down, 14)}</summary><div class="drop">${kindLinks(mr)}<a class="all" href="/business">${t.all}</a></div></details>
+    ${links.map(link).join('')}
   </nav>
-  <div class="act"><a class="in" href="/start">Sign in</a><a class="btn sm" href="/start">Start your shop</a></div>
-  <details class="burger" data-menu><summary aria-label="Menu">${icon(ICONS.menu, 24)}</summary><div class="sheet"><p class="eyebrow">Select your business</p>${kindLinks()}<nav aria-label="Pages">${LINKS.map(link).join('')}<a href="/start">Sign in</a></nav></div></details>
+  <div class="act">${other}<a class="in" href="/start">${t.inn}</a><a class="btn sm" href="/start">${t.start}</a></div>
+  <details class="burger" data-menu><summary aria-label="${t.menu}">${icon(ICONS.menu, 24)}</summary><div class="sheet"><p class="eyebrow">${t.pick}</p>${kindLinks(mr)}<nav aria-label="Pages">${links.map(link).join('')}${other}<a href="/start">${t.inn}</a></nav></div></details>
 </div></header>`;
 }
 
@@ -53,8 +62,9 @@ function footer() {
   <div class="cols">
     <div class="brand"><img src="/pocketlink-logo-white.svg" alt="PocketLink" width="158" height="38" loading="lazy"><p>Your own online shop, orders, delivery, payments and WhatsApp, in one place. Made for India's small businesses.</p><span class="tag">Built by Seniqify · Verified Meta Tech Provider</span></div>
     ${col('Product', [['/business', 'See how your page looks'], ['/product#shop', 'Online shop'], ['/product#payments', 'Orders and payments'], ['/product#delivery', 'Delivery'], ['/product#whatsapp', 'WhatsApp automation'], ['/restaurants', 'Restaurants and hotels'], ['/pricing', 'Pricing']])}
-    ${col('Company', [['/about', 'About us'], ['/blog', 'Blog'], ['/meta-partner', 'Meta partner'], ['/contact', 'Contact']])}
-    ${col('For shops', [['/start', 'Sign in to your dashboard'], ['/marketplace', 'PocketLink Marketplace'], [esc(waLink('Hi PocketLink, I need help with my shop.')), 'Help on WhatsApp']])}
+    ${col('Shops like yours', [['/for/saree-shops', 'Sarees and clothing'], ['/for/sweet-shops', 'Sweets and farsan'], ['/for/kirana-shops', 'Kirana and grocery'], ['/for/jewellery-shops', 'Jewellery and bangles'], ['/for/homemade-food', 'Homemade food'], ['/for/salons', 'Salons']])}
+    ${col('Company', [['/about', 'About us'], ['/blog', 'Blog'], ['/meta-partner', 'Meta partner'], ['/contact', 'Contact'], ['/mr', 'मराठी']])}
+    ${col('For shops', [['/start', 'Sign in to your dashboard'], ['/cod-calculator', 'COD return calculator'], ['/marketplace', 'PocketLink Marketplace'], [esc(waLink('Hi PocketLink, I need help with my shop.')), 'Help on WhatsApp']])}
     ${col('Legal', [['/terms', 'Terms'], ['/privacy', 'Privacy'], ['/data-deletion', 'Data deletion']])}
   </div>
   <div class="base"><span>© 2026 PocketLink. Prices include GST.</span><span>Made in Solapur, Maharashtra</span></div>
@@ -66,10 +76,10 @@ const ORG = { '@type': 'Organization', '@id': `${ORIGIN}/#org`, name: 'PocketLin
 /** "Want us to call you?": straight into the sales CRM. `where` names the page (and the ad) on the lead. */
 export function callBack({ where, title = 'Want us to call you?', text = 'Leave your number. Someone from PocketLink calls you, in English, Marathi or Hindi.', full = false, mr = false } = {}) {
   const t = mr
-    ? { name: 'तुमचे नाव', phone: 'मोबाईल नंबर', shop: 'दुकानाचे नाव', send: 'मला फोन करा', note: 'आम्ही तुमचा नंबर फक्त PocketLink बद्दल बोलण्यासाठी वापरतो.' }
-    : { name: 'Your name', phone: 'Mobile number', shop: 'Shop name', send: full ? 'Book my free demo' : 'Call me back', note: 'We only use your number to call or WhatsApp you about PocketLink.' };
+    ? { name: 'तुमचे नाव', phone: 'मोबाईल नंबर', shop: 'दुकानाचे नाव', opt: 'नसेल तरी चालेल', send: 'मला फोन करा', note: 'आम्ही तुमचा नंबर फक्त PocketLink बद्दल बोलण्यासाठी वापरतो.' }
+    : { name: 'Your name', phone: 'Mobile number', shop: 'Shop name', opt: 'optional', send: full ? 'Book my free demo' : 'Call me back', note: 'We only use your number to call or WhatsApp you about PocketLink.' };
   const id = `cb-${where.replace(/[^a-z0-9]/gi, '')}`;
-  const field = (name, label, attrs, opt = false) => `<div class="f"><label for="${id}-${name}">${label}${opt ? ' <i>(optional)</i>' : ''}</label><input id="${id}-${name}" name="${name}" ${attrs}></div>`;
+  const field = (name, label, attrs, opt = false) => `<div class="f"><label for="${id}-${name}">${label}${opt ? ` <i>(${t.opt})</i>` : ''}</label><input id="${id}-${name}" name="${name}" ${attrs}></div>`;
   return `<form class="callback${full ? ' full' : ''}" data-callback="${esc(where)}" novalidate>
   <h2>${title}</h2><p class="sub">${text}</p>
   <div class="fields">
@@ -94,7 +104,7 @@ const curly = (html) => html.replace(/>[^<]+</g, (s) => s.replace(/([\p{L}\d])'(
 
 /**
  * One whole page. `assets` = { css, js } addresses from the build.
- * page: { path, title, description, body, theme?, lang?, data?: [schema.org objects], type?, published?, image? }
+ * page: { path, title, description, body, theme?, lang?, alternates?, data?: [schema.org objects], type?, published?, image? }
  */
 export function htmlPage(page, assets) {
   const url = `${ORIGIN}${page.path}`;
@@ -108,7 +118,7 @@ export function htmlPage(page, assets) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.description)}">
-<link rel="canonical" href="${url}">
+<link rel="canonical" href="${url}">${Object.entries(page.alternates || {}).map(([l, p]) => `\n<link rel="alternate" hreflang="${l}" href="${ORIGIN}${p}">`).join('')}
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#061310">
 <meta property="og:type" content="${page.type === 'article' ? 'article' : 'website'}">
@@ -130,7 +140,7 @@ ${assets.css ? `<link rel="stylesheet" href="${assets.css}">` : ''}
 <script type="application/ld+json">${data}</script>
 </head>
 <body class="${page.theme || 'emerald'}" data-page="${esc(page.path)}">
-${header(page.path)}
+${header(page.path, lang)}
 <main id="main">
 ${curly(page.body)}
 </main>

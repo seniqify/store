@@ -24,7 +24,7 @@ const RESERVED = new Set([
   'demo', 'sitemap.xml', 'robots.txt', 'llms.txt', 'favicon.svg', 'apple-touch-icon.png', 'og-image.jpg',
   'icons.svg', 'pocketlink-logo.svg', 'pocketlink-logo-white.svg', 'assets', 'api', 'manage',
   // The public website (src/site/paths.mjs).
-  'pricing', 'product', 'business', 'restaurants', 'meta-partner', 'about', 'contact', 'blog', 'site',
+  'pricing', 'product', 'business', 'restaurants', 'meta-partner', 'about', 'contact', 'blog', 'site', 'mr', 'for', 'cod-calculator',
 ]);
 
 // ── Which hosts this renderer serves ─────────────────────────────────────────
