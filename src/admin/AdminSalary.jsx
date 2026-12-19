@@ -14,7 +14,7 @@ import {
 } from './adminService.js';
 import { leaveBooks } from '../utils/leaveBook.js';
 import { canDo, toCsv, SALES_ROLE as ROLE_NAME, whenLabel, managerAction, managerDays, managerDetail, managerReason } from './adminLogic.js';
-import { istDate } from '../crm/crmLogic.js';
+import { istDate, incentiveTerm, PACKAGE_NAME } from '../crm/crmLogic.js';
 import {
   monthPays, draftOf, monthOf, monthEnd, addMonths, monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, linesOf,
   isManualLine, orderedLines, PAY_DAY, PAID_BY, payoutOf } from '../utils/payroll.js';
@@ -478,8 +478,8 @@ export function AdminSalaryPerson() {
               <div className="overflow-x-auto"><table className="w-full border-collapse text-[13.5px]">
                 <thead><tr>{['Shop', 'Plan', 'Shop paid', '30-day check', 'Amount', 'Status'].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}</tr></thead>
                 <tbody>
-                  {incs.map((i) => <tr key={i.lead_id}><td className={`${td} font-bold`}>{i.shop}</td><td className={td}>{i.plan === 'yearly' ? 'Yearly' : 'Monthly'}</td><td className={td}>{dateLabel(String(i.won_at || '').slice(0, 10))}</td><td className={td}>{dateLabel(istDate(Date.parse(i.decided_at || i.due_at || '')))}</td><td className={`${td} font-bold`}>{rupees(i.amount)}</td><td className={td}><Chip tone="ok">{status === 'paid' ? 'Paid out' : 'Earned'}</Chip></td></tr>)}
-                  {cancelled.map((i) => <tr key={i.lead_id}><td className={`${td} font-bold`}>{i.shop}</td><td className={td}>{i.plan === 'yearly' ? 'Yearly' : 'Monthly'}</td><td className={td}>{dateLabel(String(i.won_at || '').slice(0, 10))}</td><td className={td}>{dateLabel(istDate(Date.parse(i.decided_at || '')))}</td><td className={`${td} font-bold`}>₹0</td><td className={td}><Chip tone="bad">Shop stopped paying</Chip></td></tr>)}
+                  {incs.map((i) => <tr key={i.lead_id}><td className={`${td} font-bold`}>{i.shop}</td><td className={td}>{PACKAGE_NAME[incentiveTerm(i.plan, i.paid_amount)]}</td><td className={td}>{dateLabel(String(i.won_at || '').slice(0, 10))}</td><td className={td}>{dateLabel(istDate(Date.parse(i.decided_at || i.due_at || '')))}</td><td className={`${td} font-bold`}>{rupees(i.amount)}</td><td className={td}><Chip tone="ok">{status === 'paid' ? 'Paid out' : 'Earned'}</Chip></td></tr>)}
+                  {cancelled.map((i) => <tr key={i.lead_id}><td className={`${td} font-bold`}>{i.shop}</td><td className={td}>{PACKAGE_NAME[incentiveTerm(i.plan, i.paid_amount)]}</td><td className={td}>{dateLabel(String(i.won_at || '').slice(0, 10))}</td><td className={td}>{dateLabel(istDate(Date.parse(i.decided_at || '')))}</td><td className={`${td} font-bold`}>₹0</td><td className={td}><Chip tone="bad">Shop stopped paying</Chip></td></tr>)}
                 </tbody>
               </table></div>
             )}

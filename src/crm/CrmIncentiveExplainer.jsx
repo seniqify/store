@@ -3,13 +3,14 @@
 // Every number comes from the rule in Settings (incentiveRule), so the
 // pictures change when the manager changes the rule.
 import { useState } from 'react';
-import { incentiveRule } from './crmLogic.js';
+import { incentiveRule, incentiveFor, PACKAGE_NAME } from './crmLogic.js';
 import { Icon } from './ui.jsx';
 import { card } from './crmStyles.js';
 
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 // Validated pair (dataviz validator, light surface): normal rate, higher rate.
 const NORMAL = '#4cb874';
+const SHORT = { quarterly: '3M', halfyearly: '6M', yearly: '12M', monthly: 'M' };
 const HIGHER = '#167a3c';
 
 function Timeline({ r }) {
@@ -86,20 +87,20 @@ function CreditFlow() {
   );
 }
 
-/** Amount per paid shop, by its number in the month (monthly plan), as bars. */
+/** Amount per paid shop, by its number in the month (3 months package), as bars. */
 function AmountChart({ r }) {
   const [hover, setHover] = useState(null);
   const n = Math.max(12, Math.min(16, (r.slab_after || 10) + 4));
-  const bars = Array.from({ length: n }, (_, i) => ({ k: i + 1, v: r.slab_after > 0 && i >= r.slab_after ? r.slab_monthly : r.monthly }));
+  const bars = Array.from({ length: n }, (_, i) => ({ k: i + 1, v: incentiveFor(r, 'quarterly', r.slab_after > 0 && i >= r.slab_after) }));
   const max = Math.max(...bars.map((b) => b.v), 1);
   const W = 560, H = 180, top = 34, base = 150, slot = W / n, bw = Math.min(24, slot - 6);
   const y = (v) => base - ((base - top) * v) / max;
-  const firstHigh = bars.findIndex((b) => b.v !== r.monthly);
+  const firstHigh = bars.findIndex((b) => b.v !== r.quarterly);
   return (
     <figure className="space-y-2">
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img"
-          aria-label={`Monthly plan: ${inr(r.monthly)} for each of your first ${r.slab_after} paid shops in a month, then ${inr(r.slab_monthly)} each.`}>
+          aria-label={`3 months package: ${inr(r.quarterly)} for each paid shop${firstHigh >= 0 ? `, ${inr(incentiveFor(r, 'quarterly', true))} from shop ${r.slab_after + 1}` : ''}.`}>
           <line x1="0" x2={W} y1={base} y2={base} stroke="#e5e7eb" strokeWidth="1" />
           {bars.map((b, i) => {
             const x = i * slot + (slot - bw) / 2, yy = y(b.v);
@@ -114,12 +115,12 @@ function AmountChart({ r }) {
               </g>
             );
           })}
-          <text x={(slot * Math.min(r.slab_after || n, n)) / 2} y={y(r.monthly) - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#111827">
-            {inr(r.monthly)} each{r.slab_after > 0 ? ` · shops 1–${r.slab_after}` : ''}
+          <text x={(slot * Math.min(r.slab_after || n, n)) / 2} y={y(r.quarterly) - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#111827">
+            {inr(r.quarterly)} each{firstHigh >= 0 ? ` · shops 1–${r.slab_after}` : ' · 3 months package'}
           </text>
           {firstHigh >= 0 && (
-            <text x={slot * firstHigh + (slot * (n - firstHigh)) / 2} y={y(r.slab_monthly) - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#111827">
-              {inr(r.slab_monthly)} each
+            <text x={slot * firstHigh + (slot * (n - firstHigh)) / 2} y={y(incentiveFor(r, 'quarterly', true)) - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#111827">
+              {inr(incentiveFor(r, 'quarterly', true))} each
             </text>
           )}
           <text x={W / 2} y={H - 2} textAnchor="middle" fontSize="11.5" fill="#6b7280">Your paid shops in a month, in order</text>
@@ -133,15 +134,15 @@ function AmountChart({ r }) {
       <div className="flex flex-wrap gap-2 text-[12.5px]">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 px-2.5 py-1"><span className="w-3 h-3 rounded-sm" style={{ background: NORMAL }} aria-hidden="true" />Normal rate</span>
         {firstHigh >= 0 && <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 px-2.5 py-1"><span className="w-3 h-3 rounded-sm" style={{ background: HIGHER }} aria-hidden="true" />Higher rate from shop {r.slab_after + 1}</span>}
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-900 text-white px-2.5 py-1 font-bold">Yearly plan: {inr(r.yearly)}{r.slab_after > 0 ? ` → ${inr(r.slab_yearly)} from shop ${r.slab_after + 1}` : ''}</span>
+        {['halfyearly', 'yearly'].map((t) => <span key={t} className="inline-flex items-center gap-1.5 rounded-full bg-gray-900 text-white px-2.5 py-1 font-bold">{PACKAGE_NAME[t]}: {inr(incentiveFor(r, t))}{r.slab_after > 0 && incentiveFor(r, t, true) > incentiveFor(r, t) ? ` → ${inr(incentiveFor(r, t, true))} from shop ${r.slab_after + 1}` : ''}</span>)}
       </div>
       <details className="text-[13px]">
         <summary className="font-bold text-green-700 cursor-pointer">See as a table</summary>
         <table className="mt-2 text-[13px]">
-          <thead><tr className="text-left text-gray-500"><th className="pr-4 py-1">Paid shop in the month</th><th className="pr-4 py-1">Monthly plan</th><th className="py-1">Yearly plan</th></tr></thead>
+          <thead><tr className="text-left text-gray-500"><th className="pr-4 py-1">Paid shop in the month</th><th className="pr-4 py-1">3 months</th><th className="pr-4 py-1">6 months</th><th className="py-1">12 months</th></tr></thead>
           <tbody>
-            <tr><td className="pr-4 py-1">1st to {r.slab_after > 0 ? `${r.slab_after}th` : 'every'}</td><td className="pr-4 py-1">{inr(r.monthly)}</td><td className="py-1">{inr(r.yearly)}</td></tr>
-            {r.slab_after > 0 && <tr><td className="pr-4 py-1">{r.slab_after + 1}th and after</td><td className="pr-4 py-1">{inr(r.slab_monthly)}</td><td className="py-1">{inr(r.slab_yearly)}</td></tr>}
+            <tr><td className="pr-4 py-1">1st to {r.slab_after > 0 ? `${r.slab_after}th` : 'every'}</td><td className="pr-4 py-1">{inr(r.quarterly)}</td><td className="pr-4 py-1">{inr(r.halfyearly)}</td><td className="py-1">{inr(r.yearly)}</td></tr>
+            {r.slab_after > 0 && <tr><td className="pr-4 py-1">{r.slab_after + 1}th and after</td><td className="pr-4 py-1">{inr(incentiveFor(r, 'quarterly', true))}</td><td className="pr-4 py-1">{inr(incentiveFor(r, 'halfyearly', true))}</td><td className="py-1">{inr(incentiveFor(r, 'yearly', true))}</td></tr>}
           </tbody>
         </table>
       </details>
@@ -151,11 +152,11 @@ function AmountChart({ r }) {
 
 /** A worked month: 13 paid shops, one that stopped paying. */
 function Example({ r }) {
-  const plans = ['monthly', 'monthly', 'monthly', 'yearly', 'monthly', 'monthly', 'monthly', 'monthly', 'yearly', 'monthly', 'monthly', 'yearly', 'monthly'];
+  const plans = ['quarterly', 'halfyearly', 'quarterly', 'yearly', 'halfyearly', 'quarterly', 'quarterly', 'halfyearly', 'yearly', 'quarterly', 'halfyearly', 'yearly', 'quarterly'];
   const stopped = new Set([13]);
   const rows = plans.map((p, i) => {
     const high = r.slab_after > 0 && i >= r.slab_after;
-    const amt = p === 'yearly' ? (high ? r.slab_yearly : r.yearly) : (high ? r.slab_monthly : r.monthly);
+    const amt = incentiveFor(r, p, high);
     return { k: i + 1, p, amt, ok: !stopped.has(i + 1) };
   });
   const earned = rows.filter((x) => x.ok).reduce((s, x) => s + x.amt, 0);
@@ -165,10 +166,10 @@ function Example({ r }) {
       <p className="text-[13.5px] text-gray-700">Example: in November, 13 shops pay after your calls, visits or with your link. Shop 13 stops paying before its check.</p>
       <div className="flex flex-wrap gap-1.5" aria-label="The 13 shops">
         {rows.map((x) => (
-          <span key={x.k} title={`Shop ${x.k}: ${x.p} plan, ${inr(x.amt)}${x.ok ? '' : ', cancelled'}`}
+          <span key={x.k} title={`Shop ${x.k}: ${PACKAGE_NAME[x.p]}, ${inr(x.amt)}${x.ok ? '' : ', cancelled'}`}
             className={`rounded-lg px-2 py-1.5 text-[12px] font-bold border ${!x.ok ? 'bg-red-50 border-red-200 text-red-800 line-through' : r.slab_after > 0 && x.k > r.slab_after ? 'text-white border-transparent' : 'bg-white border-gray-200 text-gray-800'}`}
             style={x.ok && r.slab_after > 0 && x.k > r.slab_after ? { background: HIGHER } : undefined}>
-            #{x.k} {x.p === 'yearly' ? 'Y' : 'M'} {inr(x.amt)}
+            #{x.k} {SHORT[x.p]} {inr(x.amt)}
           </span>
         ))}
       </div>
@@ -177,7 +178,7 @@ function Example({ r }) {
         <div className="rounded-xl bg-red-50 border border-red-200 p-2"><div className="text-[11.5px] font-bold text-red-800">CANCELLED</div><div className="text-xl font-extrabold">{inr(lost)}</div></div>
         <div className="rounded-xl bg-gray-50 border border-gray-200 p-2"><div className="text-[11.5px] font-bold text-gray-600">PAID</div><div className="text-[13px] font-extrabold leading-tight mt-1">{r.pay_day}</div></div>
       </div>
-      <p className="text-[12px] text-gray-500">M = monthly plan, Y = yearly plan. Each shop is checked {r.hold_days + 4} days after it paid, so a shop that paid late in November is checked in December.</p>
+      <p className="text-[12px] text-gray-500">3M, 6M, 12M = the 3, 6 or 12 months package. Each shop is checked {r.hold_days + 4} days after it paid, so a shop that paid late in November is checked in December.</p>
     </div>
   );
 }
@@ -188,7 +189,7 @@ function CheckerTimeline({ r }) {
     { icon: 'bolt', title: 'A lead comes in', text: 'From an ad, the website, or a list you import.' },
     { icon: 'shield', title: 'You check it: Verified', text: 'A real person, a real business, a working number.' },
     { icon: 'phone', title: 'A caller sells it', text: 'The rules give it to a caller, who calls and shows a demo.' },
-    { icon: 'coin', title: 'Day 0: the shop pays', text: `Your ${inr(r.verifier_monthly)} (monthly) or ${inr(r.verifier_yearly)} (yearly) starts “waiting”.` },
+    { icon: 'coin', title: 'Day 0: the shop pays', text: `Your ${inr(r.verifier_monthly)} (3 or 6 months) or ${inr(r.verifier_yearly)} (12 months) starts “waiting”.` },
     { icon: 'calendar', title: `Day ${r.hold_days + 4}: the CRM checks`, text: 'Still paying: Earned. Stopped: Cancelled.' },
     { icon: 'check', title: 'You are paid', text: `Paid ${r.pay_day}.` },
   ];
@@ -224,7 +225,7 @@ function CheckerExample({ r }) {
       </div>
       <div className="flex flex-wrap gap-1.5" aria-label="The 7 paid shops">
         {paid.map(([p, ok], i) => (
-          <span key={i} className={`rounded-lg px-2 py-1.5 text-[12px] font-bold border ${ok ? 'bg-white border-gray-200 text-gray-800' : 'bg-red-50 border-red-200 text-red-800 line-through'}`}>#{i + 1} {p === 'yearly' ? 'Y' : 'M'} {inr(amt(p))}</span>
+          <span key={i} className={`rounded-lg px-2 py-1.5 text-[12px] font-bold border ${ok ? 'bg-white border-gray-200 text-gray-800' : 'bg-red-50 border-red-200 text-red-800 line-through'}`}>#{i + 1} {p === 'yearly' ? '12M' : '3/6M'} {inr(amt(p))}</span>
         ))}
       </div>
       <div className="grid grid-cols-3 gap-2 text-center">

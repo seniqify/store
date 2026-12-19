@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAdmin } from './adminContext.js';
 import { incentivesList, incentiveDecide, incentiveRuleSave } from './adminService.js';
 import { canDo, SALES_ROLE } from './adminLogic.js';
-import { incentiveRule, incentiveRuleLines, RECOMMENDED_INCENTIVE } from '../crm/crmLogic.js';
+import { incentiveRule, incentiveRuleLines, RECOMMENDED_INCENTIVE, incentiveTerm, PACKAGE_NAME } from '../crm/crmLogic.js';
 import { rupees, dateLabel } from '../utils/payroll.js';
 import { Chip, Kpi, Panel, Spinner, Notice, Empty } from './ui.jsx';
 import { btn, input, label, muted } from './adminStyles.js';
@@ -16,9 +16,10 @@ const STATUS = {
   check: ['To confirm', 'info'], waiting: ['30-day check', 'warn'], earned: ['Earned', 'ok'], cancelled: ['Cancelled', 'bad'], paid: ['Paid out', 'ok'],
 };
 const RULE_FIELDS = [
-  ['monthly', '3 or 6 months shop (₹)'], ['yearly', '12 months shop (₹)'], ['slab_after', 'Higher rate after this many shops a month (0 = none)'],
+  ['quarterly', '3 months shop (₹)'], ['halfyearly', '6 months shop (₹)'], ['yearly', '12 months shop (₹)'], ['slab_after', 'Higher rate after this many shops a month (0 = none)'],
   ['slab_monthly', 'Higher rate, 3 or 6 months (₹)'], ['slab_yearly', 'Higher rate, 12 months (₹)'], ['hold_days', 'Shop must still pay after (days)'],
   ['verifier_monthly', 'Lead checker: 3 or 6 months shop (₹)'], ['verifier_yearly', 'Lead checker: 12 months shop (₹)'],
+  ['monthly', 'Old ₹1,499 monthly plan shop (₹)'],
 ];
 const day = (t) => (t ? dateLabel(String(t).slice(0, 10)) : '');
 
@@ -39,7 +40,7 @@ function Item({ r, canAct, onDone }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex-1 min-w-[220px]">
           <b className="block text-[14px]">{r.name} · {r.shop}</b>
-          <span className={`block text-[12.5px] ${muted}`}>{SALES_ROLE[r.role] || r.role} · {r.plan} plan, paid {rupees(r.paid_amount)} · {day(r.won_at)} · {BASIS[r.basis] || r.basis}</span>
+          <span className={`block text-[12.5px] ${muted}`}>{SALES_ROLE[r.role] || r.role} · {PACKAGE_NAME[incentiveTerm(r.plan, r.paid_amount)]}, paid {rupees(r.paid_amount)} · {day(r.won_at)} · {BASIS[r.basis] || r.basis}</span>
         </span>
         <b className="text-[15px]">{rupees(r.incentive)}</b>
         <Chip tone={tone}>{r.status === 'waiting' && r.due_at ? `Check on ${day(r.due_at)}` : word}</Chip>

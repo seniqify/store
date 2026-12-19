@@ -802,14 +802,14 @@ export const AD_SOURCES = Object.freeze(['facebook', 'instagram', 'google', 'wha
 // ── Incentive rule (part 4) ─────────────────────────────────────────────────
 /** The recommended rule; every number can be changed in Settings. */
 export const RECOMMENDED_INCENTIVE = Object.freeze({
-  monthly: 300, yearly: 1500, slab_after: 10, slab_monthly: 400, slab_yearly: 2000, hold_days: 30,
+  quarterly: 500, halfyearly: 1000, yearly: 1500, monthly: 300, slab_after: 10, slab_monthly: 400, slab_yearly: 2000, hold_days: 30,
   verifier_monthly: 50, verifier_yearly: 250,
   pay_day: 'with salary on the 5th of the next month',
 });
 /** The rule from Settings, filled with the recommended values where empty. */
 export function incentiveRule(cfg) {
   const r = { ...RECOMMENDED_INCENTIVE };
-  for (const k of ['monthly', 'yearly', 'slab_after', 'slab_monthly', 'slab_yearly', 'hold_days', 'verifier_monthly', 'verifier_yearly']) {
+  for (const k of ['quarterly', 'halfyearly', 'yearly', 'monthly', 'slab_after', 'slab_monthly', 'slab_yearly', 'hold_days', 'verifier_monthly', 'verifier_yearly']) {
     const v = Number(cfg?.[k] ?? (k === 'monthly' ? cfg?.per_paid : undefined));
     if (Number.isFinite(v) && v >= 0) r[k] = v;
   }
@@ -818,6 +818,21 @@ export function incentiveRule(cfg) {
   r.slab_monthly = Math.max(r.slab_monthly, r.monthly);
   r.slab_yearly = Math.max(r.slab_yearly, r.yearly);
   return r;
+}
+/** Which package a win was, from what the shop paid (the database's sales_incentive_term does the same). */
+export function incentiveTerm(plan, paid) {
+  const p = Number(paid) || 0;
+  if (plan === 'yearly' || p >= 14999) return 'yearly';
+  if (p >= 7499) return 'halfyearly';
+  if (p >= 3999) return 'quarterly';
+  return 'monthly';
+}
+export const PACKAGE_NAME = Object.freeze({ quarterly: '3 months', halfyearly: '6 months', yearly: '12 months', monthly: 'old monthly plan' });
+/** The incentive for one paid shop of a package; high = from the (slab_after + 1)th shop in the month. */
+export function incentiveFor(r, term, high = false) {
+  const normal = r[term] ?? r.monthly;
+  if (!high) return normal;
+  return Math.max(normal, term === 'yearly' ? r.slab_yearly : r.slab_monthly);
 }
 const rs = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 /** The rule in plain words, for the team (role 'ads': the lead checker's rule). */
@@ -832,9 +847,11 @@ export function incentiveRuleLines(cfg, role) {
     ];
   }
   const lines = [
-    `${rs(r.monthly)} for each shop that pays for 3 or 6 months, ${rs(r.yearly)} for 12 months.`,
+    `${rs(r.quarterly)} for each shop that pays for 3 months, ${rs(r.halfyearly)} for 6 months, ${rs(r.yearly)} for 12 months.`,
   ];
-  if (r.slab_after > 0) lines.push(`From your ${r.slab_after + 1}th paid shop in a month: ${rs(r.slab_monthly)} (3 or 6 months) and ${rs(r.slab_yearly)} (12 months) for each.`);
+  // The higher rate, only for the packages where it is really higher.
+  const higher = ['quarterly', 'halfyearly', 'yearly'].filter((t) => incentiveFor(r, t, true) > incentiveFor(r, t)).map((t) => `${rs(incentiveFor(r, t, true))} for ${PACKAGE_NAME[t]}`);
+  if (r.slab_after > 0 && higher.length) lines.push(`From your ${r.slab_after + 1}th paid shop in a month: ${higher.join(', ')}, for each.`);
   lines.push(`Earned only if the shop is still paying ${r.hold_days} days later (checked automatically on day ${r.hold_days + 4}, after the renewal).`);
   lines.push('It is yours when the shop signed up with your own link or code, or when you called or visited the shop before it paid. A win you mark yourself counts once the manager approves it.');
   lines.push(`Paid ${r.pay_day}.`);

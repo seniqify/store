@@ -97,7 +97,7 @@ export function OutcomePanel({ lead, onSave, busy, saveLabel = 'Save', callSecs 
   const [demoAt, setDemoAt] = useState('');
   const [demoHow, setDemoHow] = useState('Field visit');
   const [lost, setLost] = useState(LOST_REASONS[0]);
-  // Which package they paid for. 3 and 6 months count as 'monthly' for incentives, 12 months as 'yearly'.
+  // Which package they paid for. The incentive is worked out from the amount (3, 6 or 12 months); the plan field stays monthly / yearly.
   const [wonPack, setWonPack] = useState('halfyearly');
   const WON = { quarterly: ['monthly', 3999, '₹3,999 · 3 months'], halfyearly: ['monthly', 7499, '₹7,499 · 6 months'], yearly: ['yearly', 14999, '₹14,999 · 12 months'] };
   const [note, setNote] = useState('');
