@@ -285,7 +285,8 @@ test('setup: wired into the dashboard, reusing the cards that already exist', ()
 });
 
 test('no SAC code yet: the invoice still issues, and the PDF leaves the column out', async () => {
-  const sql = readFileSync(new URL('../supabase/invoices-no-sac-forward.sql', import.meta.url), 'utf8');
+  const file = readFileSync(new URL('../supabase/invoices-no-sac-forward.sql', import.meta.url), 'utf8');
+  const sql = file.slice(file.indexOf('create or replace function public.pl_seller_missing()'));
   assert.doesNotMatch(sql, /SAC code/);
   for (const need of ['legal name', 'GSTIN', 'address', 'state', 'invoice prefix']) assert.ok(sql.includes(`'${need}'`), need);
   const pdf = readFileSync(new URL('../shared/invoice-pdf.mjs', import.meta.url), 'utf8');

@@ -160,7 +160,7 @@ test('the claim re-checks everything: an order placed after the list was made me
   await shop(db);
   const id = await abandoned(db);
   assert.deepEqual(await due(db), [id]);
-  await db.query(`insert into public.orders (store_slug, status, customer_phone, created_at) values ('krupa', 'new', '9822555192', now())`);
+  await db.query(`insert into public.orders (store_slug, status, customer_phone, created_at) values ('krupa', 'new', '9822555192', ${NOON})`);   // after the cart (not now(): before 10 am India time, now() is earlier than the test's cart)
   assert.deepEqual(await claim(db, id), { ok: false, reason: 'ordered' });
   assert.equal(await balance(db), 15000);
   assert.equal(Number(await val(db, 'select count(*) from public.cart_reminders')), 0);
