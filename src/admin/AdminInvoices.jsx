@@ -202,8 +202,8 @@ export default function AdminInvoices() {
                 <div><label className={label} htmlFor="s-phone">Support phone</label><input id="s-phone" className={input} value={f.phone} onChange={set('phone')} /></div>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <div><label className={label} htmlFor="s-sacp">SAC, plan</label><input id="s-sacp" inputMode="numeric" className={input} value={f.sac_plan} onChange={set('sac_plan')} placeholder="6 digits" /></div>
-                <div><label className={label} htmlFor="s-sacc">SAC, Coins</label><input id="s-sacc" inputMode="numeric" className={input} value={f.sac_coins} onChange={set('sac_coins')} placeholder="6 digits" /></div>
+                <div><label className={label} htmlFor="s-sacp">SAC, plan <span className="font-normal text-gray-400">(optional)</span></label><input id="s-sacp" inputMode="numeric" className={input} value={f.sac_plan} onChange={set('sac_plan')} placeholder="6 digits" /></div>
+                <div><label className={label} htmlFor="s-sacc">SAC, Coins <span className="font-normal text-gray-400">(optional)</span></label><input id="s-sacc" inputMode="numeric" className={input} value={f.sac_coins} onChange={set('sac_coins')} placeholder="6 digits" /></div>
                 <div><label className={label} htmlFor="s-pre">Prefix</label><input id="s-pre" className={`${input} uppercase`} value={f.prefix} onChange={set('prefix')} maxLength={3} /></div>
               </div>
               <p className="m-0 text-[12.5px] text-[#8fa69a]">Numbers look like {String(f.prefix || 'PL').toUpperCase()}/26-27/000001 and start again each April. The prefix cannot change once an invoice uses it.</p>
