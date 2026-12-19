@@ -4,8 +4,11 @@
 // VISITS, not different people: say "visits", never "visitors".
 //
 // If the count cannot be read during a build, the last known figure is shown.
+import { DEMO_SHOP_SLUGS } from '../../shared/demo-shops.mjs';
+
 export const VISITS_AT_LEAST = 55000;               // 55,420 on 16 December 2026, demo shops left out
-const DEMO_SHOPS = new Set(['showme', 'swad-demo']);
+// Left out: PocketLink's own test shop and the sales demo shops.
+const DEMO_SHOPS = new Set(['showme', ...DEMO_SHOP_SLUGS]);
 
 /** 55420 -> "55,000+". Rounded down, and never below the last known figure. */
 export const visitsLabel = (n) => `${(Math.floor(Math.max(Number(n) || 0, VISITS_AT_LEAST) / 1000) * 1000).toLocaleString('en-IN')}+`;
