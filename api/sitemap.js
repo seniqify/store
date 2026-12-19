@@ -21,6 +21,7 @@ import { categoryLinkId } from './_categoryLink.js';
 import { normalizeHost, routingEnabled, routingMode } from './_hosts.js';
 import { createResolver } from './_resolve.js';
 import { sendNotConnected, sendUnavailable, sendNotFound, sendRedirect, TEST_ROBOTS } from './_pages.js';
+import { isDemoShop } from '../shared/demo-shops.mjs';
 
 const ORIGIN  = 'https://www.pocketlink.store';
 const STATIC  = [...SITE_PATHS, '/marketplace', '/plans', '/start', '/terms', '/privacy'];
@@ -61,6 +62,8 @@ export default async function handler(req, res, deps = {}) {
       if (r.ok) stores = await r.json();
     }
   } catch { /* still emit static + demos */ }
+  // The sales demo shops are samples, not businesses: never offered to search engines.
+  stores = stores.filter((s) => !(s && isDemoShop(s.slug)));
 
   if (routingEnabled(env)) {
     const kept = await withoutDomainStores(stores.filter((s) => s && s.slug), deps.resolver ?? resolverFor(env));

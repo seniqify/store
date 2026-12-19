@@ -15,6 +15,7 @@ import { visitsLabel, countVisits, VISITS_AT_LEAST } from '../src/site/totals.mj
 import { PACKAGES, FROM_PER_MONTH } from '../src/utils/planLimits.js';
 import { createMiddleware } from '../middleware.js';
 import sitemap from '../api/sitemap.js';
+import { DEMO_SHOP_SLUGS, isDemoShop } from '../shared/demo-shops.mjs';
 import {
   SITE_TAGS, tagsAllowed, tagOn, startSiteTags, tagPageView, tagEvent, resetSiteTags,
 } from '../src/config/siteTags.js';
@@ -225,7 +226,7 @@ test('visits: a real count, rounded down, and never "shops" or "visitors"', asyn
   for (const p of Object.values(html)) assert.doesNotMatch(p, /60\+/);
 
   const api = (per) => async (u, init) => {
-    if (u.includes('/stores?')) return { ok: true, json: async () => [{ slug: 'a' }, { slug: 'b' }, { slug: 'showme' }, { slug: 'swad-demo' }] };
+    if (u.includes('/stores?')) return { ok: true, json: async () => [{ slug: 'a' }, { slug: 'b' }, { slug: 'showme' }, { slug: 'swad-demo' }, { slug: 'kirana-demo' }, { slug: 'textiles-demo' }] };
     return per(JSON.parse(init.body).p_slug);
   };
   assert.equal(await countVisits({ url: 'https://x', key: 'k', fetchImpl: api((s) => ({ ok: true, json: async () => [{ total: { a: 40, b: 2 }[s] ?? 9999 }] })) }), 42);
@@ -260,6 +261,21 @@ test('trade pages: each has its own words, and links to a sample shop that exist
   assert.equal(SITE_PATHS.filter((p) => p.startsWith('/for/')).length, TRADES.length);
   // Stock is counted per product, not per colour or size: never promise otherwise.
   assert.doesNotMatch(JSON.stringify(TRADES), /stock (?:of|for) each (?:colour|size)|its (?:price and its )?stock/i);
+});
+
+test('demo shops (19 December 2026): left out of the sitemap and the visit total, real shops kept', async () => {
+  assert.deepEqual([...DEMO_SHOP_SLUGS], ['swad-demo', 'kirana-demo', 'jewellery-demo', 'electronics-demo', 'footwear-demo', 'textiles-demo']);
+  assert.ok(isDemoShop('footwear-demo') && !isDemoShop('showme') && !isDemoShop('kirana') && !isDemoShop(undefined));
+  const out = {};
+  const res = { setHeader() {}, status(c) { out.status = c; return this; }, send(b) { out.body = b; }, end(b) { out.body = b ?? out.body; } };
+  await sitemap({ headers: { host: 'www.pocketlink.store' } }, res, {
+    env: { VITE_SUPABASE_URL: 'https://x.test', VITE_SUPABASE_ANON_KEY: 'k' },
+    fetchImpl: async () => ({ ok: true, json: async () => [{ slug: 'realshop' }, { slug: 'showme' }, ...DEMO_SHOP_SLUGS.map((slug) => ({ slug })), null] }),
+  });
+  assert.match(out.body, /pocketlink\.store\/realshop</);
+  assert.match(out.body, /pocketlink\.store\/showme</);
+  for (const slug of DEMO_SHOP_SLUGS) assert.ok(!out.body.includes(`/${slug}<`), slug);
+  assert.match(out.body, /\/demo\/swad</);   // the website's own sample pages stay
 });
 
 test('sitemap: a slow first answer no longer loses the whole list (seen live, 16 December 2026)', async () => {
