@@ -82,9 +82,12 @@ export async function drawInvoicePdf(PDFLib, view, logoPng) {
 
   // ── The line ──────────────────────────────────────────────────────────────
   const it = view.item;
-  const cols = view.sameState
+  // No SAC code yet (the founder's call, 2026-12-19): the column is left out, not shown empty.
+  const sac = Boolean(it.sac);
+  const cols = (view.sameState
     ? [['#', 12, 'l'], ['Description', 0, 'l'], ['SAC', 42, 'l'], ['Qty', 22, 'r'], ['Taxable value', 62, 'r'], ['CGST 9%', 50, 'r'], ['SGST 9%', 50, 'r'], ['Amount', 58, 'r']]
-    : [['#', 12, 'l'], ['Description', 0, 'l'], ['SAC', 42, 'l'], ['Qty', 22, 'r'], ['Taxable value', 66, 'r'], ['IGST 18%', 62, 'r'], ['Amount', 66, 'r']];
+    : [['#', 12, 'l'], ['Description', 0, 'l'], ['SAC', 42, 'l'], ['Qty', 22, 'r'], ['Taxable value', 66, 'r'], ['IGST 18%', 62, 'r'], ['Amount', 66, 'r']])
+    .filter(([h]) => sac || h !== 'SAC');
   const fixed = cols.reduce((a, [, w]) => a + w, 0);
   const tableW = W - 2 * M;
   // 8pt inside each edge of the table, 8pt between columns.
@@ -103,7 +106,7 @@ export async function drawInvoicePdf(PDFLib, view, logoPng) {
   cell(0, '1', top + 9);
   descLines.forEach((d, i) => text(d, xs[1], top + 9 + i * 12, 9, bold));
   perLines.forEach((p, i) => text(p, xs[1], top + 9 + descLines.length * 12 + i * 11, 8, font, MUTED));
-  const vals = view.sameState ? [it.sac, it.qty, it.taxable, it.cgst, it.sgst, it.amount] : [it.sac, it.qty, it.taxable, it.igst, it.amount];
+  const vals = [...(sac ? [it.sac] : []), ...(view.sameState ? [it.qty, it.taxable, it.cgst, it.sgst, it.amount] : [it.qty, it.taxable, it.igst, it.amount])];
   vals.forEach((v, k) => cell(k + 2, v, top + 9, k === vals.length - 1 ? bold : font));
   top += rowH;
   rect(M, top, tableW, 22, SOFT, LINE);
