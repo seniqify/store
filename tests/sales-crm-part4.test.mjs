@@ -31,11 +31,11 @@ test('own sign-up codes: cleaned, and carried from the link into the new shop', 
 });
 
 test('the recommended incentive rule, and what the team reads', () => {
-  assert.deepEqual({ ...RECOMMENDED_INCENTIVE }, { monthly: 300, yearly: 1500, slab_after: 10, slab_monthly: 400, slab_yearly: 2000, hold_days: 30, verifier_monthly: 50, verifier_yearly: 250, pay_day: 'with salary on the 5th of the next month' });
+  assert.deepEqual({ ...RECOMMENDED_INCENTIVE }, { quarterly: 500, halfyearly: 1000, yearly: 1500, monthly: 300, slab_after: 10, slab_monthly: 400, slab_yearly: 2000, hold_days: 30, verifier_monthly: 50, verifier_yearly: 250, pay_day: 'with salary on the 5th of the next month' });
   assert.equal(incentiveRule({ per_paid: 250 }).monthly, 250, 'the old single amount still works');
   assert.equal(incentiveRule({ monthly: 350, yearly: 'x' }).yearly, 1500);
   const lines = incentiveRuleLines({}).join(' ');
-  assert.match(lines, /₹300 for each shop that pays for 3 or 6 months, ₹1,500 for 12 months/);
+  assert.match(lines, /₹500 for each shop that pays for 3 months, ₹1,000 for 6 months, ₹1,500 for 12 months/);
   assert.match(lines, /From your 11th paid shop/);
   assert.match(lines, /still paying 30 days later \(checked automatically on day 34/);
   assert.match(lines, /own link or code/);

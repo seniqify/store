@@ -472,7 +472,7 @@ export const MODULES = Object.freeze([
         'You see them all here; confirming, cancelling and paying are done in Admin.',
       ] },
       { h: 'The rule', list: [
-        'Set by the Owner in Admin: the amount per monthly and yearly shop, a higher rate for the best months, the days a shop must keep paying, the pay day. Settings shows it.',
+        'Set by the Owner in Admin: the amount per 3, 6 and 12 months shop, a higher rate for the best months, the days a shop must keep paying, the pay day. Settings shows it.',
         'The Ads & leads team gets a small amount for each paid shop from a lead they checked, with the same 30-day rule.',
         'Each shop is checked automatically 4 days after the hold, after its renewal.',
       ] },
