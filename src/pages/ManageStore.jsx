@@ -50,6 +50,7 @@ import AdsTab                                            from '../components/man
 import OverviewTab                                       from '../components/manage/OverviewTab';
 import AssistantTab                                      from '../components/manage/AssistantTab';
 import PaymentsConnect                                    from '../components/manage/PaymentsConnect';
+import AdvanceSettings                                    from '../components/manage/AdvanceSettings';
 import PaymentsTab                                        from '../components/manage/PaymentsTab';
 import MetaConnect                                        from '../components/manage/MetaConnect';
 import ShippingConnect                                     from '../components/manage/ShippingConnect';
@@ -2681,6 +2682,10 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
           <PaymentsConnect config={config} pin={pin} themeColor={themeColor} onConfig={onChange}
                            onCod={(codOff) => { onSaveWith({ payments: { ...(config.payments || {}), codOff } }); setDirty(false); }}
                            saveStatus={saveStatus} liveHost={domainState?.domain} />
+
+          {/* Advance payment: a part now, the rest on delivery (needs live Razorpay) */}
+          <AdvanceSettings config={config} themeColor={themeColor} saveStatus={saveStatus}
+                           onSave={(advance) => { onSaveWith({ payments: { ...(config.payments || {}), advance } }); setDirty(false); }} />
 
           {/* Couriers moved to Delivery → Settings (2026-11 Delivery redesign) */}
           <p className="text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5">

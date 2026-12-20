@@ -3,7 +3,8 @@ import {
   RefreshCw, Phone, MessageCircle, MapPin, Clock, ShoppingBag, Printer, Check, Truck, CalendarDays, MoreHorizontal, Search, X, Star,
   Bike, Link2, RotateCcw, AlertTriangle, CheckCircle2, ShieldAlert,
 } from 'lucide-react';
-import { fetchOrders, setOrderStatus, setOrderPaid, markSelfDelivered } from '../../utils/orderService';
+import { fetchOrders, setOrderStatus, setOrderPaid, markSelfDelivered, waiveAdvance } from '../../utils/orderService';
+import { advanceState, balanceDue, advanceReasonText, advanceSettings } from '../../../shared/advance.mjs';
 import { shipmentOp } from '../../utils/shippingConnect';
 import ShipBookModal from './ShipBookModal';
 import { IndiaPostParcel } from './IndiaPostSheet';
@@ -1220,6 +1221,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
   const [moreOpen, setMoreOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMsg, setLinkMsg]   = useState('');
+  const [advBusy, setAdvBusy]   = useState(false);
 
   const [ownOpen, setOwnOpen] = useState(false);   // "Deliver it yourself": delivered + delivery cost
   const ship = useShipment(o, slug, pin, o.courier || store.shipping?.courier);
@@ -1229,6 +1231,11 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
   const courierConnected = Boolean(store.shipping?.delhivery || store.shipping?.shadowfax) && Boolean(o.destination) && !pickupOrder;
   const isCod = String(o.payment_method || '').toLowerCase() === 'cod';
   const totalStr = `₹${Number(o.total).toLocaleString('en-IN')}`;
+  // Advance payment: what is left to collect is the total less an advance paid.
+  const adv = advanceState(o);
+  const advS = advanceSettings(store);
+  const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+  const collectStr = inr(balanceDue(o));
   const payMsg = paymentRequestMessage(o, storeName, payInfo);
   const dispatchRiders = riders.filter((r) => r?.phone);
   const riderWa = (p) => riderLink(o, storeName, phone, p);
@@ -1242,6 +1249,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
   const prog = stage === 'courier' ? courierProgress(live) : null;
   const pill = stage === 'courier'
     ? { label: BUCKET_META[prog.bucket]?.label || 'On the way', cls: BUCKET_META[prog.bucket]?.chip || 'bg-blue-50 text-blue-700' }
+    : stage === 'not_paid' && adv === 'waiting' ? { label: 'Waiting for advance', cls: 'bg-amber-50 text-amber-800' }
     : STAGE_PILL[stage];
   const pay = paymentChip(live);
   const steps = orderSteps(live, (iso) => (iso ? timeAgo(iso) : ''));
@@ -1300,6 +1308,14 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
       setLinkBusy(false);
     }
   }
+  // Waiting for an advance: the shop may let it go ahead as plain COD.
+  async function acceptCod() {
+    if (!window.confirm(`Let this order go ahead as cash on delivery, without the ${inr(o.advance_due)} advance?`)) return;
+    setLinkMsg(''); setAdvBusy(true);
+    const changed = await waiveAdvance(slug, pin, o.id);
+    setAdvBusy(false);
+    if (changed) onChanged?.(); else setLinkMsg('Could not change it. Tap Refresh and try again.');
+  }
   const holdBooking = highRisk && rto.hold && !o.customer_confirmed_at;
   // The automatic WhatsApp confirmation did not go out (no Coins left, or the
   // send failed): the shop can send the same confirm link from its own number.
@@ -1341,11 +1357,13 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
         return (
           <button type="button" disabled={busy} onClick={() => setOwnOpen(true)} className={cls} style={style}
             title={isCod && !o.paid ? 'Marks it delivered — the cash your delivery boy collected is marked received too' : undefined}>
-            <Check size={icon} /> {isCod && !o.paid ? `Delivered · ${totalStr} collected` : 'Mark delivered'}
+            <Check size={icon} /> {isCod && !o.paid ? `Delivered · ${collectStr} collected` : 'Mark delivered'}
           </button>
         );
       case 'received':
-        return <button type="button" disabled={busy} onClick={() => onPaid(o.id, true)} className={cls} style={style}><Check size={icon} /> Mark {totalStr} received</button>;
+        return <button type="button" disabled={busy} onClick={() => onPaid(o.id, true)} className={cls} style={style}><Check size={icon} /> Mark {adv === 'paid' ? collectStr : totalStr} received</button>;
+      case 'accept_cod':
+        return <button type="button" disabled={busy || advBusy} onClick={acceptCod} className={cls} style={style}><Check size={icon} /> {advBusy ? 'Saving…' : 'Accept as cash on delivery'}</button>;
       case 'review':
         return phone && Number(o.total) > 0
           ? <AskReviewButton o={o} slug={slug} pin={pin} storeName={storeName} phone={phone} primary={main} themeColor={themeColor} />
@@ -1501,7 +1519,19 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
         </div>
       )}
 
-      {stage === 'not_paid' && alert('red', `${firstName === 'the customer' ? 'The customer' : firstName} chose Pay Online but left before paying, so this is not a sale yet. Send a payment link — it turns Paid by itself when they pay.`)}
+      {stage === 'not_paid' && adv === 'waiting' && (
+        <div className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1" role="note">
+          <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-amber-900"><AlertTriangle size={15} /> Waiting for {inr(o.advance_due)} advance</p>
+          {(Array.isArray(o.advance_reasons) ? o.advance_reasons : []).map((code) => advanceReasonText(code, advS)).filter(Boolean).map((t) => (
+            <p key={t} className="text-[12px] text-amber-900 leading-snug">• {t}</p>
+          ))}
+          <p className="text-[12px] text-amber-900 leading-snug">
+            {firstName === 'the customer' ? 'The customer' : firstName} chose to pay {inr(o.advance_due)} now and {inr(Number(o.total) - Number(o.advance_due))} on delivery, but has not paid yet, so this is not a sale yet.
+            {' '}{advS.unpaid.after === 'cod' ? `Unpaid after ${advS.unpaid.hours} hours, it becomes cash on delivery by itself.` : `Unpaid after ${advS.unpaid.hours} hours, it is cancelled by itself.`}
+          </p>
+        </div>
+      )}
+      {stage === 'not_paid' && adv !== 'waiting' && alert('red', `${firstName === 'the customer' ? 'The customer' : firstName} chose Pay Online but left before paying, so this is not a sale yet. Send a payment link — it turns Paid by itself when they pay.`)}
 
       {stage === 'courier' && String(o.courier).toLowerCase() === 'indiapost' && (
         <div className="mx-4 mt-3"><IndiaPostParcel o={o} slug={slug} pin={pin} themeColor={themeColor} /></div>
@@ -1566,7 +1596,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
       {step.alt && action(step.alt, false) && <div className="px-4 pt-2">{action(step.alt, false)}</div>}
       {ownOpen && (
         <div className="px-4 pt-3">
-          <OwnDeliveryPanel o={o} slug={slug} pin={pin} themeColor={themeColor} isCod={isCod} totalStr={totalStr}
+          <OwnDeliveryPanel o={o} slug={slug} pin={pin} themeColor={themeColor} isCod={isCod} totalStr={collectStr}
             title={stage === 'with_rider' ? 'Delivered?' : 'Delivered it yourself?'}
             riderHref={stage === 'to_ship' ? riderWa(dispatchRiders.length === 1 ? dispatchRiders[0].phone : null) : null}
             onDispatched={() => { setOwnOpen(false); onStatus(o.id, 'dispatched'); }}

@@ -305,7 +305,9 @@ export function priceOrder(config, request, now = new Date(), offsetMinutes = 33
   const method = String(request?.paymentMethod ?? '').toLowerCase();
   const totals = calcCartTotals(resolved, config?.cart || {}, method);
   const coupon = couponOutcome(config?.coupons, request?.couponCode, totals.subtotal, now, offsetMinutes);
-  const total = Math.max(0, totals.total - coupon.discount);
+  const afterCoupon = Math.max(0, totals.total - coupon.discount);
+  const reward = prepayReward(config, method, afterCoupon);
+  const total = afterCoupon - reward;
 
   return {
     ok: true,
@@ -318,9 +320,27 @@ export function priceOrder(config, request, now = new Date(), offsetMinutes = 33
       packaging: totals.packaging,
       codFee: totals.codFee,
       discount: coupon.discount,
+      prepayReward: reward,
       total,
     },
   };
+}
+
+/**
+ * "Pay in full now and save" (advance payment settings, 20 December 2026): the
+ * money off when the customer pays the whole order online. Read from the shop's
+ * own config.payments.advance.reward, only while advance payment is on. `amount`
+ * is the total after any coupon. Always leaves at least ₹1 to pay.
+ */
+export function prepayReward(config, method, amount) {
+  if (String(method ?? '').toLowerCase() !== 'online') return 0;
+  const adv = config?.payments?.advance;
+  const r = adv?.reward;
+  if (adv?.on !== true || r?.on !== true) return 0;
+  const a = Math.max(0, Math.round(Number(amount) || 0));
+  const v = Math.max(0, Number(r.value) || 0);
+  const off = r.type === 'pct' ? Math.round((a * Math.min(v, 20)) / 100) : Math.round(v);
+  return Math.max(0, Math.min(off, a - 1));
 }
 
 // ── Buy X Get Y free (founder, 2026-11-15) ───────────────────────────────────

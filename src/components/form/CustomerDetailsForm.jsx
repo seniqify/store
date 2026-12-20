@@ -6,7 +6,7 @@ import { openOrderOnWhatsApp } from '../../utils/generateWhatsAppMessage';
 import { calcCartTotals, formatINR } from '../../utils/currency';
 import { whatsappLink } from '../../utils/theme';
 import { pixelTrack } from '../../utils/metaPixel';
-import { saveOrder, saveAbandonedCheckout, buildOrderRow, recordWhatsappConsent } from '../../utils/orderService';
+import { saveOrder, saveAbandonedCheckout, buildOrderRow, recordWhatsappConsent, fetchAdvanceQuote } from '../../utils/orderService';
 import { optInWording, rememberedOptIn, rememberOptIn } from '../../utils/whatsappConsent';
 import { takeMessageAttribution } from '../../utils/messageAttribution';
 import { attributePlacedOrder } from '../../utils/cartReminderService';
@@ -22,6 +22,8 @@ import { useBusinessConfig } from '../../contexts/BusinessContext';
 import { buildUpiLink, hasUpi } from '../../utils/upiLink';
 import { restaurantDeliveryMode } from '../../utils/dine';
 import { shopCoupons } from '../../../shared/plan-stage.mjs';
+import { advanceSettings, canAskAdvance, advanceCustomerReason, advanceRefundLines } from '../../../shared/advance.mjs';
+import { prepayReward } from '../../../shared/pricing.mjs';
 
 /**
  * CustomerDetailsForm
@@ -63,6 +65,11 @@ export const INITIAL_CUSTOMER_DETAILS = {
 function composeDeliveryAddress({ addressLine, destination, pincode }) {
   const cityPin = [destination?.trim(), pincode?.trim()].filter(Boolean).join(' - ');
   return [addressLine?.trim(), cityPin].filter(Boolean).join(', ');
+}
+
+/** The short order number on the confirmation screen. */
+function orderRef(id) {
+  return (id || Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase();
 }
 
 const PAYMENT_OPTIONS = [
@@ -183,14 +190,48 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   // The shop turned Cash on Delivery off: a delivery order is paid online,
   // whatever the customer picked (or this device remembers) from before.
   const mustPayOnline = onlineOnly(config.payments, { pickup: isPickup });
-  const payMethod     = mustPayOnline ? 'online' : formData.paymentMethod;
+
+  // ── Advance payment: pay a part now, the rest on delivery ──────────────────
+  // The DATABASE decides who must pay one and how much (advance_quote), from the
+  // shop's rule and its own past orders; this only asks. Offered where online
+  // payment works, for delivery orders, while the shop takes cash on delivery.
+  const advS     = advanceSettings(config);
+  const advOn    = advS.on && canAskAdvance(config.payments) && onlinePayOffered(config.payments)
+                   && !isPickup && !config.demo && !mustPayOnline;
+  const advPhone = String(formData.mobile || '').replace(/\D/g, '').slice(-10);
+  const advDest  = composeDeliveryAddress(formData);
+  const advSub   = calcCartTotals(cart, effConfig.cart, 'advance');
+  const advBase  = Math.max(0, advSub.total - (appliedCoupon ? couponDiscountFor(appliedCoupon, advSub.subtotal) : 0));
+  const advKey   = advOn && advPhone.length === 10 && advBase >= 1 ? [advPhone, advBase, advDest, formData.pincode || ''].join('|') : '';
+  const [advResult, setAdvResult] = useState({ key: '', q: null });
+  useEffect(() => {
+    if (!advKey) return undefined;
+    let alive = true;
+    const t = setTimeout(() => {
+      fetchAdvanceQuote({ slug: config.slug, phone: advPhone, total: advBase, destination: advDest, pincode: formData.pincode })
+        .then((q) => { if (alive) setAdvResult({ key: advKey, q: q && q.ask === true ? q : null }); });
+    }, 400);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [advKey]);
+  const advQuote   = advKey && advResult.key === advKey ? advResult.q : null;
+  const advAmount  = advQuote ? Math.round(Number(advQuote.amount) || 0) : 0;
+  const codBlocked = Boolean(advQuote) && advQuote.codAllowed !== true;
+  // What this order is paid by: a remembered "advance" with no advance asked is
+  // plain COD; plain COD where the shop asks an advance becomes the advance.
+  const chosenPay = formData.paymentMethod;
+  const payMethod = mustPayOnline ? 'online'
+    : chosenPay === 'advance' ? (advQuote ? 'advance' : 'cod')
+    : (chosenPay === 'cod' || !chosenPay) && codBlocked ? 'advance'   // nothing picked yet: the advance, as recommended
+    : chosenPay;
+  const paysNow   = payMethod === 'online' || payMethod === 'advance';
   // What actually gets sent/stored/printed: pickup needs no address; delivery
   // composes the structured fields into one full `destination` address line.
   // The raw fields (addressLine, pincode) are kept in the spread so the
   // validator can flag them individually.
   const sendData = isPickup
     ? { ...formData, paymentMethod: payMethod, destination: isFood ? '🥡 Takeaway' : '🏪 Pickup' }
-    : { ...formData, paymentMethod: payMethod, destination: composeDeliveryAddress(formData) };
+    : { ...formData, paymentMethod: payMethod, advanceAmount: advAmount, destination: composeDeliveryAddress(formData) };
 
   const { subtotal, tax, shipping, packaging, codFee, total } = calcCartTotals(cart, effConfig.cart, payMethod);
 
@@ -240,9 +281,14 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   const cashLabel = isPickup && isFood ? '💵 Pay at the counter'
                   : isPickup && codTurnedOff(config.payments) ? '💵 Pay at the shop'
                   : '💵 Cash on Delivery';
+  // "Pay in full now and save" (advance settings): shown on the online choice.
+  const rewardIfOnline = prepayReward(effConfig, 'online',
+    Math.max(0, calcCartTotals(cart, effConfig.cart, 'online').total - (appliedCoupon ? couponDiscountFor(appliedCoupon, advSub.subtotal) : 0)));
   const paymentOptions  = [
-    ...(onlineAvailable ? [{ value: 'online', label: '💳 Pay Online now — UPI / Card', pickLabel: mustPayOnline ? '💳 Pay Online — UPI / Card' : '💳 Pay Online' }] : []),
-    ...(mustPayOnline ? [] : PAYMENT_OPTIONS.map((o) => ({ ...o, label: cashLabel, pickLabel: cashLabel }))),
+    ...(onlineAvailable ? [{ value: 'online', label: '💳 Pay Online now — UPI / Card',
+      pickLabel: rewardIfOnline > 0 ? `💳 Pay in full now · save ${formatINR(rewardIfOnline)}` : mustPayOnline ? '💳 Pay Online — UPI / Card' : '💳 Pay Online' }] : []),
+    ...(advQuote ? [{ value: 'advance', label: 'advance', pickLabel: `💰 Pay ${formatINR(advAmount)} now, rest on delivery` }] : []),
+    ...(mustPayOnline || codBlocked ? [] : PAYMENT_OPTIONS.map((o) => ({ ...o, label: cashLabel, pickLabel: cashLabel }))),
   ];
   // A remembered "Pay Online" on a page that does not offer it (no Razorpay, or
   // a domain Razorpay has not approved yet) is cleared, so the buyer picks again
@@ -261,7 +307,8 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
 
   const coupons        = shopCoupons(config);   // none while the plan is limited
   const couponDiscount = appliedCoupon ? couponDiscountFor(appliedCoupon, subtotal) : 0;
-  const finalTotal     = Math.max(0, total - couponDiscount);
+  const rewardOff      = prepayReward(effConfig, payMethod, Math.max(0, total - couponDiscount));
+  const finalTotal     = Math.max(0, total - couponDiscount) - rewardOff;
 
   // For the "welcome back" summary
   const firstName = (formData.partyName || '').trim().split(/\s+/)[0] || '';
@@ -336,7 +383,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     setPlacing(true);
     setPayError('');
     // The other way out when a payment fails -- only where the shop offers it.
-    const orCod = mustPayOnline ? '' : `, or choose ${cashLabel.replace('💵 ', '')}`;
+    const orCod = mustPayOnline || codBlocked ? '' : `, or choose ${cashLabel.replace('💵 ', '')}`;
 
     // ── Record the order FIRST ────────────────────────────────────────────────
     // The DB row is the source of truth. Persist it before the (awaited) WhatsApp
@@ -354,7 +401,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     // the order changed: same method, cart, total, coupon and customer.
     const buyKey = JSON.stringify([payMethod, finalTotal, sendData.mobile, sendData.partyName,
       cart.map((i) => [i.id, i.qty, i.price]), appliedCoupon?.code || '']);
-    const retry = payMethod === 'online' && pendingPay.current?.key === buyKey ? pendingPay.current : null;
+    const retry = paysNow && pendingPay.current?.key === buyKey ? pendingPay.current : null;
     const orderId = retry ? retry.orderId : ((typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : undefined);
     // Minted here too (not left to the DB default) so both writes carry the SAME
     // token and we can hand the buyer their tracking link on the screen below —
@@ -367,7 +414,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
       // A payment is bound to the saved order. If the order didn't save, don't take
       // the customer's money for it. (COD still goes ahead: the notification below
       // re-saves the order on the server.)
-      if (!saved && payMethod === 'online') {
+      if (!saved && paysNow) {
         setPlacing(false);
         setPayError(`We couldn’t save your order, so no payment was taken. Check your internet and tap Pay again${orCod}.`);
         return;
@@ -411,11 +458,13 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     // ── Online payment ────────────────────────────────────────────────────────
     // Collect payment before confirming. The order is already saved (unpaid), so a
     // cancelled payment just leaves it as a normal pending order the owner can chase.
-    if (payMethod === 'online') {
+    let advanceSkipped = false;   // the database asked no advance after all: a plain COD order
+    if (paysNow) {
       try {
         const result = await payOnline({
           slug:       config.slug,
-          amount:     finalTotal,
+          amount:     payMethod === 'advance' ? advAmount : finalTotal,
+          purpose:    payMethod === 'advance' ? 'advance' : 'order',
           orderRowId,
           customer:   { name: sendData.partyName, phone: sendData.mobile },
           storeName:  config.businessName,
@@ -424,9 +473,14 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
         if (!result?.paid) {
           pendingPay.current = { key: buyKey, orderId, confirmToken };
           setPlacing(false);
-          setPayError(`Payment wasn’t completed, so your order isn’t placed yet. Tap Pay again to finish${orCod}.`);
+          setPayError(payMethod === 'advance'
+            ? `The advance wasn’t paid, so your order isn’t booked yet. Tap Pay again to finish${orCod}.`
+            : `Payment wasn’t completed, so your order isn’t placed yet. Tap Pay again to finish${orCod}.`);
           return;
         }
+        if (payMethod === 'advance') {
+          // Recorded as the ADVANCE by payments-verify; the order is not paid in full.
+        } else {
         // Paid. payments-verify already flips the client-inserted row to paid, but
         // if that row was blocked on the customer's device the safety-net save below
         // is the only copy — so stamp paid here too, or a real payment could land
@@ -436,13 +490,20 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
           orderRow.payment_ref = result.paymentId;
           orderRow.payment_provider = 'razorpay';
         }
+        }
       } catch (e) {
+        if (payMethod === 'advance' && /not set to be paid online/i.test(e?.message || '')) {
+          // The shop's rule asked no advance for this order after all: it is a
+          // plain cash-on-delivery order, already saved. Carry on as one.
+          advanceSkipped = true;
+        } else {
         pendingPay.current = { key: buyKey, orderId, confirmToken };
         setPlacing(false);
         setPayError(e?.message || (mustPayOnline
           ? 'Couldn’t start the payment. Try again, or message the shop on WhatsApp.'
           : 'Couldn’t start the payment. Try again, or choose another method.'));
         return;
+        }
       }
     }
 
@@ -472,16 +533,18 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     setAutoNotified(notified);
     // Snapshot the order for the confirmation screen BEFORE the cart is cleared.
     setOrderSummary({
-      ref:       (orderId || Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase(),
+      ref:       orderRef(orderId),
       itemCount,
       total:     finalTotal,
       name:      (sendData.partyName || '').trim(),
       where:     isPickup ? pickupWord : [formData.destination, formData.pincode].filter(Boolean).join(' — '),
       payment:   payMethod === 'online' ? 'Paid online'
-               : payMethod === 'cod'    ? cashLabel.replace('💵 ', '')
+               : payMethod === 'advance' && !advanceSkipped ? `${formatINR(advAmount)} advance paid · ${formatINR(Math.max(0, finalTotal - advAmount))} on delivery`
+               : payMethod === 'cod' || advanceSkipped ? cashLabel.replace('💵 ', '')
                : 'Confirm on WhatsApp',
       estimate:  isPickup ? null : deliveryEstimate,
       track:     confirmToken ? `/order/${confirmToken}` : null,
+      refund:    payMethod === 'advance' && !advanceSkipped ? advanceRefundLines(advS, advAmount) : null,
     });
     pendingPay.current = null;
     setPlacing(false);
@@ -551,6 +614,12 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
               {s.name && <Recap k="Ordered by" v={s.where ? `${s.name} · ${s.where}` : s.name} />}
               <Recap k="Payment" v={s.payment} />
               {s.estimate && <Recap k="Arrives" v={s.estimate} />}
+            </div>
+          )}
+          {Array.isArray(s.refund) && s.refund.length > 0 && (
+            <div className="mt-3 text-left rounded-2xl border border-gray-100 bg-white px-4 py-3 space-y-1">
+              <p className="text-xs font-bold text-gray-700">If plans change</p>
+              {s.refund.map((line) => <p key={line} className="text-xs text-gray-600 leading-relaxed">• {line}</p>)}
             </div>
           )}
 
@@ -877,7 +946,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
           required
           error={errors.paymentMethod}
         >
-          <div className={paymentOptions.length > 1 ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1'}>
+          <div className={paymentOptions.length > 1 && !advQuote ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1 gap-2.5'}>
             {paymentOptions.map((opt, i) => {
               const sel = payMethod === opt.value;
               return (
@@ -902,6 +971,14 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
           </div>
           {mustPayOnline && (
             <p className="mt-1.5 text-xs text-gray-500">This shop takes online payment only.</p>
+          )}
+          {advQuote && codBlocked && (
+            <p className="mt-1.5 text-xs text-gray-500">Cash on delivery isn’t offered for this order. {advanceCustomerReason(advQuote.reason)}</p>
+          )}
+          {payMethod === 'advance' && (
+            <p className="mt-1.5 text-xs text-gray-600 leading-relaxed">
+              Pay <b>{formatINR(advAmount)}</b> now to book your order, and <b>{formatINR(Math.max(0, finalTotal - advAmount))}</b> in cash or UPI when it arrives. If the shop cancels, you get it all back.
+            </p>
           )}
         </FormField>
 
@@ -1109,6 +1186,13 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
                 </div>
               )}
 
+              {rewardOff > 0 && (
+                <div className="flex justify-between text-green-700">
+                  <span className="flex items-center gap-1">💳 Paid in full online</span>
+                  <span className="font-semibold tabular-nums">− {formatINR(rewardOff)}</span>
+                </div>
+              )}
+
               <div className="flex justify-between pt-1.5 border-t border-dashed border-gray-200">
                 <span className="font-bold text-gray-900">Total</span>
                 <span className="font-extrabold text-brand-dark text-base tabular-nums">
@@ -1159,7 +1243,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
                 "is this safe?" doubt right where the customer decides. */}
             <p className="flex items-start gap-1.5 text-[11px] text-gray-400 leading-snug">
               <span className="flex-shrink-0 mt-px">🔒</span>
-              {payMethod === 'online' ? (
+              {paysNow ? (
                 <span>
                   Secure payment via <span className="font-semibold text-gray-500">Razorpay</span> —
                   pay by UPI or card. Money goes straight to{' '}
@@ -1201,7 +1285,13 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
             {placing ? (
               <>
                 <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                {payMethod === 'online' ? 'Processing…' : 'Placing order…'}
+                {paysNow ? 'Processing…' : 'Placing order…'}
+              </>
+            ) : payMethod === 'advance' ? (
+              <>
+                🔒 Pay
+                <span className="bg-white/20 px-2.5 py-0.5 rounded-lg tabular-nums">{formatINR(advAmount)}</span>
+                advance
               </>
             ) : payMethod === 'online' ? (
               <>

@@ -112,11 +112,14 @@ test('paid-online buyers get "order paid track" once its secret is set', () => {
   assert.match(OTPFN, /const paidTrackUrl = Deno\.env\.get\('SENIQIFY_ORDER_PAID_TRACK_TEMPLATE_URL'\) \?\? '';/,
     'secret-only, no fallback URL');
   assert.match(OTPFN, /const sendPaidTrack = method === 'online' && !!paidTrackUrl;/, 'online orders only');
-  const block = OTPFN.slice(OTPFN.indexOf('if (token && sendPaidTrack) {'), OTPFN.indexOf('} else if (token) {'));
+  // useTrack = sendPaidTrack, or an order whose advance is paid (advance payment, 2026-12-20).
+  assert.match(OTPFN, /let useTrack = sendPaidTrack;/);
+  assert.match(OTPFN, /let paidText = String\(orderTotal \|\| ''\);/);
+  const block = OTPFN.slice(OTPFN.indexOf('if (token && useTrack) {'), OTPFN.indexOf('} else if (token) {'));
   // {{1}} buyer, {{2}} store, {{3}} amount, {{4}} items, {{5}} Track button suffix.
   assert.match(block, /'1': String\(customerName \|\| 'there'\)/);
   assert.match(block, /'2': String\(storeName\s+\|\| 'the store'\)/);
-  assert.match(block, /'3': String\(orderTotal\s+\|\| ''\)/);
+  assert.match(block, /'3': paidText,/);
   assert.match(block, /'4': String\(itemsSummary \|\| 'your items'\)/);
   assert.match(block, /'5': `order\/\$\{token\}`/, 'the read-only tracking page, suffix only');
   assert.equal(/confirm\//.test(block), false, 'a paid buyer is never sent the confirm link');
@@ -124,7 +127,7 @@ test('paid-online buyers get "order paid track" once its secret is set', () => {
   assert.match(block, /await fetch\(paidTrackUrl, /);
   // It still needs the token, and it is one message: paid-track OR confirm OR thank-you.
   assert.match(OTPFN, /if \(cust && \(sendPaidTrack \|\| \(getsConfirm && confirmSend\)\) && order\?\.id\)/);
-  assert.match(OTPFN, /if \(token && sendPaidTrack\) \{[\s\S]*?\} else if \(token\) \{[\s\S]*?\} else if \(customerUrl && cust\) \{/);
+  assert.match(OTPFN, /if \(token && useTrack\) \{[\s\S]*?\} else if \(token\) \{[\s\S]*?\} else if \(customerUrl && cust\) \{/);
   // The /process URL is a credential: it never appears in the repository.
   assert.equal(/campaignadmin\.backendprod\.com\/webhook\/template\/[0-9a-f-]{36}/.test(OTPFN), false);
 });

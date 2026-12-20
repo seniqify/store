@@ -44,10 +44,14 @@ test('on the shop\'s own domain COD stays until Razorpay approves that domain', 
 
 test('checkout: the forced choice, not the picked or remembered one, is what is priced, saved and paid', () => {
   const s = read('src/components/form/CustomerDetailsForm.jsx');
-  assert.match(s, /const mustPayOnline = onlineOnly\(config\.payments, \{ pickup: isPickup \}\);\n\s*const payMethod\s+= mustPayOnline \? 'online' : formData\.paymentMethod;/);
+  assert.match(s, /const mustPayOnline = onlineOnly\(config\.payments, \{ pickup: isPickup \}\);\n/);
+  // COD off wins over anything picked, an advance included (advance payment, 2026-12-20).
+  assert.match(s, /const chosenPay = formData\.paymentMethod;\n\s*const payMethod = mustPayOnline \? 'online'\n/);
+  assert.match(s, /const advOn\s+= [^;]*!mustPayOnline;/, 'no advance where COD is off');
   assert.match(s, /calcCartTotals\(cart, effConfig\.cart, payMethod\)/, 'no COD fee on an online order');
-  assert.equal((s.match(/\.\.\.formData, paymentMethod: payMethod, destination:/g) || []).length, 2, 'pickup and delivery both save it');
-  assert.match(s, /if \(payMethod === 'online'\) \{\n\s*try \{/, 'payment is taken');
+  assert.equal((s.match(/\.\.\.formData, paymentMethod: payMethod, (advanceAmount: advAmount, )?destination:/g) || []).length, 2, 'pickup and delivery both save it');
+  assert.match(s, /const paysNow\s+= payMethod === 'online' \|\| payMethod === 'advance';/);
+  assert.match(s, /if \(paysNow\) \{\n\s*try \{/, 'payment is taken');
   // The only reads of the picked method left: the choice itself, clearing a
   // remembered "online", and the old UPI / QR / bank hints.
   const reads = s.split('\n').filter((l) => l.includes('formData.paymentMethod')).map((l) => l.trim());

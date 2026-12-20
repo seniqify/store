@@ -82,7 +82,7 @@ serve(async (req) => {
 
     const { data: order } = await supabase
       .from('orders')
-      .select('id, total')
+      .select('id, total, payment_method, advance_due, advance_paid')
       .eq('id', order_row_id)
       .eq('store_slug', slug)
       .maybeSingle();
@@ -90,6 +90,24 @@ serve(async (req) => {
 
     if (String(rzOrder.notes?.order_row_id ?? '') !== String(order.id)) {
       return json({ verified: false, error: 'This payment belongs to a different order' });
+    }
+    // An advance (payments-create-order tagged it): the amount must be the
+    // advance the database set. It is recorded as the advance, never as the
+    // order paid: the courier still collects the balance.
+    if (String(rzOrder.notes?.purpose ?? '') === 'advance') {
+      const due = toPaise(order.advance_due);
+      if (!(due > 0) || Number(rzOrder.amount) !== due) {
+        return json({ verified: false, error: 'The amount paid does not match the advance' });
+      }
+      if (!(Number(order.advance_paid) > 0)) {
+        await supabase
+          .from('orders')
+          .update({ advance_paid: order.advance_due, advance_paid_at: new Date().toISOString(), advance_ref: razorpay_payment_id })
+          .eq('id', order.id)
+          .eq('store_slug', slug)
+          .is('advance_paid', null);
+      }
+      return json({ verified: true, advance: true });
     }
     if (Number(rzOrder.amount) !== toPaise(order.total)) {
       return json({ verified: false, error: 'The amount paid does not match the order total' });

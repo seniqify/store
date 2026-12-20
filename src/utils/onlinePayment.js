@@ -31,8 +31,10 @@ export function loadRazorpayScript() {
  *   { paid: false, reason }          — customer closed the sheet
  * Throws on setup errors (SDK/order creation) so the caller can fall back.
  */
+// `purpose` 'advance': only the advance the database set is charged (the server
+// reads it from the saved order; `amount` is never sent).
 // eslint-disable-next-line no-unused-vars
-export async function payOnline({ slug, amount, orderRowId, customer = {}, storeName, themeColor }) {
+export async function payOnline({ slug, amount, orderRowId, customer = {}, storeName, themeColor, purpose = 'order' }) {
   if (!orderRowId) throw new Error('Could not start the payment. Please try again.');
   const loaded = await loadRazorpayScript();
   if (!loaded) throw new Error('Could not load the payment screen. Check your connection.');
@@ -51,7 +53,7 @@ export async function payOnline({ slug, amount, orderRowId, customer = {}, store
       amount:      order.amount,
       currency:    order.currency || 'INR',
       name:        storeName || 'Your order',
-      description: 'Order payment',
+      description: purpose === 'advance' ? 'Advance payment' : 'Order payment',
       prefill: {
         name:    customer.name || '',
         contact: String(customer.phone || '').replace(/\D/g, '').slice(-10),

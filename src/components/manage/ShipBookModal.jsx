@@ -6,6 +6,7 @@ import { courierInfo } from '../../utils/deliveryStatus';
 import { autoPickCourier, courierOptions } from '../../utils/courierChoice';
 import { walletLow as readWalletLow, markWalletLow, isWalletRefusal, onWalletLowChange } from '../../utils/courierAlerts';
 import { orderWeight, weightBreakdown } from '../../utils/orderWeight';
+import { balanceDue } from '../../../shared/advance.mjs';
 
 /**
  * Two-step "Book courier" modal.
@@ -45,7 +46,7 @@ export default function ShipBookModal({
     add:     o.destination || '',
     pin:     guessPin(),
     payment: o.payment_method === 'cod' ? 'COD' : 'Prepaid',
-    codAmount: Math.round(Number(o.total) || 0),
+    codAmount: balanceDue(o),   // an advance already paid is not collected again
     weight:  fromProducts.grams,
     length: '', breadth: '', height: '',
   });

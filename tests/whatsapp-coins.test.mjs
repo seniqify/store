@@ -168,7 +168,7 @@ test('send-otp: claims before the buyer message, records the answer, never falls
   assert.ok(claimAt > 0);
   assert.ok(claimAt < OTP.indexOf('const r = await fetch(paidTrackUrl') && claimAt < OTP.indexOf('const r = await fetch(confirmSend'));
   assert.match(OTP, /if \(claimErr\) console\.error\('order-notify: claim unavailable, sending anyway:'/, 'fails open when the claim cannot run');
-  assert.match(OTP, /if \(skipBuyer\) \{[\s\S]*?\} else if \(token && sendPaidTrack\) \{/, 'a skipped message sends nothing at all');
+  assert.match(OTP, /if \(skipBuyer\) \{[\s\S]*?\} else if \(token && useTrack\) \{/, 'a skipped message sends nothing at all');
   assert.equal((OTP.match(/await finishClaim\(r\.ok, errText\);/g) || []).length, 2, 'both templates record their answer');
   // The seller alert is untouched and comes first.
   assert.ok(OTP.indexOf('const r = await fetch(sellerUrl') < claimAt);

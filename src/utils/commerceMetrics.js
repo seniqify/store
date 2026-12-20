@@ -128,10 +128,12 @@ export function isShippedOrDelivered(o) {
 
 /** An online order the customer left without paying, and nothing happened since. */
 export function isPaymentIncomplete(o) {
-  return lower(o?.payment_method) === 'online'
-    && o?.paid !== true
-    && !o?.payment_ref
-    && !isShippedOrDelivered(o);
+  if (o?.paid === true || isShippedOrDelivered(o)) return false;
+  // Online, unpaid, no reference.
+  if (lower(o?.payment_method) === 'online') return !o?.payment_ref;
+  // A COD order the customer chose to pay an advance on, the advance not paid
+  // yet (advance payment, 20 December 2026): not a sale until it is.
+  return lower(o?.payment_method) === 'cod' && Number(o?.advance_due) > 0 && !(Number(o?.advance_paid) > 0);
 }
 
 /**

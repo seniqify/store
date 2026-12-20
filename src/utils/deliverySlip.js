@@ -79,8 +79,13 @@ export function openDeliverySlip(order = {}, store = {}) {
     Number.isFinite(codFee)    && codFee    > 0 ? `<div class="tr"><span>COD fee</span><span>${esc(formatINR(codFee))}</span></div>` : '',
   ].filter(Boolean).join('');
 
+  // Advance payment: only the balance is collected at the door.
+  const advPaid = Number(order.advance_paid) > 0 ? Number(order.advance_paid) : 0;
+  const collect = Math.max(0, total - advPaid);
   const payBadge = isCOD
-    ? `<div class="pay cod">💰 COLLECT ${esc(formatINR(total))} — CASH ON DELIVERY</div>`
+    ? (advPaid > 0
+      ? `<div class="pay cod">💰 COLLECT ${esc(formatINR(collect))} — ${esc(formatINR(advPaid))} ADVANCE PAID</div>`
+      : `<div class="pay cod">💰 COLLECT ${esc(formatINR(total))} — CASH ON DELIVERY</div>`)
     : `<div class="pay paid">✅ PAID — ${esc((pay || 'prepaid').toUpperCase())}</div>`;
 
   const avatar = logo
