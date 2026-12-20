@@ -86,6 +86,9 @@ import ManageSidebar                                       from '../components/m
 import MoreScreen                                          from '../components/manage/shell/MoreScreen';
 import GlobalSearch                                        from '../components/manage/shell/GlobalSearch';
 import AlertsBell                                          from '../components/manage/shell/AlertsBell';
+import { AppInstallCard, AlertsCard }                      from '../components/manage/AppHomeCards';
+import NotificationSettings                               from '../components/manage/NotificationSettings';
+import { setPageApp, registerServiceWorker, clearAppBadge } from '../pwa/pwa.js';
 import { DesktopTopBar, PhoneTopBar }                      from '../components/manage/shell/TopBars';
 import { shellColors, planLine, sectionSubtitle }          from '../utils/dashboardShell';
 
@@ -2687,6 +2690,10 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
           <AdvanceSettings config={config} themeColor={themeColor} saveStatus={saveStatus}
                            onSave={(advance) => { onSaveWith({ payments: { ...(config.payments || {}), advance } }); setDirty(false); }} />
 
+          {/* Notifications: what rings, quiet hours, the devices (app install + order alerts) */}
+          <NotificationSettings config={config} pin={pin} themeColor={themeColor} saveStatus={saveStatus}
+                                onSave={(alerts) => { onSaveWith({ alerts }); setDirty(false); }} />
+
           {/* Couriers moved to Delivery → Settings (2026-11 Delivery redesign) */}
           <p className="text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5">
             🚚 <b>Couriers</b> (Delhivery, Shadowfax) are now in <b>Delivery → Settings</b>.
@@ -3148,6 +3155,17 @@ function useIsDesktop() {
   return Boolean(match);
 }
 
+// Sections a link may open with ?tab= (alerts, the app icon's shortcuts).
+const LINKABLE_TABS = new Set(['home', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers']);
+function initialTab() {
+  try {
+    const want = new URLSearchParams(window.location.search).get('tab');
+    return want && LINKABLE_TABS.has(want) ? want : 'home';
+  } catch {
+    return 'home';
+  }
+}
+
 export default function ManageStore() {
   const { businessSlug }  = useParams();
   const navigate          = useNavigate();
@@ -3156,7 +3174,9 @@ export default function ManageStore() {
   const [pinVerified, setPinVerified] = useState(false);
   const [storePin,    setStorePin]    = useState('');
   const [config,      setConfig]      = useState(null);
-  const [tab,         setTab]         = useState('home');   // 'more' = the phone's all-sections screen
+  // ?tab=orders opens a section straight away: the order alerts and the app
+  // icon's shortcuts link here (app install + order alerts, 20 December 2026).
+  const [tab,         setTab]         = useState(initialTab);   // 'more' = the phone's all-sections screen
   const [phoneSearch, setPhoneSearch] = useState(false);    // the phone's full-screen search
   // Text handed from the dashboard search to a section's own search box.
   const [searchSeed,  setSearchSeed]  = useState({ tab: '', q: '', n: 0 });
@@ -3209,6 +3229,15 @@ export default function ManageStore() {
   // The plan ladder's renew pop-up (shared/plan-stage.mjs): once a day per device
   // while the plan is in grace or limited, with what PocketLink brought in the
   // last 30 days.
+  // This page is the PocketLink app (api/manifest.js): install it from here.
+  useEffect(() => {
+    if (!businessSlug) return;
+    setPageApp({ manifest: `/api/manifest?slug=${encodeURIComponent(businessSlug)}&app=manage`, appleIcon: '/apple-touch-icon.png', title: 'PocketLink' });
+    registerServiceWorker();
+  }, [businessSlug]);
+  // Looking at the orders: the number on the app icon is read.
+  useEffect(() => { if (pinVerified && tab === 'orders') clearAppBadge(); }, [pinVerified, tab]);
+
   const renewKey = `pl_renew_seen_${businessSlug}`;
   const [renewClosed, setRenewClosed] = useState(false);
   const [renewNumbers, setRenewNumbers] = useState(null);
@@ -3566,6 +3595,8 @@ export default function ManageStore() {
               <SetupCard slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          isService={isService} onOpen={() => goTab('setup')} />
             )}
+            <AppInstallCard slug={businessSlug} themeColor={themeColor} />
+            {storePin && <AlertsCard slug={businessSlug} pin={storePin} themeColor={themeColor} />}
             <OverviewTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} />
           </div>

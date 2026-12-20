@@ -15,6 +15,7 @@ import { fetchProductSales, proofFor } from '../utils/salesService';
 import { saveRestoreIntent } from '../utils/cartRestore';
 import { pickShopOffer, suggestProducts, reorderLines } from '../utils/trackingExtras';
 import { getDeliveryChoice, setDeliveryChoice, DELIVERY_CHOICE_LABEL } from '../utils/deliveryTools';
+import { OrderAlertsRow } from '../components/store/ShopAppSheet';
 
 /**
  * OrderTracking — the buyer's page for one order, served at two routes:
@@ -476,6 +477,9 @@ export default function OrderTracking() {
             </p>
           )}
         </div>
+
+        {/* This order's updates on this phone (app install + order alerts). */}
+        {!delivered && !cancelled && <OrderAlertsRow token={token} brand={brand} />}
 
         {/* Missed delivery: deliver tomorrow / change address / cancel */}
         {dc && (dc.can_choose || dc.choice) && !delivered && !cancelled && (

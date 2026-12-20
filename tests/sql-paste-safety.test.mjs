@@ -107,6 +107,10 @@ const CHANGES_THE_DATABASE = [
   'supabase/crm-team-lead-ROLLBACK.sql',
   'supabase/advance-part3-forward.sql',
   'supabase/advance-part3-verify.sql',
+  'supabase/push-alerts-forward.sql',
+  'supabase/push-alerts-verify.sql',
+  'supabase/push-alerts-schedule.sql',
+  'supabase/push-alerts-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {
