@@ -33,6 +33,7 @@ export const ADVANCE_DEFAULTS = Object.freeze({
   riskyCod: 'hide',             // hide | allow: may a risky order still choose plain COD?
   reward: Object.freeze({ on: false, type: 'flat', value: 100 }),   // pay in full online: flat ₹ | pct %
   unpaid: Object.freeze({ after: 'cancel', hours: 6 }),             // advance never paid: cancel | cod
+  remind: true,                 // one WhatsApp reminder 30 minutes after (part 2)
   refund: Object.freeze({ customerCancel: 'keep', keep: 100 }),     // customer cancels before it ships: all | keep
 });
 
@@ -61,6 +62,7 @@ export function advanceSettings(config) {
       type: pick(a.reward?.type, ['flat', 'pct'], D.reward.type),
       value: Math.max(0, Math.round(num(a.reward?.value, D.reward.value))),
     },
+    remind: a.remind !== false,
     unpaid: {
       after: pick(a.unpaid?.after, ['cancel', 'cod'], D.unpaid.after),
       hours: Math.min(72, Math.max(1, Math.round(num(a.unpaid?.hours, D.unpaid.hours)))),
@@ -119,6 +121,7 @@ export function advanceReasonText(code, s = ADVANCE_DEFAULTS) {
     case 'pincode':  return '2 or more parcels to this pincode came back';
     case 'all':      return 'Your rule: every cash-on-delivery order';
     case 'above':    return `Your rule: orders from ${inr(s.above)}`;
+    case 'owner':    return 'You asked for it';
     default:         return '';
   }
 }
@@ -146,4 +149,25 @@ export function advanceRefundLines(s, advance) {
     ? `Cancel before it ships and you get ${inr(a - keep)} back (the shop keeps ${inr(keep)}).`
     : `Cancel before it ships and you get all ${inr(a)} back.`);
   return lines;
+}
+
+/** The owner's own WhatsApp message asking an advance (part 2). `link` is the
+ *  buyer's order page, where it is paid. */
+export function advanceAskMessage({ name, store, due, balance, link }) {
+  const first = String(name || '').trim().split(/\s+/)[0] || 'there';
+  return `Hi ${first}, your order from ${store || 'our shop'} is ready to send. 📦\n\n`
+    + `Please pay ${inr(due)} here to book it: ${link}\n\n`
+    + `The rest, ${inr(balance)}, is paid at delivery (cash or UPI). Thank you!`;
+}
+
+/** Refund choices for a cancelled order's advance: all of it, or the shop's
+ *  rule (keep ₹X). [{ amount, label }] */
+export function advanceRefundOptions(s, paid) {
+  const p = Math.round(Number(paid) || 0);
+  if (!(p > 0)) return [];
+  const all = { amount: p, label: `Refund all ${inr(p)}` };
+  const keep = Math.min(p - 1, Math.round(Number(s?.refund?.keep) || 0));
+  return s?.refund?.customerCancel === 'keep' && keep > 0
+    ? [all, { amount: p - keep, label: `Refund ${inr(p - keep)} (keep ${inr(keep)})` }]
+    : [all];
 }

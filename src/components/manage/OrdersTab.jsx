@@ -3,8 +3,9 @@ import {
   RefreshCw, Phone, MessageCircle, MapPin, Clock, ShoppingBag, Printer, Check, Truck, CalendarDays, MoreHorizontal, Search, X, Star,
   Bike, Link2, RotateCcw, AlertTriangle, CheckCircle2, ShieldAlert,
 } from 'lucide-react';
-import { fetchOrders, setOrderStatus, setOrderPaid, markSelfDelivered, waiveAdvance } from '../../utils/orderService';
-import { advanceState, balanceDue, advanceReasonText, advanceSettings } from '../../../shared/advance.mjs';
+import { fetchOrders, setOrderStatus, setOrderPaid, markSelfDelivered, waiveAdvance, refundAdvance } from '../../utils/orderService';
+import AskAdvanceSheet from './AskAdvanceSheet';
+import { advanceState, balanceDue, advanceReasonText, advanceSettings, canAskAdvance, advanceAskMessage, advanceRefundOptions } from '../../../shared/advance.mjs';
 import { shipmentOp } from '../../utils/shippingConnect';
 import ShipBookModal from './ShipBookModal';
 import { IndiaPostParcel } from './IndiaPostSheet';
@@ -1222,6 +1223,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMsg, setLinkMsg]   = useState('');
   const [advBusy, setAdvBusy]   = useState(false);
+  const [askOpen, setAskOpen]   = useState(false);
 
   const [ownOpen, setOwnOpen] = useState(false);   // "Deliver it yourself": delivered + delivery cost
   const ship = useShipment(o, slug, pin, o.courier || store.shipping?.courier);
@@ -1307,6 +1309,22 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
     } finally {
       setLinkBusy(false);
     }
+  }
+  // Advance payment, part 2: ask one on an unpaid COD order before it ships
+  // (live Razorpay only), remind from the owner's own WhatsApp, refund it.
+  const canAskAdv = canAskAdvance(store.payments) && isCod && !o.paid && !ship.awb && adv === 'none'
+                    && Boolean(phone) && Boolean(o.confirm_token) && ['new', 'confirmed'].includes(o.status) && stage === 'to_ship';
+  const advLink = o.confirm_token ? `${typeof window !== 'undefined' ? window.location.origin : 'https://www.pocketlink.store'}/order/${o.confirm_token}` : '';
+  const remindHref = adv === 'waiting' && phone && advLink
+    ? `https://wa.me/91${phone}?text=${encodeURIComponent(advanceAskMessage({ name: o.customer_name, store: storeName, due: o.advance_due, balance: Number(o.total) - Number(o.advance_due), link: advLink }))}`
+    : null;
+  const refundable = o.status === 'cancelled' && Number(o.advance_paid) > 0 && !o.advance_refund_ref;
+  async function doRefund(amount) {
+    if (!window.confirm(`Refund ${inr(amount)} to ${firstName} through your Razorpay? It reaches them in 5–7 working days.`)) return;
+    setLinkMsg(''); setAdvBusy(true);
+    try { await refundAdvance(slug, pin, o.id, amount); onChanged?.(); }
+    catch (e) { setLinkMsg(e.message || 'Could not refund it.'); }
+    finally { setAdvBusy(false); }
   }
   // Waiting for an advance: the shop may let it go ahead as plain COD.
   async function acceptCod() {
@@ -1398,6 +1416,10 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
 
   return (
     <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
+      {askOpen && (
+        <AskAdvanceSheet o={o} slug={slug} pin={pin} store={store} storeName={storeName} themeColor={themeColor}
+          onClose={() => setAskOpen(false)} onDone={() => { setAskOpen(false); onChanged?.(); }} />
+      )}
       {ship.modal && (
         <ShipBookModal o={o} slug={slug} pin={pin} themeColor={themeColor} courier={o.courier || store.shipping?.courier}
           couriers={connectedCouriers(store)} riders={dispatchRiders} riderHref={riderWa}
@@ -1495,7 +1517,13 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
             • {o.customer_confirmed_at ? 'Confirmed on WhatsApp ✓' : 'Not confirmed on WhatsApp yet: call before you ship'}
           </p>
           {/* Calling is already the card's own button (Call first / Call). */}
-          {canOfferPrepay && (
+          {canAskAdv && (
+            <button type="button" onClick={() => setAskOpen(true)}
+              className="w-full min-h-11 mt-1 px-2 rounded-lg border border-rose-300 bg-white text-[13px] font-bold text-rose-800">
+              Ask an advance before you ship
+            </button>
+          )}
+          {canOfferPrepay && !canAskAdv && (
             <button type="button" disabled={linkBusy} onClick={offerPrepay}
               className="w-full min-h-11 mt-1 px-2 rounded-lg border border-rose-300 bg-white text-[13px] font-bold text-rose-800 disabled:opacity-50">
               {linkBusy ? 'Creating link…' : `Offer ₹${discount} off to pay online`}
@@ -1526,9 +1554,37 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
             <p key={t} className="text-[12px] text-amber-900 leading-snug">• {t}</p>
           ))}
           <p className="text-[12px] text-amber-900 leading-snug">
-            {firstName === 'the customer' ? 'The customer' : firstName} chose to pay {inr(o.advance_due)} now and {inr(Number(o.total) - Number(o.advance_due))} on delivery, but has not paid yet, so this is not a sale yet.
-            {' '}{advS.unpaid.after === 'cod' ? `Unpaid after ${advS.unpaid.hours} hours, it becomes cash on delivery by itself.` : `Unpaid after ${advS.unpaid.hours} hours, it is cancelled by itself.`}
+            {(o.advance_reasons || []).includes('owner')
+              ? `You asked ${firstName === 'the customer' ? 'the customer' : firstName} for ${inr(o.advance_due)} now and ${inr(Number(o.total) - Number(o.advance_due))} on delivery. Not paid yet, so this is not a sale yet.`
+              : `${firstName === 'the customer' ? 'The customer' : firstName} chose to pay ${inr(o.advance_due)} now and ${inr(Number(o.total) - Number(o.advance_due))} on delivery, but has not paid yet, so this is not a sale yet.`}
+            {' '}{(o.advance_unpaid || advS.unpaid.after) === 'cod' ? `Unpaid after ${advS.unpaid.hours} hours, it becomes cash on delivery by itself.` : `Unpaid after ${advS.unpaid.hours} hours, it is cancelled by itself.`}
           </p>
+          {o.advance_remind_status === 'sent' && <p className="text-[11.5px] text-amber-800">A WhatsApp reminder went to {firstName === 'the customer' ? 'them' : firstName}.</p>}
+          {remindHref && (
+            <a href={remindHref} target="_blank" rel="noopener noreferrer"
+               className="mt-1 w-full min-h-11 rounded-lg border border-amber-300 bg-white text-[13px] font-bold text-amber-900 inline-flex items-center justify-center gap-1.5">
+              <MessageCircle size={14} /> Send reminder now
+            </a>
+          )}
+        </div>
+      )}
+      {(refundable || (o.status === 'cancelled' && Number(o.advance_paid) > 0)) && (
+        <div className="mx-4 mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2" role="note">
+          {o.advance_refund_ref && Number(o.advance_refunded) > 0
+            ? <p className="text-[12.5px] font-semibold text-emerald-800">{inr(o.advance_refunded)} of the {inr(o.advance_paid)} advance refunded to {firstName === 'the customer' ? 'the customer' : firstName}.</p>
+            : o.advance_refund_ref
+            ? <p className="text-[12.5px] text-gray-700">The refund is on its way. Tap Refresh in a minute.</p>
+            : (<>
+                <p className="text-[12.5px] text-gray-800">{inr(o.advance_paid)} advance was paid on this cancelled order. Give it back?</p>
+                <div className="flex flex-col gap-2">
+                  {advanceRefundOptions(advS, o.advance_paid).map((opt) => (
+                    <button key={opt.amount} type="button" disabled={advBusy} onClick={() => doRefund(opt.amount)}
+                      className="w-full min-h-11 rounded-lg border border-gray-300 bg-white text-[13px] font-bold text-gray-800 disabled:opacity-50">
+                      {advBusy ? 'Refunding…' : opt.label}
+                    </button>
+                  ))}
+                </div>
+              </>)}
         </div>
       )}
       {stage === 'not_paid' && adv !== 'waiting' && alert('red', `${firstName === 'the customer' ? 'The customer' : firstName} chose Pay Online but left before paying, so this is not a sale yet. Send a payment link — it turns Paid by itself when they pay.`)}
@@ -1635,6 +1691,11 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
                        onClick={() => setMoreOpen(false)} className={`${moreItem} text-gray-700`}>
                       <span className="text-sm">💰</span> Request payment · {totalStr}
                     </a>
+                  )}
+                  {canAskAdv && !highRisk && (
+                    <button type="button" onClick={() => { setMoreOpen(false); setAskOpen(true); }} className={`${moreItem} text-gray-700`}>
+                      <span className="text-sm">🛡️</span> Ask an advance
+                    </button>
                   )}
                   {canPayLink && !shown.has('pay_link') && (
                     <button type="button" disabled={linkBusy} onClick={sendPayLink} className={`${moreItem} text-gray-700 disabled:opacity-50`}>

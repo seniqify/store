@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { formatINR } from '../utils/currency';
 import { buildTimeline, heroStyle, courierName } from '../utils/orderTimeline';
 import { confirmPaymentLinkByToken } from '../utils/paymentLinks';
+import { payOnline } from '../utils/onlinePayment';
 import { storePath, isAbsoluteUrl } from '../utils/storeUrls';
 import { fetchStore } from '../utils/storeService';
 import { fetchProductSales, proofFor } from '../utils/salesService';
@@ -243,6 +244,8 @@ export default function OrderTracking() {
   const [state, setState] = useState(token ? 'loading' : 'invalid'); // loading | ready | invalid | error
   const [data,  setData]  = useState(null);
   const [confirming, setConfirming] = useState(false);
+  const [paying, setPaying]     = useState(false);   // paying a waiting advance (part 2)
+  const [payErr, setPayErr]     = useState('');
   const [copied, setCopied] = useState(false);
   // The buyer's tap on "Confirm my order" gets its own moment, so the Confirm
   // and Track buttons (which open the same order page) do not feel identical.
@@ -351,6 +354,20 @@ export default function OrderTracking() {
       if (c?.ok) setJustConfirmed(c.already ? 'already' : 'now');
     } catch { /* leave the page as-is; the buyer can retry */ }
     setConfirming(false);
+  }
+
+  // Advance payment, part 2: a waiting advance is paid right here, through the
+  // shop's own Razorpay. The server finds the order by this page's token.
+  async function payAdvance() {
+    setPayErr(''); setPaying(true);
+    try {
+      const r = await payOnline({ slug: data?.store?.slug, confirmToken: token, purpose: 'advance',
+        storeName: data?.store?.name, themeColor: data?.store?.color });
+      if (r?.paid) { const d = await load(); if (d.ok) setData(d); }
+    } catch (e) {
+      setPayErr(e?.message || 'Could not start the payment. Please try again.');
+    }
+    setPaying(false);
   }
 
   function copyAwb(awb) {
@@ -465,8 +482,34 @@ export default function OrderTracking() {
           <DeliveryChoice token={token} brand={brand} storeName={store.name} dc={dc} onSaved={setDc} />
         )}
 
-        {/* Buyer hasn't confirmed yet — the whole point of the flow. */}
-        {!o.confirmedAt && !cancelled && !delivered && (
+        {/* A waiting advance: pay it here to book the order. */}
+        {o.canPayAdvance && !cancelled && (
+          <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-2.5">
+            <p className="text-[15px] font-extrabold text-gray-900 leading-tight">Pay {formatINR(o.advanceDue)} to book your order</p>
+            <p className="text-[12px] text-gray-600 leading-snug">
+              The rest, {formatINR(Math.max(0, Number(o.total) - Number(o.advanceDue)))}, is paid at delivery in cash or UPI. If the shop cancels, you get it all back.
+            </p>
+            <button type="button" onClick={payAdvance} disabled={paying}
+              className="w-full py-3.5 rounded-2xl text-white text-sm font-bold active:scale-[0.98] transition disabled:opacity-60"
+              style={{ background: brand }}>
+              {paying ? 'Opening payment…' : `🔒 Pay ${formatINR(o.advanceDue)} advance`}
+            </button>
+            {payErr && <p className="text-[12px] text-rose-700">{payErr}</p>}
+          </div>
+        )}
+        {o.advancePaid && !cancelled && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 flex items-center justify-between gap-3" role="status">
+            <span className="text-[13px] font-bold text-emerald-900 inline-flex items-center gap-1.5"><Check size={15} strokeWidth={3} /> Advance {formatINR(o.advancePaid)} paid</span>
+            <span className="text-[12px] text-emerald-800">{formatINR(Math.max(0, Number(o.total) - Number(o.advancePaid)))} at delivery</span>
+          </div>
+        )}
+        {o.advanceRefunded && cancelled && (
+          <p className="text-[12px] text-gray-600 text-center">{formatINR(o.advanceRefunded)} of your advance is being refunded. It reaches you in 5–7 working days.</p>
+        )}
+
+        {/* Buyer hasn't confirmed yet — the whole point of the flow. An advance
+            order is confirmed by paying it, so it never asks this. */}
+        {!o.confirmedAt && !o.advanceDue && !cancelled && !delivered && (
           <button type="button" onClick={confirmNow} disabled={confirming}
             className="w-full py-3.5 rounded-2xl text-white text-sm font-bold active:scale-[0.98]
                        transition disabled:opacity-60"
@@ -480,7 +523,7 @@ export default function OrderTracking() {
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 flex gap-2.5">
             <span className="text-base leading-none">💵</span>
             <div>
-              <p className="text-[12px] font-bold text-amber-900">Keep {formatINR(o.total)} ready</p>
+              <p className="text-[12px] font-bold text-amber-900">Keep {formatINR(Math.max(0, Number(o.total) - Number(o.advancePaid || 0)))} ready</p>
               <p className="text-[11px] text-amber-700 mt-0.5">This is a Cash on Delivery order.</p>
             </div>
           </div>

@@ -34,7 +34,11 @@ serve(async (req) => {
     // Top-level order_row_id; notes.order_row_id is what checkout builds cached
     // before this change still send. Any `amount` in the body is ignored.
     const orderRowId = body?.order_row_id ?? body?.notes?.order_row_id;
-    if (!slug || !orderRowId) return json({ error: 'Missing store or order' });
+    // The buyer's order page (/order/<token>) pays a waiting ADVANCE by its
+    // token: it never learns the order's id (advance payment, part 2).
+    const confirmToken = typeof body?.confirm_token === 'string'
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.confirm_token) ? body.confirm_token : '';
+    if (!slug || (!orderRowId && !confirmToken)) return json({ error: 'Missing store or order' });
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
@@ -43,8 +47,8 @@ serve(async (req) => {
 
     const { data: order } = await supabase
       .from('orders')
-      .select('id, store_slug, total, paid, status, payment_method, advance_due, advance_paid')
-      .eq('id', orderRowId)
+      .select('id, store_slug, total, paid, status, payment_method, advance_due, advance_paid, awb')
+      .eq(orderRowId ? 'id' : 'confirm_token', orderRowId || confirmToken)
       .eq('store_slug', slug)
       .maybeSingle();
 
@@ -63,6 +67,9 @@ serve(async (req) => {
     }
     if (!isAdvance && method !== 'online') {
       return json({ error: 'This order is not set to be paid online.' });
+    }
+    if (!orderRowId && (!isAdvance || order.awb)) {
+      return json({ error: 'There is nothing to pay on this order now.' });
     }
     const amount = toPaise(isAdvance ? order.advance_due : order.total);
     if (!Number.isInteger(amount) || amount < 100) {   // Razorpay's minimum is ₹1
@@ -114,6 +121,7 @@ serve(async (req) => {
       currency: data.currency,
       mode:     acct.mode,
       purpose:  isAdvance ? 'advance' : 'order',
+      order_row_id: order.id,   // the order page verifies with it
     });
   } catch (err) {
     return json({ error: (err as Error).message });
