@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import {
-  advanceSettings, advanceAmount, canAskAdvance, ADVANCE_MIN, ADVANCE_MAX,
+  advanceSettings, advanceAmount, canAskAdvance, ADVANCE_MIN, ADVANCE_MAX, REMIND_LANGS,
 } from '../../../shared/advance.mjs';
 
 /**
@@ -172,6 +172,17 @@ export default function AdvanceSettings({ config, themeColor = '#0d9488', onSave
               <input type="checkbox" className="w-5 h-5" checked={d.remind} style={{ accentColor: themeColor }}
                 onChange={(e) => set({ remind: e.target.checked })} />
             </label>
+            {d.remind && (
+              <div>
+                <p className="text-xs text-gray-500 mb-1.5">Reminder language</p>
+                <div className="grid grid-cols-3 gap-2" role="group" aria-label="Reminder language">
+                  {REMIND_LANGS.map(({ key, label }) => (
+                    <button key={key} type="button" aria-pressed={d.remindLang === key} onClick={() => set({ remindLang: key })}
+                      className={chip(d.remindLang === key)} style={chipStyle(d.remindLang === key)}>{label}</button>
+                  ))}
+                </div>
+              </div>
+            )}
             <label className="flex items-center justify-between gap-2 text-[13px] text-gray-700">After (hours)
               <select className={`${numInput} w-28`} value={d.unpaid.hours} onChange={(e) => set({ unpaid: { ...d.unpaid, hours: Number(e.target.value) } })}>
                 {[2, 6, 12, 24].map((n) => <option key={n} value={n}>{n} hours</option>)}
@@ -200,7 +211,7 @@ export default function AdvanceSettings({ config, themeColor = '#0d9488', onSave
                 <input inputMode="numeric" className={numInput} value={d.refund.keep} onChange={(e) => set({ refund: { ...d.refund, keep: toInt(e.target.value) } })} />
               </label>
             )}
-            <p className="text-xs text-gray-500">Customers see this rule after they pay. For now, refund from your Razorpay dashboard.</p>
+            <p className="text-xs text-gray-500">Customers see this rule after they pay. Refund from the cancelled order in Orders: it goes back through your Razorpay.</p>
           </div>
         </>
       )}

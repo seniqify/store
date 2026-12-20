@@ -45,6 +45,7 @@ import {
 // status families the Delivery board shows.
 import { isPaymentUnconfirmed } from './orderState.js';
 import { classifyBucket } from './deliveryStatus.js';
+import { advancePaidPaise, advanceRefundedPaise, advanceKeptPaise } from './advanceMoney.js';
 
 /** The merchant's clock. Every period boundary on this screen is a civil day. */
 export const PAYMENTS_TZ = 'Asia/Kolkata';
@@ -225,6 +226,12 @@ function monthKeysEnding(now, n, timeZone) {
  *   notPaid      online orders whose payment never went through: all, recent,
  *                older (not sales; kept out of every total above)
  *   returns      { months: [{ key, count, amount }], shipped, rate }
+ *   money        the home bar: inHand / coming / lost, with every advance the
+ *                shop kept counted in its hand (advance payment, part 3)
+ *   advance      the Advances card: this month, held, balance, kept, refunded,
+ *                and parcels that came back with an advance vs cash only
+ * Coming in, the returns chart and the channels count advances the same way:
+ * only what is left after the advance is still coming in or lost.
  */
 export function buildMoneyHome(facts, { timeZone = PAYMENTS_TZ, now, days = 7 } = {}) {
   const rows = Array.isArray(facts) ? facts : [];
@@ -238,9 +245,50 @@ export function buildMoneyHome(facts, { timeZone = PAYMENTS_TZ, now, days = 7 } 
   let shipped = 0;
   let returned = 0;
 
+  // ── Advances (advance payment, part 3). The rules are advanceMoney's: the
+  //    advance the shop kept is in its hand whatever became of the order, and
+  //    only the rest is still coming in, or lost when the parcel came back.
+  //    Counts stay per order; amounts are split.
+  const today = dayKeyInZone(now, timeZone);
+  const thisMonth = today ? today.slice(0, 7) : null;
+  const money = { inHand: 0, coming: emptyBucket(), lost: emptyBucket() };
+  const adv = {
+    any: false,
+    month: emptyBucket(),          // advances paid this calendar month, by advance_paid_at
+    held: emptyBucket(),           // kept advances on orders not delivered yet
+    balance: emptyBucket(),        // still to collect on those orders
+    keptBack: emptyBucket(),       // advances kept on parcels that came back
+    keptCancelled: emptyBucket(),  // kept on cancelled orders, after any refund
+    refunded: emptyBucket(),       // given back to customers
+    withAdvance: { sent: 0, back: 0 },
+    cashOnly: { sent: 0, back: 0 },
+  };
+  const receivedAdvance = emptyBucket();   // advances paid inside the period chips
+  let receivedAtDoorLess = 0;              // the advance part of orders paid in full in the period
+  const channelShift = { cod: 0, online: 0, other: 0 };
+  const addAmount = (b, p) => { b.amount += p; };
+
   for (const o of rows) {
     const kind = classifyOrder(o);
     const amount = paise(o?.total);
+    const paidAdvance = advancePaidPaise(o);
+    const kept = advanceKeptPaise(o);
+    if (paidAdvance > 0 || Number(o?.advance_due) > 0) adv.any = true;
+    if (kind !== 'abandoned') {
+      // An advance is a payment of its own, dated when it was paid, whatever
+      // became of the order afterwards.
+      if (paidAdvance > 0 && o?.advance_paid_at) {
+        const key = dayKeyInZone(Date.parse(o.advance_paid_at), timeZone);
+        if (key && key.slice(0, 7) === thisMonth) add(adv.month, paidAdvance);
+        if (key && window.has(key)) add(receivedAdvance, paidAdvance);
+      }
+      const refunded = advanceRefundedPaise(o);
+      if (refunded > 0) add(adv.refunded, refunded);
+    }
+    if (kind === 'cancelled') {
+      if (kept > 0) add(adv.keptCancelled, kept);
+      continue;
+    }
     if (kind === 'payment_incomplete') {
       add(notPaid.all, amount);
       const t = Date.parse(o?.created_at);
@@ -250,27 +298,92 @@ export function buildMoneyHome(facts, { timeZone = PAYMENTS_TZ, now, days = 7 } 
     }
     if (kind !== 'sale') continue;
     const state = paymentState(o);
-    if (shipmentState(o) !== null) shipped += 1;
-    if (state === 'outstanding') add(coming[comingInBucket(o)], amount);
+    const ship = shipmentState(o);
+    const rest = amount - kept;
+    if (ship !== null) shipped += 1;
+
+    if (state === 'collected') {
+      money.inHand += amount;
+      if (kept > 0) {
+        // Paid in full, in two parts: the advance online, the rest at the door.
+        const via = lower(o?.paid_via);
+        const channel = via === 'razorpay' || via === 'payment_link' ? 'online'
+          : via === 'cod_delivery' || (lower(o?.payment_method) === 'cod' && !via) ? 'cod' : 'other';
+        if (channel !== 'online') { channelShift[channel] -= kept; channelShift.online += kept; }
+        const paidOn = o?.paid_at ? dayKeyInZone(Date.parse(o.paid_at), timeZone) : null;
+        if (paidOn && window.has(paidOn)) receivedAtDoorLess += kept;
+      }
+    } else if (state === 'outstanding') {
+      money.inHand += kept;
+      add(money.coming, rest);
+      add(coming[comingInBucket(o)], rest);
+      if (kept > 0) { add(adv.held, kept); add(adv.balance, rest); channelShift.online += kept; }
+    } else if (state === 'written_off') {
+      money.inHand += kept;
+      add(money.lost, rest);
+      if (kept > 0) { add(adv.keptBack, kept); channelShift.online += kept; }
+    }
+
+    // Parcels that came back, cash on delivery only: with an advance or not.
+    if (lower(o?.payment_method) === 'cod' && ship !== null) {
+      const b = paidAdvance > 0 ? adv.withAdvance : adv.cashOnly;
+      b.sent += 1;
+      if (state === 'written_off') b.back += 1;
+    }
 
     // Dated by when the order was placed - the one timestamp every row has.
     const placedOn = dayKeyInZone(Date.parse(o?.created_at), timeZone);
     if (placedOn && window.has(placedOn)) {
       add(placed.sold, amount);
-      add(state === 'collected' ? placed.collected : state === 'written_off' ? placed.writtenOff : placed.outstanding, amount);
+      if (state === 'collected') add(placed.collected, amount);
+      else {
+        add(state === 'written_off' ? placed.writtenOff : placed.outstanding, rest);
+        addAmount(placed.collected, kept);
+      }
     }
     if (state === 'written_off') {
       returned += 1;
       const month = placedOn ? months.get(placedOn.slice(0, 7)) : null;
-      if (month) add(month, amount);
+      if (month) add(month, rest);
     }
   }
 
+  const shifted = (b, p) => ({ count: b.count, amount: rupees(paise(b.amount) + p) });
+  const received = {
+    count: base.period.received.count + receivedAdvance.count,
+    amount: rupees(paise(base.period.received.amount) - receivedAtDoorLess + receivedAdvance.amount),
+  };
+
   return {
     ...base,
+    // The bar on the Money home: the same Gross Sales, with every advance the
+    // shop kept counted in its hand. inHand + coming + lost = grossSales.
+    money: {
+      gross: base.balances.grossSales,
+      inHand: rupees(money.inHand),
+      coming: done(money.coming),
+      lost: done(money.lost),
+    },
+    channels: {
+      cod: shifted(base.channels.cod, channelShift.cod),
+      online: shifted(base.channels.online, channelShift.online),
+      other: shifted(base.channels.other, channelShift.other),
+    },
+    advance: {
+      any: adv.any,
+      month: done(adv.month),
+      held: done(adv.held),
+      balance: done(adv.balance),
+      keptBack: done(adv.keptBack),
+      keptCancelled: done(adv.keptCancelled),
+      refunded: done(adv.refunded),
+      withAdvance: { ...adv.withAdvance },
+      cashOnly: { ...adv.cashOnly },
+    },
     comingIn: Object.fromEntries(COMING_IN_KEYS.map((k) => [k, done(coming[k])])),
     period: {
       ...base.period,
+      received,
       orders: {
         sold: done(placed.sold),
         collected: done(placed.collected),

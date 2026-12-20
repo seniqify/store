@@ -114,7 +114,7 @@ export default function LostToReturns({ totals, returns, insights, list, listPar
         <section className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
           <p className="px-4 py-3 text-[11px] font-bold uppercase tracking-widest text-gray-500 border-b border-gray-100">Latest returns</p>
           <ul className="divide-y divide-gray-100">
-            {list.slice(0, 10).map(({ order: o, amount }) => {
+            {list.slice(0, 10).map(({ order: o, amount, advance = 0 }) => {
               const t = Date.parse(o.created_at);
               const placed = Number.isNaN(t) ? '' : new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
               const bits = [orderCity(o.destination), courierName(o.courier), placed && `ordered ${placed}`].filter(Boolean);
@@ -123,6 +123,7 @@ export default function LostToReturns({ totals, returns, insights, list, listPar
                   <span className="min-w-0">
                     <span className="block text-sm font-bold text-gray-900 truncate">{o.customer_name || 'Customer'}</span>
                     <span className="block text-xs text-gray-500 truncate">{bits.join(' · ')}</span>
+                    {advance > 0 && <span className="block text-[11px] font-bold text-emerald-700">{rs(advance)} advance kept</span>}
                   </span>
                   <span className="text-sm font-extrabold text-rose-800 tabular-nums flex-shrink-0">{rs(amount)}</span>
                 </li>

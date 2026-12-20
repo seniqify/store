@@ -208,6 +208,11 @@ export default function SalesStatement({
               <div key={l}><p className="text-[11px] font-semibold text-emerald-200">{l}</p><p className="text-[15px] font-extrabold tabular-nums">{v}</p></div>
             ))}
           </div>
+          {t.advanceCount > 0 && (
+            <p className="text-xs text-emerald-100 mt-2.5">
+              {rs(t.advances)} paid as advances on {plural(t.advanceCount, 'order', 'orders')}{t.refundedCount > 0 ? `; ${rs(t.refunded)} refunded` : ''}.
+            </p>
+          )}
         </section>
       ) : (
         <section className="rounded-2xl bg-gray-100 px-5 py-4" aria-live="polite">

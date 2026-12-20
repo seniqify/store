@@ -25,6 +25,7 @@ import { classifyOrder, paymentState, dayKeyInZone } from './commerceMetrics.js'
 import { comingInBucket, COMING_IN_KEYS, NOT_PAID_RECENT_DAYS } from './paymentsMetrics.js';
 import { isPaymentIncomplete, isPaymentUnconfirmed } from './orderState.js';
 import { classifyBucket } from './deliveryStatus.js';
+import { advanceKeptPaise, advancePaidPaise, afterAdvancePaise } from './advanceMoney.js';
 // The same backend fact Orders names: get_store_orders returns at most 500 rows.
 import { DETAILED_ORDER_CAP, orderRowCount, isPartialList } from './ordersView.js';
 
@@ -47,6 +48,7 @@ export const KIND_LABEL = {
   link:          'Paid by payment link',
   cod_collected: 'COD collected on delivery',
   marked:        'Recorded as paid',
+  advance:       'Advance paid online',
 };
 
 /** Did the detailed feed hand back a full page of orders? Measured on orderRowCount (abandoned checkouts are capped separately). */
@@ -69,6 +71,14 @@ export function buildPaymentsLists(orders = [], { periodKeys = [], timeZone = 'A
 
   for (const o of (Array.isArray(orders) ? orders : [])) {
     const kind = classifyOrder(o);
+    // An advance is a payment of its own, listed on the day it was paid,
+    // whatever became of the order (advance payment, part 3).
+    if (kind !== 'abandoned' && advancePaidPaise(o) > 0 && o?.advance_paid_at) {
+      const key = dayKeyInZone(Date.parse(o.advance_paid_at), timeZone);
+      if (key && window.has(key)) {
+        recent.push({ order: o, at: Date.parse(o.advance_paid_at), amount: advancePaidPaise(o) / 100, kind: 'advance' });
+      }
+    }
     // Cancelled and abandoned rows are nothing to chase. A payment-incomplete
     // one is not revenue either, but it IS what a worklist is for, so it stays.
     if (kind === 'cancelled' || kind === 'abandoned') continue;
@@ -79,9 +89,10 @@ export function buildPaymentsLists(orders = [], { periodKeys = [], timeZone = 'A
       // Dated by paid_at and nothing else. A payment whose date was never
       // recorded cannot honestly be placed in a period, so it is not listed
       // here; its money is reported as undated on the card above.
+      // With an advance, only the rest was paid then: the advance has its own row.
       const key = o?.paid_at ? dayKeyInZone(Date.parse(o.paid_at), timeZone) : null;
       if (key && window.has(key)) {
-        recent.push({ order: o, at: Date.parse(o.paid_at), amount, kind: collectedChannel(o) });
+        recent.push({ order: o, at: Date.parse(o.paid_at), amount: afterAdvancePaise(o) / 100, kind: collectedChannel(o) });
       }
       continue;
     }
@@ -144,8 +155,12 @@ export function buildMoneyLists(orders = [], { now } = {}) {
     }
     if (kind !== 'sale') continue;
     const state = paymentState(o);
-    if (state === 'outstanding') comingIn[comingInBucket(o)].push({ order: o, amount, ageDays: ageOf(o) });
-    else if (state === 'written_off') returns.push({ order: o, amount });
+    // With an advance the shop already has, only the rest is coming in or lost
+    // (advance payment, part 3); `advance` is what it kept, for the row's note.
+    const rest = afterAdvancePaise(o) / 100;
+    const advance = advanceKeptPaise(o) / 100;
+    if (state === 'outstanding') comingIn[comingInBucket(o)].push({ order: o, amount: rest, advance, ageDays: ageOf(o) });
+    else if (state === 'written_off') returns.push({ order: o, amount: rest, advance });
   }
 
   const placedAt = (x) => { const t = Date.parse(x.order?.created_at); return Number.isNaN(t) ? 0 : t; };

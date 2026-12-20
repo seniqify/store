@@ -97,7 +97,7 @@ export default function ComingIn({
           <p className="px-4 py-8 text-center text-sm text-gray-400">Nothing here right now.</p>
         ) : (
           <ul className="divide-y divide-gray-100">
-            {rows.map(({ order: o, amount, ageDays }) => {
+            {rows.map(({ order: o, amount, ageDays, advance = 0 }) => {
               const phone = String(o.customer_phone || '').replace(/\D/g, '').slice(-10);
               const late = ageDays !== null && ageDays > 7;
               return (
@@ -114,6 +114,7 @@ export default function ComingIn({
                         Placed {placedOn(o)}{ageDays !== null && ` · waiting ${waiting(ageDays)}`}
                         {(tab === 'stuck' || tab === 'with_courier') && o.shipment_status ? ` · ${prettyStatus(o.shipment_status)}` : ''}
                       </p>
+                      {advance > 0 && <p className="text-[11px] font-bold text-emerald-700">{rs(advance)} advance paid · the rest at delivery</p>}
                     </div>
                     <p className="text-sm font-extrabold text-gray-900 tabular-nums flex-shrink-0">{rs(amount)}</p>
                   </div>

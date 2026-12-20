@@ -34,8 +34,16 @@ export const ADVANCE_DEFAULTS = Object.freeze({
   reward: Object.freeze({ on: false, type: 'flat', value: 100 }),   // pay in full online: flat ₹ | pct %
   unpaid: Object.freeze({ after: 'cancel', hours: 6 }),             // advance never paid: cancel | cod
   remind: true,                 // one WhatsApp reminder 30 minutes after (part 2)
+  remindLang: 'en',             // the reminder's language: en | hi | mr (part 3)
   refund: Object.freeze({ customerCancel: 'keep', keep: 100 }),     // customer cancels before it ships: all | keep
 });
+
+/** The reminder's languages: one approved WhatsApp template each. */
+export const REMIND_LANGS = Object.freeze([
+  Object.freeze({ key: 'en', label: 'English' }),
+  Object.freeze({ key: 'hi', label: 'हिंदी' }),
+  Object.freeze({ key: 'mr', label: 'मराठी' }),
+]);
 
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
@@ -63,6 +71,7 @@ export function advanceSettings(config) {
       value: Math.max(0, Math.round(num(a.reward?.value, D.reward.value))),
     },
     remind: a.remind !== false,
+    remindLang: pick(a.remindLang, REMIND_LANGS.map((l) => l.key), D.remindLang),
     unpaid: {
       after: pick(a.unpaid?.after, ['cancel', 'cod'], D.unpaid.after),
       hours: Math.min(72, Math.max(1, Math.round(num(a.unpaid?.hours, D.unpaid.hours)))),

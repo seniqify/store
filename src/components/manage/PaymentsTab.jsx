@@ -352,7 +352,7 @@ export default function PaymentsTab({
                        razorpayConnected={razorpayConnected} busy={busy} listPartial={listPartial}
                        onBack={() => open('home')} onSendLink={sendLink} onSwitchToCod={switchToCod} onCancel={cancelOrders} />
       ) : view.name === 'returns' ? (
-        <LostToReturns totals={acc.balances.writtenOff} returns={acc.returns} insights={returned} list={money.returns}
+        <LostToReturns totals={acc.money.lost} returns={acc.returns} insights={returned} list={money.returns}
                        listPartial={listPartial} onBack={() => open('home')} onGoTab={onGoTab} />
       ) : (
         <MoneyHome acc={acc} range={range} setRange={setRange} themeColor={themeColor} onOpen={open} received={received} />

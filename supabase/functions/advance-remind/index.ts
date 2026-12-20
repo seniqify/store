@@ -12,9 +12,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // cart-reminders. verify_jwt is FALSE: the secret is the check.
 //
 // Secrets:
-//   SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL  the approved template's /process URL. It IS
-//                                         the credential: no fallback; unset = nothing sent.
-//   SENIQIFY_API_KEY                      optional Bearer, as for every other send.
+//   SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL     the approved English template's /process URL
+//   SENIQIFY_ADVANCE_REMIND_HI_TEMPLATE_URL  the Hindi one (part 3)
+//   SENIQIFY_ADVANCE_REMIND_MR_TEMPLATE_URL  the Marathi one (part 3)
+//   SENIQIFY_API_KEY                         optional Bearer, as for every other send.
+// Each URL IS the credential. The shop picks the language in Settings ›
+// Advance payment (config.payments.advance.remindLang); a language with no
+// template goes in English; with no template at all nothing is sent.
 //
 // Template values (advance_remind_claim): {{1}} first name, {{2}} shop, {{3}} the
 // advance, {{4}} the balance at delivery, {{5}} hours left, {{6}} the button's
@@ -50,13 +54,20 @@ serve(async (req: Request) => {
     return json({ error: 'unauthorized' }, 401);
   }
 
-  const templateUrl = Deno.env.get('SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL') ?? '';
-  if (!templateUrl) return json({ skipped: 'not_configured' });
+  const urls: Record<string, string> = {
+    en: Deno.env.get('SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL') ?? '',
+    hi: Deno.env.get('SENIQIFY_ADVANCE_REMIND_HI_TEMPLATE_URL') ?? '',
+    mr: Deno.env.get('SENIQIFY_ADVANCE_REMIND_MR_TEMPLATE_URL') ?? '',
+  };
+  // The languages that can be sent. The claim picks the shop's, else English,
+  // and never claims an order it has no template for.
+  const langs = Object.keys(urls).filter((k) => urls[k]);
+  if (!langs.length) return json({ skipped: 'not_configured' });
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const apiKey = Deno.env.get('SENIQIFY_API_KEY');
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
 
-  const result = { due: 0, sent: 0, failed: 0, skipped: 0 };
+  const result = { due: 0, sent: 0, failed: 0, skipped: 0, by_lang: {} as Record<string, number> };
   const { data: due, error: dueErr } = await supabase.rpc('advance_reminders_due', { p_limit: MAX_PER_RUN });
   if (dueErr) {
     console.error('advance-remind: could not list due reminders', dueErr.message);
@@ -65,12 +76,13 @@ serve(async (req: Request) => {
   result.due = (due ?? []).length;
 
   for (const row of due ?? []) {
-    const { data: claim, error: claimErr } = await supabase.rpc('advance_remind_claim', { p_order_id: row.order_id });
+    const { data: claim, error: claimErr } = await supabase.rpc('advance_remind_claim', { p_order_id: row.order_id, p_langs: langs });
     if (claimErr || !claim?.ok) { result.skipped += 1; continue; }
+    const lang = urls[String(claim.lang)] ? String(claim.lang) : 'en';
     let sent = false;
     let error = '';
     try {
-      const r = await fetch(templateUrl, {
+      const r = await fetch(urls[lang], {
         method: 'POST', headers,
         body: JSON.stringify({ receiver: claim.receiver, values: claim.values }),
       });
@@ -81,7 +93,7 @@ serve(async (req: Request) => {
     }
     const { error: finErr } = await supabase.rpc('advance_remind_finish', { p_order_id: row.order_id, p_sent: sent, p_error: error || null });
     if (finErr) console.error('advance-remind: could not record the result', row.order_id, finErr.message);
-    if (sent) result.sent += 1;
+    if (sent) { result.sent += 1; result.by_lang[lang] = (result.by_lang[lang] || 0) + 1; }
     else { result.failed += 1; console.error(`advance-remind: provider refused ${row.order_id}: ${error}`); }
   }
   return json(result);

@@ -1,4 +1,4 @@
-import { ChevronRight, Banknote, Package, AlertTriangle, Truck, CreditCard, Bike, Link2 } from 'lucide-react';
+import { ChevronRight, Banknote, Package, AlertTriangle, Truck, CreditCard, Bike, Link2, Wallet } from 'lucide-react';
 import { formatINR } from '../../../utils/currency';
 import { PAYMENT_RANGES } from '../../../utils/paymentsMetrics';
 
@@ -15,6 +15,9 @@ import { PAYMENT_RANGES } from '../../../utils/paymentsMetrics';
  *   4. How the money came in.
  *   5. Online payments that never went through: not money owed, so kept out
  *      of every figure above, one tap away.
+ *   Advance payments (part 3, mockup TsDgAbNRCBYGxUw6esrYU9): once the shop
+ *   has taken an advance, a card for them. The bar above already counts every
+ *   advance the shop kept as in its hand.
  *
  * Every figure is from buildMoneyHome over the uncapped facts feed. Pure
  * presentation: the parent owns loading, refresh and every action.
@@ -60,10 +63,13 @@ function ActionRow({ icon: Icon, iconCls, title, sub, cta, primary, onClick, the
 }
 
 export default function MoneyHome({ acc, range, setRange, themeColor = '#0d9488', onOpen, received = [] }) {
-  const gross = acc.balances.grossSales;
-  const inHand = acc.balances.collected.amount;
-  const coming = acc.balances.outstanding;
-  const lost = acc.balances.writtenOff;
+  // acc.money: the canonical balances with each kept advance moved into the
+  // shop's hand (advance payment, part 3). It adds up to the same Gross Sales.
+  const gross = acc.money.gross;
+  const inHand = acc.money.inHand;
+  const coming = acc.money.coming;
+  const lost = acc.money.lost;
+  const adv = acc.advance;
   const c = acc.comingIn;
   const actionable = c.with_rider.amount + c.not_shipped.amount + c.stuck.amount + c.to_check.amount;
   const hasActions = c.with_rider.count + c.not_shipped.count + c.stuck.count + c.to_check.count > 0;
@@ -137,6 +143,59 @@ export default function MoneyHome({ acc, range, setRange, themeColor = '#0d9488'
               </button>
             )}
           </div>
+        </section>
+      )}
+
+      {/* Advance payments */}
+      {adv?.any && (
+        <section className="rounded-2xl border border-gray-100 bg-white shadow-sm p-4">
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0"><Wallet size={16} /></span>
+            <h3 className="text-base font-extrabold text-gray-900">Advance payments</h3>
+          </div>
+          <div className="mt-3 space-y-2">
+            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <span className="text-gray-700">Advances received this month</span>
+              <b className="tabular-nums text-gray-900">{rs(adv.month.amount)} · {plural(adv.month.count, 'order', 'orders')}</b>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <span className="text-gray-700">Balance still to collect<span className="block text-[11px] text-gray-500">on {plural(adv.balance.count, 'order', 'orders')} with an advance</span></span>
+              <b className="tabular-nums text-amber-700">{rs(adv.balance.amount)}</b>
+            </div>
+            {adv.keptBack.count > 0 && (
+              <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                <span className="text-gray-700">Kept from parcels that came back</span>
+                <b className="tabular-nums text-emerald-700">{rs(adv.keptBack.amount)} · {adv.keptBack.count}</b>
+              </div>
+            )}
+            {adv.keptCancelled.count > 0 && (
+              <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                <span className="text-gray-700">Kept from cancelled orders</span>
+                <b className="tabular-nums text-emerald-700">{rs(adv.keptCancelled.amount)} · {adv.keptCancelled.count}</b>
+              </div>
+            )}
+            {adv.refunded.count > 0 && (
+              <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                <span className="text-gray-700">Refunded to customers</span>
+                <b className="tabular-nums text-rose-800">{rs(adv.refunded.amount)} · {adv.refunded.count}</b>
+              </div>
+            )}
+          </div>
+          {(adv.withAdvance.sent > 0 || adv.cashOnly.sent > 0) && (
+            <div className="mt-3 pt-3 border-t border-gray-100">
+              <p className="text-xs font-bold text-gray-600">Parcels that came back · cash on delivery, all time</p>
+              {[['With an advance', adv.withAdvance, '#047857'], ['Cash only', adv.cashOnly, '#b45309']].map(([label, b, color]) => (
+                <div key={label} className="flex items-center gap-2 text-[12.5px] mt-1.5">
+                  <span className="w-[110px] text-gray-700 flex-shrink-0">{label}</span>
+                  <span className="flex-1 h-2 rounded-full bg-gray-100" role="img" aria-label={`${label}: ${b.back} of ${b.sent} came back`}>
+                    <span className="block h-2 rounded-full" style={{ width: `${b.sent ? Math.max(b.back ? 3 : 0, pct(b.back, b.sent)) : 0}%`, backgroundColor: color }} />
+                  </span>
+                  <b className="w-14 text-right tabular-nums flex-shrink-0">{b.sent ? `${b.back} of ${b.sent}` : '—'}</b>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-gray-500 mt-3 leading-relaxed">Advances count as money received in Hisaab and the sales statement. Refunds show there too.</p>
         </section>
       )}
 

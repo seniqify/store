@@ -75,7 +75,9 @@ test('the reminder: once, 30 minutes after it was asked, only where it can be pa
   assert.match(FWD, /revoke all on function public\.advance_remind_claim\(uuid\) from public, anon, authenticated;/);
   const fn = read('supabase/functions/advance-remind/index.ts');
   assert.match(fn, /\.eq\('name', 'advance-remind'\)/);
-  assert.match(fn, /const templateUrl = Deno\.env\.get\('SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL'\) \?\? '';\n\s+if \(!templateUrl\) return json\(\{ skipped: 'not_configured' \}\);/);
+  // Nothing is sent without an approved template (part 3: one per language).
+  assert.match(fn, /en: Deno\.env\.get\('SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL'\) \?\? '',/);
+  assert.match(fn, /if \(!langs\.length\) return json\(\{ skipped: 'not_configured' \}\);/);
   assert.match(read('supabase/advance-part2-schedule.sql'), /'pocketlink-advance-remind',\n\s+'\*\/15 \* \* \* \*'/);
   assert.equal(advanceSettings({}).remind, true);
   assert.equal(advanceSettings({ payments: { advance: { remind: false } } }).remind, false);
