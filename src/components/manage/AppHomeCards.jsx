@@ -19,7 +19,7 @@ import IphoneGuide from '../../pwa/IphoneGuide.jsx';
  *                   Gone once this device rings, or for 7 days on Later.
  */
 
-const PERKS = ['Opens your shop in one tap', 'Full screen, like any app', 'New-order alerts, even when closed'];
+const PERKS = ['Opens your shop in one tap', 'Full screen, like any app', 'New-order alerts, even when closed (turn them on below)'];
 const APP_KEY = (slug) => `pl_app_card_later_${slug}`;
 const ALERTS_KEY = (slug) => `pl_alerts_later_${slug}`;
 const ON_KEY = (slug) => `pl_alerts_on_${slug}`;
@@ -48,7 +48,7 @@ export function AppInstallCard({ slug, themeColor = '#0d9488' }) {
         <Check size={20} className="text-emerald-700 flex-shrink-0" aria-hidden="true" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold text-emerald-900">PocketLink is on your {platform === 'desktop' ? 'computer' : 'home screen'}</p>
-          <p className="text-xs text-emerald-800 mt-0.5">Open it from there. Then turn on new-order alerts.</p>
+          <p className="text-xs text-emerald-800 mt-0.5">Next: tap <b>Turn on alerts</b> below, so new orders ring on this {platform === 'desktop' ? 'computer' : 'phone'}.</p>
         </div>
         <button type="button" onClick={() => setState('hidden')} className="h-10 px-3 rounded-xl text-xs font-bold text-emerald-800">OK</button>
       </section>
@@ -132,7 +132,7 @@ export function AlertsCard({ slug, pin, themeColor = '#0d9488' }) {
           <BellRing size={22} aria-hidden="true" />
         </span>
         <div className="flex-1 min-w-0">
-          <h2 id="alerts-card-h" className="text-[15px] font-extrabold text-gray-900">Never miss an order</h2>
+          <h2 id="alerts-card-h" className="text-[15px] font-extrabold text-gray-900">{isStandalone() ? 'Turn on new-order alerts' : 'Never miss an order'}</h2>
           <p className="text-[13px] text-gray-600 mt-0.5 leading-relaxed">
             This {devicePlatform() === 'desktop' ? 'computer' : 'phone'} rings the moment an order comes in, even when PocketLink is closed. Free, no Coins used.
           </p>

@@ -88,7 +88,7 @@ import GlobalSearch                                        from '../components/m
 import AlertsBell                                          from '../components/manage/shell/AlertsBell';
 import { AppInstallCard, AlertsCard }                      from '../components/manage/AppHomeCards';
 import NotificationSettings                               from '../components/manage/NotificationSettings';
-import { setPageApp, registerServiceWorker, clearAppBadge } from '../pwa/pwa.js';
+import { setPageApp, registerServiceWorker, clearAppBadge, isStandalone } from '../pwa/pwa.js';
 import { DesktopTopBar, PhoneTopBar }                      from '../components/manage/shell/TopBars';
 import { shellColors, planLine, sectionSubtitle }          from '../utils/dashboardShell';
 
@@ -3235,6 +3235,8 @@ export default function ManageStore() {
     setPageApp({ manifest: `/api/manifest?slug=${encodeURIComponent(businessSlug)}&app=manage`, appleIcon: '/apple-touch-icon.png', title: 'PocketLink' });
     registerServiceWorker();
   }, [businessSlug]);
+  // Opened from the home-screen icon (or the computer's app window)?
+  const [appMode] = useState(isStandalone);
   // Looking at the orders: the number on the app icon is read.
   useEffect(() => { if (pinVerified && tab === 'orders') clearAppBadge(); }, [pinVerified, tab]);
 
@@ -3591,12 +3593,15 @@ export default function ManageStore() {
           <div className="animate-pl-fade-up">{gateScreen}</div>
         ) : tab === 'home' ? (
           <div className="animate-pl-fade-up">
+            {/* Opened as the installed app: alerts are the next step, so first.
+                (Installing does not turn them on; the phone must be asked.) */}
+            {storePin && appMode && <AlertsCard slug={businessSlug} pin={storePin} themeColor={themeColor} />}
             {storePin && (
               <SetupCard slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          isService={isService} onOpen={() => goTab('setup')} />
             )}
             <AppInstallCard slug={businessSlug} themeColor={themeColor} />
-            {storePin && <AlertsCard slug={businessSlug} pin={storePin} themeColor={themeColor} />}
+            {storePin && !appMode && <AlertsCard slug={businessSlug} pin={storePin} themeColor={themeColor} />}
             <OverviewTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} />
           </div>

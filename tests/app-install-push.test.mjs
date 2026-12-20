@@ -245,6 +245,10 @@ test('Manage: the app is the dashboard; Home has the two cards; Settings has Not
   assert.match(m, /<NotificationSettings config=\{config\} pin=\{pin\}/);
   assert.match(m, /onSave=\{\(alerts\) => \{ onSaveWith\(\{ alerts \}\); setDirty\(false\); \}\}/);
   assert.match(m, /useState\(initialTab\)/);
+  // In the installed app, alerts come first: installing alone does not turn them on.
+  const home = m.slice(m.indexOf("tab === 'home' ? ("), m.indexOf("tab === 'setup' ? ("));
+  assert.ok(home.indexOf('appMode && <AlertsCard') < home.indexOf('<SetupCard'), 'alerts card above setup in the app');
+  assert.ok(home.indexOf('!appMode && <AlertsCard') > home.indexOf('<AppInstallCard'), 'below the install card in the browser');
   assert.match(m, /if \(pinVerified && tab === 'orders'\) clearAppBadge\(\);/);
   assert.match(read('src/main.jsx'), /captureInstallPrompt\(\)/);
 });
