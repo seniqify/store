@@ -138,6 +138,9 @@ const ORDER_COLUMNS = [
   'destination', 'pincode', 'payment_method', 'notes', 'items', 'item_count',
   'subtotal', 'tax', 'shipping', 'packaging', 'cod_fee', 'total',
   'fbp', 'fbc', 'client_ua',
+  // The customer chose to pay an advance (orders_advance_guard sets the real
+  // amount) / took the pay-in-full reward (already inside `total`).
+  'advance_due', 'prepay_discount',
 ] as const;
 
 function safeOrderRow(order: Record<string, unknown>): Record<string, unknown> {
@@ -411,11 +414,27 @@ serve(async (req: Request) => {
           // saved — read it back rather than minting one here. Both the client
           // insert and the safety-net upsert have already run, so the row is there.
           let token = '';
+          // An advance order (pay a part now, the rest on delivery) is a COD
+          // order. Once its advance is PAID (payments-verify recorded it) the
+          // buyer gets "order paid track" with the advance and the balance, not
+          // "Confirm my order": paying was the confirmation. Read from the row,
+          // never from the request.
+          let useTrack = sendPaidTrack;
+          let paidText = String(orderTotal || '');
+          let advanceWaiting = false;
           if (cust && (sendPaidTrack || (getsConfirm && confirmSend)) && order?.id) {
             const { data: saved } = await supabase
-              .from('orders').select('confirm_token').eq('id', order.id).maybeSingle();
+              .from('orders').select('confirm_token, total, advance_due, advance_paid').eq('id', order.id).maybeSingle();
             token = saved?.confirm_token ? String(saved.confirm_token) : '';
             if (!token) console.error('order-notify: no confirm_token for order', order.id);
+            const due = Number(saved?.advance_due) || 0;
+            const paidAdv = Number(saved?.advance_paid) || 0;
+            const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
+            if (due > 0 && paidAdv > 0 && paidTrackUrl) {
+              useTrack = true;
+              paidText = `${inr(paidAdv)} advance paid · ${inr(Math.max(0, (Number(saved?.total) || 0) - paidAdv))} at delivery`;
+            }
+            advanceWaiting = due > 0 && !(paidAdv > 0);
           }
 
           // 500 free order messages a month per shop, then 1 Coin each
@@ -425,9 +444,12 @@ serve(async (req: Request) => {
           // itself cannot run, the message goes as it always has (fail open).
           let claimId = '';
           let skipBuyer = false;
-          if (token && (sendPaidTrack || confirmSend)) {
+          if (advanceWaiting) {
+            // The advance is not paid yet: nothing to confirm or thank for.
+            skipBuyer = true;
+          } else if (token && (useTrack || confirmSend)) {
             const { data: claim, error: claimErr } = await supabase.rpc('order_message_claim', {
-              p_order_id: order.id, p_kind: sendPaidTrack ? 'paid' : 'confirm',
+              p_order_id: order.id, p_kind: useTrack ? 'paid' : 'confirm',
             });
             if (claimErr) console.error('order-notify: claim unavailable, sending anyway:', claimErr.message);
             else if (claim?.ok) claimId = String(claim.id || '');
@@ -442,7 +464,7 @@ serve(async (req: Request) => {
           if (skipBuyer) {
             // Nothing to send: see the claim above. The order is marked
             // confirm_msg = 'skipped' so the shop can confirm it by hand.
-          } else if (token && sendPaidTrack) {
+          } else if (token && useTrack) {
             // "order paid track": {{1}} buyer, {{2}} store, {{3}} amount paid,
             // {{4}} items, {{5}} = the "Track order" button's URL suffix →
             // https://www.pocketlink.store/{{5}} = /order/<token>, the read-only
@@ -450,7 +472,7 @@ serve(async (req: Request) => {
             const values: Record<string, string> = {
               '1': String(customerName || 'there'),
               '2': String(storeName    || 'the store'),
-              '3': String(orderTotal   || ''),
+              '3': paidText,
               '4': String(itemsSummary || 'your items'),
               '5': `order/${token}`,
             };

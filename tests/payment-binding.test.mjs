@@ -16,7 +16,9 @@ const TO_PAISE = /function toPaise\(rupees: unknown\): number \{\s*return Math\.
 test('create-order never takes the amount from the request', () => {
   assert.equal(/\bamount\b[^\n]*=\s*(await req\.json\(\)|body)/.test(CREATE), false);
   assert.equal(/body\??\.amount/.test(CREATE), false, 'body.amount must not be read');
-  assert.match(CREATE, /const amount = toPaise\(order\.total\);/);
+  // The order's total, or its advance (advance payment, 2026-12-20): both read from the saved row.
+  assert.match(CREATE, /const amount = toPaise\(isAdvance \? order\.advance_due : order\.total\);/);
+  assert.match(CREATE, /const isAdvance = method === 'cod' && Number\(order\.advance_due\) > 0;/);
   assert.match(CREATE, /amount,\s+\/\/ paise, from the saved order/);
 });
 
@@ -24,12 +26,12 @@ test('create-order loads the order for this store and refuses what cannot be pai
   assert.match(CREATE, /\.from\('orders'\)[\s\S]{0,120}\.eq\('id', orderRowId\)\s*\.eq\('store_slug', slug\)/);
   assert.match(CREATE, /order\.paid === true/);
   assert.match(CREATE, /order\.status === 'cancelled' \|\| order\.status === 'abandoned'/);
-  assert.match(CREATE, /toLowerCase\(\) !== 'online'/);
+  assert.match(CREATE, /if \(!isAdvance && method !== 'online'\) \{/);
   assert.match(CREATE, /amount < 100/);
 });
 
 test('create-order stamps the order row id into the Razorpay order', () => {
-  assert.match(CREATE, /notes:\s*\{ store: slug, order_row_id: order\.id \}/);
+  assert.match(CREATE, /notes:\s*\{ store: slug, order_row_id: order\.id, \.\.\.\(isAdvance \? \{ purpose: 'advance' \} : \{\}\) \}/);
 });
 
 test('verify still checks the signature before anything else', () => {

@@ -43,7 +43,7 @@ serve(async (req) => {
 
     const { data: order } = await supabase
       .from('orders')
-      .select('id, store_slug, total, paid, status, payment_method')
+      .select('id, store_slug, total, paid, status, payment_method, advance_due, advance_paid')
       .eq('id', orderRowId)
       .eq('store_slug', slug)
       .maybeSingle();
@@ -53,10 +53,18 @@ serve(async (req) => {
     if (order.status === 'cancelled' || order.status === 'abandoned') {
       return json({ error: 'This order can no longer be paid.' });
     }
-    if (String(order.payment_method || '').toLowerCase() !== 'online') {
+    // An ADVANCE (pay a part now, the rest on delivery) is a cash-on-delivery
+    // order whose advance_due the database set from the shop's own rule
+    // (orders_advance_guard). Only that amount is charged, once.
+    const method = String(order.payment_method || '').toLowerCase();
+    const isAdvance = method === 'cod' && Number(order.advance_due) > 0;
+    if (isAdvance && Number(order.advance_paid) > 0) {
+      return json({ error: 'The advance for this order is already paid.' });
+    }
+    if (!isAdvance && method !== 'online') {
       return json({ error: 'This order is not set to be paid online.' });
     }
-    const amount = toPaise(order.total);
+    const amount = toPaise(isAdvance ? order.advance_due : order.total);
     if (!Number.isInteger(amount) || amount < 100) {   // Razorpay's minimum is ₹1
       return json({ error: 'This order has no amount to pay.' });
     }
@@ -91,7 +99,7 @@ serve(async (req) => {
         amount,                                   // paise, from the saved order
         currency: 'INR',
         receipt:  String(order.id).slice(0, 40),
-        notes:    { store: slug, order_row_id: order.id },
+        notes:    { store: slug, order_row_id: order.id, ...(isAdvance ? { purpose: 'advance' } : {}) },
       }),
     });
     const data = await res.json();
@@ -105,6 +113,7 @@ serve(async (req) => {
       amount:   data.amount,
       currency: data.currency,
       mode:     acct.mode,
+      purpose:  isAdvance ? 'advance' : 'order',
     });
   } catch (err) {
     return json({ error: (err as Error).message });

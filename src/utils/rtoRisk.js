@@ -47,6 +47,9 @@ export function customerHistory(orders = []) {
 export function rtoRisk(o, history, settings = RTO_DEFAULTS) {
   const none = { level: 'none', reasons: [], earlier: 0 };
   if (!settings.on || !o || !isCod(o) || o.paid || o.awb || !isReal(o)) return none;
+  // An advance was asked: paid, the customer is committed; not paid, the order
+  // is not a sale yet (orderCard shows it as waiting). Either way, no warning.
+  if (Number(o.advance_due) > 0) return none;
   const h = history?.get(digits10(o.customer_phone)) || { orders: [], returned: 0 };
   const created = Date.parse(o.created_at) || 0;
   const earlier = h.orders.filter((x) => x.id !== o.id && (Date.parse(x.created_at) || 0) < created);

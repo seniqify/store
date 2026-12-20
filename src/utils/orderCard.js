@@ -16,6 +16,7 @@
 import { shipmentState } from './commerceMetrics.js';
 import { paymentLabelState } from './ordersView.js';
 import { classifyBucket, prettyStatus, courierInfo } from './deliveryStatus.js';
+import { advanceState, balanceDue } from '../../shared/advance.mjs';
 
 const lower = (v) => String(v ?? '').toLowerCase().trim();
 const isCod = (o) => lower(o?.payment_method) === 'cod';
@@ -32,7 +33,8 @@ export const STAGE_TABS = Object.freeze([
 /**
  * Where one order stands:
  *   to_ship     a real order nobody has sent yet
- *   not_paid    chose Pay Online and left before paying -- not a sale yet
+ *   not_paid    chose Pay Online and left before paying -- not a sale yet;
+ *               or chose to pay an advance and has not paid it yet
  *   courier     booked with a courier (on its way, or a courier-side problem)
  *   with_rider  handed to the shop's own delivery boy
  *   delivered   delivered (courier said so, or the shop marked it)
@@ -72,6 +74,7 @@ export function tabCounts(rows) {
  */
 export function confirmation(o) {
   if (o?.customer_confirmed_at) return { done: true, waiting: false, how: 'on WhatsApp' };
+  if (advanceState(o) === 'paid') return { done: true, waiting: false, how: 'advance paid' };
   if (o?.paid === true && !isCod(o)) return { done: true, waiting: false, how: 'paid' };
   if (['confirmed', 'dispatched', 'delivered'].includes(o?.status)) return { done: true, waiting: false, how: 'by you' };
   if (o?.awb) return { done: true, waiting: false, how: '' };
@@ -105,7 +108,7 @@ export function orderSteps(o, ago = () => '') {
   const conf = confirmation(o);
   const sent = stage === 'courier' || stage === 'with_rider' || stage === 'delivered' || stage === 'returned';
   const confirmStep = stage === 'not_paid'
-    ? { key: 'confirmed', label: 'Paid', state: 'now', sub: 'not yet' }
+    ? { key: 'confirmed', label: advanceState(o) === 'waiting' ? 'Advance' : 'Paid', state: 'now', sub: 'not yet' }
     : { key: 'confirmed', label: 'Confirmed',
         state: conf.done || sent ? 'done' : conf.waiting ? 'now' : 'pending',
         sub: conf.done ? conf.how : conf.waiting ? 'waiting' : '' };
@@ -140,6 +143,8 @@ export function nextStep(o, ctx = {}) {
       if (ctx.courier) return { primary: 'book', alt: callFirst ? 'call' : 'rider' };
       return { primary: 'rider', alt: callFirst ? 'call' : null };
     case 'not_paid':
+      // Waiting for an advance: the shop may let it go ahead as plain COD.
+      if (advanceState(o) === 'waiting') return { primary: 'accept_cod', alt: null };
       return { primary: ctx.canPayLink ? 'pay_link' : ctx.canRequestPay ? 'request_pay' : null, alt: null };
     case 'with_rider':
       return { primary: 'delivered', alt: null };
@@ -158,10 +163,14 @@ export function nextStep(o, ctx = {}) {
 export function paymentChip(o) {
   const s = paymentLabelState(o);
   const amount = `₹${Number(o?.total || 0).toLocaleString('en-IN')}`;
+  const adv = advanceState(o);
+  const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+  if (adv === 'waiting' && s === 'incomplete') return { tone: 'bad', text: `Waiting for ${inr(o.advance_due)} advance` };
   if (s === 'paid') return { tone: 'paid', text: o?.paid_via === 'cod_delivery' ? 'Paid · cash collected' : 'Paid' };
   if (s === 'incomplete') return { tone: 'bad', text: 'Not paid' };
   if (s === 'returned') return { tone: 'muted', text: 'Returned' };
   if (s === 'unconfirmed') return { tone: 'due', text: 'Payment not confirmed' };
+  if (adv === 'paid' && isCod(o)) return { tone: 'due', text: `Advance ${inr(o.advance_paid)} paid · collect ${inr(balanceDue(o))}` };
   if (isCod(o)) return { tone: 'due', text: `COD · collect ${amount}` };
   return { tone: 'due', text: 'Unpaid' };
 }

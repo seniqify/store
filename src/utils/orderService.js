@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { calcCartTotals } from './currency';
+import { prepayReward } from '../../shared/pricing.mjs';
 import { couponDiscountFor } from './offers';
 import { hashPin } from './pinHash';
 import { lineProductId } from './reviewShape';
@@ -31,11 +32,18 @@ import { readAllRpcRows, newestFirst } from './rpcPages.js';
  *  safety-net upsert agree on one token, and the buyer gets their tracking link
  *  the instant the order is placed. */
 export function buildOrderRow(customerDetails = {}, cart = [], config = {}, coupon = null, id, confirmToken) {
+  // 'advance' = pay a part now, the rest on delivery. It is stored as a
+  // cash-on-delivery order; the database sets the advance itself
+  // (orders_advance_guard) — advance_due here only says the customer chose it.
+  const method = customerDetails.paymentMethod || '';
   const { subtotal, tax, shipping, packaging, codFee, total } =
-    calcCartTotals(cart, config.cart, customerDetails.paymentMethod);
+    calcCartTotals(cart, config.cart, method);
   const couponDiscount = coupon ? couponDiscountFor(coupon, subtotal) : 0;
-  const netTotal = Math.max(0, total - couponDiscount);
+  const afterCoupon = Math.max(0, total - couponDiscount);
+  const reward = prepayReward(config, method, afterCoupon);   // paying it all online
+  const netTotal = afterCoupon - reward;
   const couponNote = couponDiscount > 0 ? `Coupon ${coupon.code} (−₹${couponDiscount})` : '';
+  const rewardNote = reward > 0 ? `Paid in full online: ₹${reward} off` : '';
   // Meta match signals (fbp/fbc/ua) captured now so a later server-side CAPI
   // Purchase (fired at merchant-accept / payment-verify) can still be matched.
   const { fbp, fbc, ua } = getMetaMatchData();
@@ -48,8 +56,10 @@ export function buildOrderRow(customerDetails = {}, cart = [], config = {}, coup
     customer_phone: String(customerDetails.mobile || customerDetails.phone || '').replace(/\D/g, '').slice(-10),
     destination:    customerDetails.destination || customerDetails.city || '',
     pincode:        String(customerDetails.pincode || '').replace(/\D/g, '').slice(0, 6),
-    payment_method: customerDetails.paymentMethod || '',
-    notes:          [customerDetails.notes || '', couponNote].filter(Boolean).join(' · '),
+    payment_method: method === 'advance' ? 'cod' : method,
+    ...(method === 'advance' ? { advance_due: Math.max(1, Math.round(Number(customerDetails.advanceAmount) || 0)) } : {}),
+    ...(reward > 0 ? { prepay_discount: reward } : {}),
+    notes:          [customerDetails.notes || '', couponNote, rewardNote].filter(Boolean).join(' · '),
     items:          cart.map((i) => ({ productId: lineProductId(i), name: i.name, price: i.price, qty: i.qty, variant: i.variant || null, size: i.size || null, unit: i.unit || null, ...(i.free ? { free: true, offer: i.offerName || null } : {}), ...(i.gift ? { gift: true } : {}) })),
     item_count:     cart.reduce((s, i) => s + i.qty, 0),
     subtotal, tax, shipping, packaging, cod_fee: codFee, total: netTotal,
@@ -298,6 +308,35 @@ export async function switchOrderToCod(slug, pin, orderId) {
     return !error && data === true;
   } catch {
     return false;
+  }
+}
+
+/** Owner-only: let an order that is waiting for its advance go ahead as plain
+ *  cash on delivery (order_advance_waive, supabase/advance-payment-forward.sql).
+ *  Only an advance not yet paid, on an order not cancelled or shipped.
+ *  Resolves true when it changed. */
+export async function waiveAdvance(slug, pin, orderId) {
+  try {
+    const hashed = await hashPin(pin);
+    const { data, error } = await supabase.rpc('order_advance_waive', { p_slug: slug, p_hashed_pin: hashed, p_order_id: orderId });
+    return !error && data === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Checkout: must this order pay an advance, and how much? The database decides,
+ *  from the shop's settings and its own past orders (advance_quote). null when it
+ *  cannot be read: checkout then offers what it always has. */
+export async function fetchAdvanceQuote({ slug, phone, total, destination, pincode }) {
+  try {
+    const { data, error } = await supabase.rpc('advance_quote', {
+      p_slug: slug, p_phone: String(phone || ''), p_total: Math.round(Number(total) || 0),
+      p_destination: String(destination || ''), p_pincode: String(pincode || ''),
+    });
+    return error || !data || typeof data !== 'object' ? null : data;
+  } catch {
+    return null;
   }
 }
 
