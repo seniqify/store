@@ -41,13 +41,18 @@ export function buildTimeline(o = {}) {
   // The shop's own delivery person has it (Orders card: "Send to delivery boy").
   const withRider = !shipped && !delivered && o.status === 'dispatched';
   // The shop is getting it ready: the buyer confirmed, or the shop accepted it.
-  const accepted  = Boolean(o.confirmedAt) || ['confirmed', 'dispatched', 'delivered'].includes(o.status);
+  // Advance payment: paying the advance is the buyer's confirmation.
+  const advWaiting = Number(o.advanceDue) > 0 && !(Number(o.advancePaid) > 0) && !o.paid;
+  const advPaid    = Number(o.advancePaid) > 0;
+  const accepted  = Boolean(o.confirmedAt) || advPaid || ['confirmed', 'dispatched', 'delivered'].includes(o.status);
 
   // ── Steps ────────────────────────────────────────────────────────────────
   const steps = [
     { key: 'placed',    label: 'Order placed', at: o.placedAt,    state: 'done' },
-    { key: 'confirmed', label: o.confirmedAt ? 'You confirmed' : 'Confirm your order',
-      at: o.confirmedAt, state: o.confirmedAt ? 'done' : 'todo' },
+    Number(o.advanceDue) > 0
+      ? { key: 'confirmed', label: advPaid ? 'Advance paid' : 'Pay the advance', state: advPaid ? 'done' : 'todo' }
+      : { key: 'confirmed', label: o.confirmedAt ? 'You confirmed' : 'Confirm your order',
+          at: o.confirmedAt, state: o.confirmedAt ? 'done' : 'todo' },
   ];
 
   if (!shipped && !cancelled) {
@@ -105,7 +110,7 @@ export function buildTimeline(o = {}) {
              sub: 'The shop is packing it. Every step shows up here.' };
   } else {
     hero = { tone: 'emerald', icon: 'check', title: 'Order placed',
-             sub: 'Tap confirm below so the shop can start packing.' };
+             sub: advWaiting ? 'Pay the advance below to book it.' : 'Tap confirm below so the shop can start packing.' };
   }
 
   // Before it leaves the shop, say when the next step appears.

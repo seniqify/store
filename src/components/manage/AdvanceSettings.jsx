@@ -167,6 +167,11 @@ export default function AdvanceSettings({ config, themeColor = '#0d9488', onSave
 
           <div className={card}>
             <p className={h}>If the advance isn’t paid</p>
+            <label className="flex items-center gap-3 min-h-11">
+              <span className="flex-1 text-[13px] text-gray-800">Remind them on WhatsApp after 30 minutes <span className="text-gray-500">(free, once)</span></span>
+              <input type="checkbox" className="w-5 h-5" checked={d.remind} style={{ accentColor: themeColor }}
+                onChange={(e) => set({ remind: e.target.checked })} />
+            </label>
             <label className="flex items-center justify-between gap-2 text-[13px] text-gray-700">After (hours)
               <select className={`${numInput} w-28`} value={d.unpaid.hours} onChange={(e) => set({ unpaid: { ...d.unpaid, hours: Number(e.target.value) } })}>
                 {[2, 6, 12, 24].map((n) => <option key={n} value={n}>{n} hours</option>)}

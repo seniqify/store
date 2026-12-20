@@ -33,15 +33,18 @@ export function loadRazorpayScript() {
  */
 // `purpose` 'advance': only the advance the database set is charged (the server
 // reads it from the saved order; `amount` is never sent).
+// `confirmToken` instead of `orderRowId`: the buyer's order page paying a waiting
+// advance (it never knows the order's id; the server hands it back to verify).
 // eslint-disable-next-line no-unused-vars
-export async function payOnline({ slug, amount, orderRowId, customer = {}, storeName, themeColor, purpose = 'order' }) {
-  if (!orderRowId) throw new Error('Could not start the payment. Please try again.');
+export async function payOnline({ slug, amount, orderRowId, confirmToken, customer = {}, storeName, themeColor, purpose = 'order' }) {
+  if (!orderRowId && !confirmToken) throw new Error('Could not start the payment. Please try again.');
   const loaded = await loadRazorpayScript();
   if (!loaded) throw new Error('Could not load the payment screen. Check your connection.');
 
   const { data: order } = await supabase.functions.invoke('payments-create-order', {
-    body: { slug, order_row_id: orderRowId },
+    body: orderRowId ? { slug, order_row_id: orderRowId } : { slug, confirm_token: confirmToken },
   });
+  const rowId = orderRowId || order?.order_row_id;
   if (order?.error || !order?.order_id) {
     throw new Error(order?.error || 'Could not start the payment.');
   }
@@ -68,7 +71,7 @@ export async function payOnline({ slug, amount, orderRowId, customer = {}, store
               razorpay_order_id:   response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature:  response.razorpay_signature,
-              order_row_id:        orderRowId,
+              order_row_id:        rowId,
             },
           });
           // Money is captured by the time handler fires. If verify can't confirm,

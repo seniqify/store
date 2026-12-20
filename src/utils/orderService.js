@@ -325,6 +325,33 @@ export async function waiveAdvance(slug, pin, orderId) {
   }
 }
 
+/** Owner-only: ask an advance on an existing cash-on-delivery order (part 2,
+ *  order_advance_ask). `unpaid`: 'cancel' | 'cod' if it is not paid in time.
+ *  Resolves { ok, due, balance } or { ok: false, reason }. */
+export async function askAdvance(slug, pin, orderId, amount, unpaid) {
+  try {
+    const hashed = await hashPin(pin);
+    const { data, error } = await supabase.rpc('order_advance_ask', {
+      p_slug: slug, p_hashed_pin: hashed, p_order_id: orderId, p_amount: Math.round(Number(amount) || 0), p_unpaid: unpaid || null,
+    });
+    if (error || !data) return { ok: false, reason: 'error' };
+    return data;
+  } catch {
+    return { ok: false, reason: 'error' };
+  }
+}
+
+/** Owner-only: refund a cancelled order's advance through the shop's own
+ *  Razorpay (payments-refund). Resolves { ok, amount } or throws with words. */
+export async function refundAdvance(slug, pin, orderId, amount) {
+  const hashed = await hashPin(pin);
+  const { data, error } = await supabase.functions.invoke('payments-refund', {
+    body: { slug, hashed_pin: hashed, order_id: orderId, amount: Math.round(Number(amount) || 0) },
+  });
+  if (error || !data?.ok) throw new Error(data?.error || 'Could not refund it. Please try again.');
+  return data;
+}
+
 /** Checkout: must this order pay an advance, and how much? The database decides,
  *  from the shop's settings and its own past orders (advance_quote). null when it
  *  cannot be read: checkout then offers what it always has. */

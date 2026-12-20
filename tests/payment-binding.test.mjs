@@ -23,7 +23,9 @@ test('create-order never takes the amount from the request', () => {
 });
 
 test('create-order loads the order for this store and refuses what cannot be paid', () => {
-  assert.match(CREATE, /\.from\('orders'\)[\s\S]{0,120}\.eq\('id', orderRowId\)\s*\.eq\('store_slug', slug\)/);
+  // By id, or (the buyer's order page, advance payment part 2) by its token; always this store's.
+  assert.match(CREATE, /\.from\('orders'\)[\s\S]{0,160}\.eq\(orderRowId \? 'id' : 'confirm_token', orderRowId \|\| confirmToken\)\s*\.eq\('store_slug', slug\)/);
+  assert.match(CREATE, /if \(!orderRowId && \(!isAdvance \|\| order\.awb\)\) \{/, 'the token pays only a waiting advance');
   assert.match(CREATE, /order\.paid === true/);
   assert.match(CREATE, /order\.status === 'cancelled' \|\| order\.status === 'abandoned'/);
   assert.match(CREATE, /if \(!isAdvance && method !== 'online'\) \{/);
@@ -56,8 +58,8 @@ test('both functions convert rupees to paise the same way', () => {
 });
 
 test('the browser no longer sends an amount to create the payment', () => {
-  const invoke = /functions\.invoke\('payments-create-order',\s*\{\s*body:\s*\{([^}]*)\}/.exec(CLIENT);
+  const invoke = /functions\.invoke\('payments-create-order',\s*\{\s*body:\s*([^\n]*)\n/.exec(CLIENT);
   assert.ok(invoke, 'create-order call found');
   assert.equal(/\bamount\b/.test(invoke[1]), false, invoke[1]);
-  assert.match(invoke[1], /order_row_id: orderRowId/);
+  assert.match(invoke[1], /orderRowId \? \{ slug, order_row_id: orderRowId \} : \{ slug, confirm_token: confirmToken \}/);
 });
