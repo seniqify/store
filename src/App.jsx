@@ -21,6 +21,8 @@ import { planPaused } from '../shared/plan-stage.mjs';
 import { whatsappLink } from './utils/theme';
 import { asDemo } from './businesses/demo.js';
 import { startSiteTags, tagPageView, tagsAllowed } from './config/siteTags.js';
+import { setPageApp } from './pwa/pwa.js';
+import { shortName } from './pwa/manifest.mjs';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
 const Start      = lazy(() => import('./pages/Start'));
@@ -160,6 +162,18 @@ function BusinessShell({ slug } = {}) {
   // Flag <html> only while a dark customer store is on screen — this wrapper
   // never mounts for Manage / marketplace / landing, so those stay light. Lives
   // here (not in Home) so it holds steady across the catalog ↔ product routes.
+  // The shop is installable as its own app (api/manifest.js app=shop): its
+  // name and icon on a customer's home screen (app install + order alerts).
+  const shopName = config?.businessName;
+  useEffect(() => {
+    if (!businessSlug || !shopName) return;
+    setPageApp({
+      manifest: `/api/manifest?slug=${encodeURIComponent(businessSlug)}&app=shop`,
+      appleIcon: `/api/app-icon?slug=${encodeURIComponent(businessSlug)}&size=180`,
+      title: shortName(shopName),
+    });
+  }, [businessSlug, shopName]);
+
   const darkStore = config?.theme?.mode === 'dark';
   useEffect(() => {
     const el = document.documentElement;

@@ -37,7 +37,7 @@ const json = (body: unknown, status = 200) =>
 export const FUNCTIONS = [
   'admin-billing', 'admin-people', 'admin-salary', 'advance-remind', 'agentive-webhook', 'cart-reminders', 'cart-reminders-now', 'console-assistant', 'console-team',
   'create-razorpay-subscription', 'invoice-pdf', 'invoice-send', 'meta-capi', 'meta-insights-snapshot', 'order-create', 'payments-connect',
-  'payments-create-order', 'payments-link', 'payments-refund', 'payments-verify', 'plan-activate', 'razorpay-webhook', 'review-asks',
+  'payments-create-order', 'payments-link', 'payments-refund', 'payments-verify', 'plan-activate', 'push-send', 'razorpay-webhook', 'review-asks',
   'review-asks-now', 'sales-call', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
   'ship-updates', 'shipping-book', 'shipping-connect', 'shipping-ops', 'shipping-rate', 'shipping-sync',
   'shipping-webhook', 'site-meta', 'status-sweep', 'subscription-sync', 'verify-razorpay-payment', 'wallet-topup',
@@ -60,6 +60,8 @@ export const KEYS: [string, string][] = [
   ['SENIQIFY_ORDER_CONFIRM_TEMPLATE_URL', '"Confirm my order" (cash on delivery)'],
   ['SENIQIFY_ORDER_CONFIRM_TRACK_TEMPLATE_URL', '"Confirm my order" with tracking'],
   ['SENIQIFY_ORDER_PAID_TRACK_TEMPLATE_URL', 'Paid order with tracking'],
+  ['VAPID_PUBLIC_KEY', 'Order alerts on phones and computers (push notifications)'],
+  ['VAPID_PRIVATE_KEY', 'Order alerts on phones and computers (push notifications)'],
   ['SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL', 'Advance payment reminder (English)'],
   ['SENIQIFY_ADVANCE_REMIND_HI_TEMPLATE_URL', 'Advance payment reminder (Hindi)'],
   ['SENIQIFY_ADVANCE_REMIND_MR_TEMPLATE_URL', 'Advance payment reminder (Marathi)'],

@@ -60,6 +60,8 @@ export const PASS_THROUGH_FILES = new Set([
   '/favicon.svg', '/apple-touch-icon.png', '/icons.svg', '/pocketlink-logo.svg', '/pocketlink-logo-white.svg',
   '/pocketlink-wordmark.png',
   '/pocketlink-wordmark.svg', '/og-image.jpg', '/version.json',
+  // App install + order alerts: the service worker and its icons.
+  '/sw.js', '/pocketlink-app-192.png', '/pocketlink-app-512.png', '/pocketlink-app-maskable-512.png', '/pocketlink-badge-96.png',
 ]);
 
 /** A generic asset path the merchant's domain serves untouched. */

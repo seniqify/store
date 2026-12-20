@@ -24,6 +24,7 @@ import { restaurantDeliveryMode } from '../../utils/dine';
 import { shopCoupons } from '../../../shared/plan-stage.mjs';
 import { advanceSettings, canAskAdvance, advanceCustomerReason, advanceRefundLines } from '../../../shared/advance.mjs';
 import { prepayReward } from '../../../shared/pricing.mjs';
+import ShopAppSheet from '../store/ShopAppSheet';
 
 /**
  * CustomerDetailsForm
@@ -655,6 +656,8 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
             </button>
           </div>
         </div>
+        {/* Keep the shop on the phone + this order's updates (once a shop per device). */}
+        <ShopAppSheet config={config} token={s.track ? s.track.split('/').pop() : null} />
       </div>
     );
   }
