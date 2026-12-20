@@ -13,6 +13,10 @@
  *                   that came back stays in, as Hisaab counts it
  *   listed apart    cancelled orders: not sales, shown so nothing goes missing
  *   left out        abandoned checkouts, and online checkouts never paid
+ *   advances        (advance payment, part 3) an advance the shop kept is
+ *                   money received, also on a parcel that came back or a
+ *                   cancelled order; only the rest is not paid yet or lost.
+ *                   Refunds are listed with the cancelled orders.
  *
  * Pure, and takes `now` as an argument rather than reading the clock.
  * Money is summed in paise, integers, and turned into rupees on the way out.
@@ -21,6 +25,7 @@ import { classifyOrder, paymentState, shipmentState, isShippedOrDelivered, dayKe
 import {
   orderEconomics, productsByName, expenseOccurrences, daysInMonth, shiftMonth, CATEGORY_LABEL, HISAAB_TZ,
 } from './hisaabMetrics.js';
+import { advancePaidPaise, advanceRefundedPaise, advanceKeptPaise } from './advanceMoney.js';
 
 const paise = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
 const rupees = (p) => p / 100;
@@ -166,6 +171,10 @@ function baseRow(o, key, ms, timeZone) {
     method: lower(o?.payment_method),
     methodLabel: methodLabel(o?.payment_method),
     total: paise(o?.total),
+    // Advance payment, part 3: paid online before it shipped, and given back.
+    advance: advancePaidPaise(o),
+    refunded: advanceRefundedPaise(o),
+    kept: advanceKeptPaise(o),
   };
 }
 
@@ -233,17 +242,22 @@ export function buildStatement({
 
   const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
   const cameBack = sales.filter((r) => r.state === 'came_back');
-  const received = sales.filter((r) => r.state === 'paid' || r.state === 'collected');
+  const paidUp = (r) => r.state === 'paid' || r.state === 'collected';
+  const received = sales.filter(paidUp);
   const unpaid = sales.filter((r) => r.state === 'on_way' || r.state === 'not_sent' || r.state === 'not_paid');
+  // What came in on each sale: all of it once paid, else the advance it kept.
+  const inOf = (r) => (paidUp(r) ? r.total : r.kept);
+  const withAdvance = [...sales, ...cancelled].filter((r) => r.advance > 0);
+  const refundedRows = cancelled.filter((r) => r.refunded > 0);
 
   const methods = new Map();
   for (const r of sales) {
     const m = methods.get(r.methodLabel) || { label: r.methodLabel, count: 0, amount: 0, received: 0, unpaid: 0, cameBack: 0 };
     m.count += 1;
     m.amount += r.total;
-    if (r.state === 'paid' || r.state === 'collected') m.received += r.total;
-    else if (r.state === 'came_back') m.cameBack += r.total;
-    else m.unpaid += r.total;
+    m.received += inOf(r);
+    if (r.state === 'came_back') m.cameBack += r.total - r.kept;
+    else if (!paidUp(r)) m.unpaid += r.total - r.kept;
     methods.set(r.methodLabel, m);
   }
 
@@ -275,7 +289,8 @@ export function buildStatement({
   const buyers = new Set(sales.map((r) => r.who).filter(Boolean));
   const R = rupees;
   const out = (r) => ({
-    ...r, total: R(r.total), deliveryCharged: R(r.deliveryCharged), courier: R(r.courier),
+    ...r, total: R(r.total), advance: R(r.advance), refunded: R(r.refunded), kept: R(r.kept),
+    deliveryCharged: R(r.deliveryCharged), courier: R(r.courier),
     productCost: R(r.productCost), packing: R(r.packing), profit: R(r.profit), lines: undefined, who: undefined,
   });
 
@@ -288,16 +303,23 @@ export function buildStatement({
     pay,
     includesToday: ok && end === today,
     rows: sales.map(out),
-    cancelled: cancelled.map((r) => ({ ...r, total: R(r.total) })),
+    cancelled: cancelled.map((r) => ({ ...r, total: R(r.total), advance: R(r.advance), refunded: R(r.refunded), kept: R(r.kept) })),
     totals: {
       count: sales.length,
       sold: R(sum(sales, (r) => r.total)),
-      returns: R(sum(cameBack, (r) => r.total)),
+      returns: R(sum(cameBack, (r) => r.total - r.kept)),
       returnedCount: cameBack.length,
-      received: R(sum(received, (r) => r.total)),
+      received: R(sum(sales, inOf)),
       receivedCount: received.length,
-      unpaid: R(sum(unpaid, (r) => r.total)),
+      unpaid: R(sum(unpaid, (r) => r.total - r.kept)),
       unpaidCount: unpaid.length,
+      // Advances paid on the orders in these dates, cancelled ones included,
+      // what went back, and what the shop kept from cancelled orders.
+      advances: R(sum(withAdvance, (r) => r.advance)),
+      advanceCount: withAdvance.length,
+      refunded: R(sum(refundedRows, (r) => r.refunded)),
+      refundedCount: refundedRows.length,
+      keptCancelled: R(sum(cancelled, (r) => r.kept)),
       deliveryCharged: R(sum(sales, (r) => r.deliveryCharged)),
       courier: R(sum(sales, (r) => r.courier)),
       courierGuessCount: sales.filter((r) => r.courierGuess).length,
@@ -348,25 +370,36 @@ export function statementCsv(st, { showCosts = true, showPhones = false, withExp
   const money = (n) => Number(n).toFixed(2);
   const head = ['Date', 'Time', 'Order', 'Customer', 'Phone', 'Place', 'Pincode', 'What they ordered', 'Coupon',
     'Payment', 'Status', 'Order value (Rs)', 'Delivery charged (Rs)'];
+  // Only a statement with an advance in it gets the advance column.
+  const advCol = st.rows.some((r) => r.advance > 0) || st.cancelled.some((r) => r.advance > 0);
+  if (advCol) head.push('Advance paid (Rs)');
   if (showCosts) head.push('Courier paid (Rs)', 'Product cost (Rs)', 'Packing (Rs)', 'Profit (Rs)');
   const lines = [head.join(',')];
   const phone = (p) => (showPhones ? p : maskPhone(p));
   for (const r of st.rows) {
     const row = [r.day, r.time, `#${r.no}`, r.name, phone(r.phone), r.place, r.pincode, itemsText(r),
       r.coupon ? `${r.coupon.code} -${r.coupon.off}` : '', r.methodLabel, STATE_LABEL[r.state], money(r.total), money(r.deliveryCharged)];
+    if (advCol) row.push(r.advance > 0 ? money(r.advance) : '');
     if (showCosts) row.push(money(r.courier), r.costMissing ? '' : money(r.productCost), money(r.packing), money(r.profit));
     lines.push(row.map(cell).join(','));
   }
   if (st.cancelled.length) {
     lines.push('', cell('Cancelled orders, not counted above'));
     for (const r of st.cancelled) {
-      lines.push([r.day, r.time, `#${r.no}`, r.name, phone(r.phone), r.place, r.pincode, itemsText(r), '',
-        r.methodLabel, 'Cancelled', money(r.total)].map(cell).join(','));
+      const row = [r.day, r.time, `#${r.no}`, r.name, phone(r.phone), r.place, r.pincode, itemsText(r), '',
+        r.methodLabel, r.refunded > 0 ? `Cancelled, ${money(r.refunded)} refunded` : 'Cancelled', money(r.total)];
+      if (advCol) row.push('', r.advance > 0 ? money(r.advance) : '');
+      lines.push(row.map(cell).join(','));
     }
   }
   const t = st.totals;
   const summary = [['Orders', t.count], ['Sales', money(t.sold)], ['Money received', money(t.received)],
     ['Not paid yet', money(t.unpaid)], ['Parcels that came back', money(t.returns)], ['Delivery charged to customers', money(t.deliveryCharged)]];
+  if (t.advanceCount) {
+    summary.push(['Advances paid online', money(t.advances)]);
+    if (t.refundedCount) summary.push(['Advances refunded', money(-t.refunded)]);
+    if (t.keptCancelled) summary.push(['Advances kept from cancelled orders', money(t.keptCancelled)]);
+  }
   if (showCosts) {
     summary.push(['Product cost', money(-t.productCost)], ['Courier and delivery you paid', money(-t.courier)],
       ['Packing', money(-t.packing)], ['Profit on these orders', money(t.profit)]);

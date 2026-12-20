@@ -44,7 +44,7 @@ export function statementHtml(st, {
   const items = (r) => r.items.map((it) => `${esc(it.name)}${it.variant ? ` <span class="m-in">(${esc(it.variant)})</span>` : ''} × ${it.qty}`).join('<br>');
   const customer = (r) => `<b>${esc(r.name)}</b>${r.place || r.pincode ? `<span class="m">${esc([r.place, r.pincode].filter(Boolean).join(' '))}</span>` : ''}${r.phone ? `<span class="m">${esc(who(r.phone))}</span>` : ''}`;
   const when = (r) => `<b>${esc(dm(r.day))}</b><span class="m">${esc(r.time)}</span><span class="m">#${esc(r.no)}</span>`;
-  const payment = (r) => `${esc(r.methodLabel)}<br><span class="chip ${CHIP[r.state]}">${esc(STATE_LABEL[r.state])}</span>`;
+  const payment = (r) => `${esc(r.methodLabel)}<br><span class="chip ${CHIP[r.state]}">${esc(STATE_LABEL[r.state])}</span>${r.advance > 0 ? `<span class="m">${rs(r.advance)} advance paid</span>` : ''}`;
 
   const rows = st.rows.map((r) => {
     const coupon = r.coupon ? `<span class="cp">${esc(r.coupon.code)} −₹${inr.format(r.coupon.off)}</span>` : '';
@@ -93,6 +93,11 @@ export function statementHtml(st, {
       ${showCosts ? `<tr><td>You paid the courier and rider</td><td>${rs(t.courier)}</td></tr>
       <tr class="sum"><td>${t.deliveryCharged >= t.courier ? 'Delivery earned you' : 'Delivery cost you'}</td><td>${rs(Math.abs(t.deliveryCharged - t.courier))}</td></tr>` : ''}
     </table>
+    ${t.advanceCount ? `<h4 class="gap">Advances</h4><table class="ledger">
+      <tr><td>Paid online before delivery (${t.advanceCount})</td><td>${rs(t.advances)}</td></tr>
+      ${t.refundedCount ? `<tr><td>Refunded to customers (${t.refundedCount})</td><td>−${rs(t.refunded)}</td></tr>` : ''}
+      ${t.keptCancelled ? `<tr class="sub"><td>kept from cancelled orders</td><td>${rs(t.keptCancelled)}</td></tr>` : ''}
+    </table>` : ''}
     <p class="note">${plural(t.customers, 'customer', 'customers')}${t.customers ? `, ${t.returning} of them bought before` : ''}.</p></div>`;
 
   const products = st.products.length ? `
@@ -111,14 +116,14 @@ export function statementHtml(st, {
     <table class="ot"><colgroup><col style="width:80px"><col style="width:150px"><col><col style="width:130px"><col style="width:80px"></colgroup>
       <thead><tr><th>Date</th><th>Customer</th><th>What happened</th><th>Payment</th><th class="n">Order value</th></tr></thead>
       <tbody>${odd.map((r) => `<tr><td><b>${esc(dm(r.day))}</b><span class="m">#${esc(r.no)}</span></td><td><b>${esc(r.name)}</b>${r.place ? `<span class="m">${esc(r.place)}</span>` : ''}</td>
-        <td>${r.kind === 'back' ? `The parcel came back to you${showCosts && r.courier ? `; courier ₹${inr.format(r.courier)}` : ''}` : 'Cancelled; not counted in sales'}</td>
+        <td>${r.kind === 'back' ? `The parcel came back to you${showCosts && r.courier ? `; courier ₹${inr.format(r.courier)}` : ''}${r.kept > 0 ? `; you kept the ${rs(r.kept)} advance` : ''}` : `Cancelled; not counted in sales${r.refunded > 0 ? `; ${rs(r.refunded)} advance refunded` : ''}${r.kept > 0 ? `; ${rs(r.kept)} advance kept` : ''}`}</td>
         <td>${esc(r.methodLabel)}</td><td class="n">${num(r.total)}</td></tr>`).join('')}</tbody></table>` : '';
 
   const notes = [
     showCosts && 'Product cost uses the cost prices saved in Products. Courier paid is what the courier charged for that parcel, else your delivery cost per order from Settings.',
     showCosts && t.courierGuessCount && '~ No courier charge was saved for this order, so your delivery cost per order from Settings is used.',
     showCosts && t.costMissingCount && `${plural(t.costMissingCount, 'order has', 'orders have')} a product with no cost price, so the profit shown is higher than it really is.`,
-    'Money received counts the orders paid so far. Cash on delivery counts when the parcel was delivered.',
+    `Money received counts the orders paid so far. Cash on delivery counts when the parcel was delivered.${t.advanceCount ? ' An advance counts when it was paid, also on a parcel that came back.' : ''}`,
   ].filter(Boolean).map((n) => `<span>${esc(n)}</span>`).join('');
 
   const showing = `Showing <b>${esc(payWord === 'All' ? 'every payment mode' : payWord)}</b>.`

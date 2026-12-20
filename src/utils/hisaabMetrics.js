@@ -14,7 +14,8 @@
  *
  *   sold        the order's total, buyer's delivery and COD fees included
  *   returns     the whole total, when the parcel came back: that money is
- *               not coming. The goods came back too, so...
+ *               not coming - less any advance the shop kept, which it has
+ *               (advance payment, part 3). The goods came back too, so...
  *   productCost ...is counted only on orders that did NOT come back
  *   courier     the courier charge saved at booking (shipping_cost), else the
  *               shop's flat "delivery cost per order" from Settings
@@ -43,6 +44,7 @@
 import { classifyOrder, paymentState, dayKeyInZone } from './commerceMetrics.js';
 import { unitCostForItem, hasAnyCost } from './variants.js';
 import { collectedChannel, KIND_LABEL } from './paymentsLedger.js';
+import { advancePaidPaise, advanceRefundedPaise, advanceKeptPaise } from './advanceMoney.js';
 
 /** The merchant's clock. Every day and month on this screen is theirs. */
 export const HISAAB_TZ = 'Asia/Kolkata';
@@ -188,6 +190,9 @@ export function productsByName(products) {
 export function orderEconomics(o, { byName, packagingCost = 0, deliveryCost = 0 }) {
   const total = paise(o?.total);
   const returned = paymentState(o) === 'written_off';
+  // A parcel that came back loses its total less the advance the shop kept.
+  const advanceKept = advanceKeptPaise(o);
+  const lost = returned ? total - advanceKept : 0;
   const charge = Number(o?.shipping_cost);
   const courier = Number.isFinite(charge) && charge > 0 ? paise(charge)
     : Number(deliveryCost) > 0 ? paise(deliveryCost) : 0;
@@ -212,9 +217,9 @@ export function orderEconomics(o, { byName, packagingCost = 0, deliveryCost = 0 
     }
   }
   return {
-    total, returned, courier, packing, productCost, unknownValue, unknownNames, lines, itemsValue,
+    total, returned, lost, advanceKept, courier, packing, productCost, unknownValue, unknownNames, lines, itemsValue,
     // What this order added to the month before the shop's own expenses.
-    contribution: total - (returned ? total : 0) - productCost - courier - packing,
+    contribution: total - lost - productCost - courier - packing,
   };
 }
 
@@ -242,7 +247,7 @@ function monthBook({ orders, expenses, month, cutoffDay, ctx, timeZone }) {
     const e = orderEconomics(o, ctx);
     book.soldCount += 1;
     book.sold += e.total;
-    if (e.returned) { book.returns += e.total; book.returnedCount += 1; }
+    if (e.returned) { book.returns += e.lost; book.returnedCount += 1; }
     book.productCost += e.productCost;
     book.courier += e.courier;
     if (e.courier > 0) book.courierCount += 1;
@@ -437,7 +442,7 @@ export function buildProductProfit({
       r.buyerPays += share * e.total;
       r.courier += share * e.courier;
       r.packing += share * e.packing;
-      if (e.returned) { r.returns += share * e.total; r.returnedUnits += l.qty; } else if (l.cost == null) r.costKnown = false;
+      if (e.returned) { r.returns += share * e.lost; r.returnedUnits += l.qty; } else if (l.cost == null) r.costKnown = false;
       else r.productCost += l.cost;
       acc.set(l.name, r);
     }
@@ -544,13 +549,38 @@ export function buildDayBook({
   const inMonth = (key) => key && key.slice(0, 7) === m && key <= lastKey;
 
   for (const o of Array.isArray(orders) ? orders : []) {
-    if (classifyOrder(o) !== 'sale') continue;
+    const kind = classifyOrder(o);
+    // Advance payment, part 3: an advance is money in on the day it was paid,
+    // and a refund money out on the day it went back, whatever became of the
+    // order - a cancelled order's kept advance is the shop's money too.
+    if (kind !== 'abandoned') {
+      const paidAdvance = advancePaidPaise(o);
+      const at = Date.parse(o?.advance_paid_at);
+      const key = paidAdvance > 0 && o?.advance_paid_at ? dayKeyInZone(at, timeZone) : null;
+      if (inMonth(key)) {
+        const d = dayOf(key);
+        d.in += paidAdvance;
+        d.entries.push({ kind: 'in', at, amount: rupees(paidAdvance), label: KIND_LABEL.advance,
+          who: o.customer_name || 'Customer', orderId: o.id });
+      }
+      const refunded = advanceRefundedPaise(o);
+      const rat = Date.parse(o?.advance_refunded_at);
+      const rkey = refunded > 0 && o?.advance_refunded_at ? dayKeyInZone(rat, timeZone) : null;
+      if (inMonth(rkey)) {
+        const d = dayOf(rkey);
+        d.out += refunded;
+        d.entries.push({ kind: 'refund', at: rat, amount: rupees(refunded), label: 'Advance refunded',
+          who: o.customer_name || 'Customer', orderId: o.id });
+      }
+    }
+    if (kind !== 'sale') continue;
     if (paymentState(o) === 'collected' && o?.paid_at) {
       const t = Date.parse(o.paid_at);
       const key = dayKeyInZone(t, timeZone);
       if (inMonth(key)) {
         const d = dayOf(key);
-        const amount = paise(o.total);
+        // With an advance, only the rest came in that day.
+        const amount = Math.max(0, paise(o.total) - advanceKeptPaise(o));
         d.in += amount;
         d.entries.push({ kind: 'in', at: t, amount: rupees(amount), label: KIND_LABEL[collectedChannel(o)] || 'Paid',
           who: o.customer_name || 'Customer', orderId: o.id });
@@ -577,8 +607,9 @@ export function buildDayBook({
     if (d.courier.count) counted.push({ kind: 'counted', label: `Courier and delivery, ${d.courier.count} ${d.courier.count === 1 ? 'order' : 'orders'}`, amount: rupees(d.courier.amount) });
     if (d.packing.count) counted.push({ kind: 'counted', label: `Packing, ${d.packing.count} ${d.packing.count === 1 ? 'order' : 'orders'}`, amount: rupees(d.packing.amount) });
     const ins = d.entries.filter((x) => x.kind === 'in').sort((a, b) => b.at - a.at);
+    const refunds = d.entries.filter((x) => x.kind === 'refund').sort((a, b) => b.at - a.at);
     const outs = d.entries.filter((x) => x.kind === 'expense');
-    return { key: d.key, in: rupees(d.in), out: rupees(d.out), net: rupees(d.in - d.out), entries: [...ins, ...outs, ...counted] };
+    return { key: d.key, in: rupees(d.in), out: rupees(d.out), net: rupees(d.in - d.out), entries: [...ins, ...refunds, ...outs, ...counted] };
   });
 }
 
@@ -636,7 +667,8 @@ export function hisaabCsv({ hisaab, orders = [], expenses = [], timeZone = HISAA
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   for (const { o, key } of sales) {
     lines.push([key, 'Sale', `Order from ${o.customer_name || 'Customer'}`,
-      lower(o.payment_method) === 'online' ? 'Online' : 'Cash on delivery',
+      lower(o.payment_method) === 'online' ? 'Online'
+        : advanceKeptPaise(o) > 0 ? `Cash on delivery, ${rupees(advanceKeptPaise(o)).toFixed(2)} advance paid online` : 'Cash on delivery',
       STATE_WORD[paymentState(o)] || '', rupees(paise(o.total)).toFixed(2)].map(cell).join(','));
   }
   for (const x of expenseOccurrences(expenses, m)) {

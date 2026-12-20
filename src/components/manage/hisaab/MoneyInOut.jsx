@@ -140,10 +140,10 @@ export default function MoneyInOut({
                         ) : (
                           <div key={`${x.kind}-${i}`} className="flex items-center justify-between gap-3 py-2.5">
                             <span className="min-w-0">
-                              <span className="block text-sm text-gray-900 truncate">{x.kind === 'in' ? x.who : x.label}</span>
-                              <span className="block text-xs text-gray-500">{x.kind === 'in' ? `${time(x.at)} · ${x.label}` : 'counted for you'}</span>
+                              <span className="block text-sm text-gray-900 truncate">{x.kind === 'in' || x.kind === 'refund' ? x.who : x.label}</span>
+                              <span className="block text-xs text-gray-500">{x.kind === 'in' || x.kind === 'refund' ? `${time(x.at)} · ${x.label}` : 'counted for you'}</span>
                             </span>
-                            <b className={`text-sm tabular-nums flex-shrink-0 ${x.kind === 'in' ? 'text-emerald-700' : 'text-gray-600'}`}>
+                            <b className={`text-sm tabular-nums flex-shrink-0 ${x.kind === 'in' ? 'text-emerald-700' : x.kind === 'refund' ? 'text-rose-800' : 'text-gray-600'}`}>
                               {x.kind === 'in' ? '+' : '−'} {rs(x.amount)}
                             </b>
                           </div>
