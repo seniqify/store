@@ -138,7 +138,12 @@
   .animate-pl-float      { animation: pl-float 6s ease-in-out infinite; }
   .animate-pl-float-slow { animation: pl-float-slow 8s ease-in-out infinite; }
   .animate-pl-blob       { animation: pl-blob 16s ease-in-out infinite; }
-  .animate-pl-fade-up    { animation: pl-fade-up 0.7s ease-out both; }
+  /* `backwards`, never `both`: an animation that keeps holding a transform after
+     it ends turns the element into the frame for every `position: fixed` child.
+     Pop-ups opened inside a dashboard section were then laid out against the
+     section, not the screen: Take an order (Manage > Tables) had its Send
+     button hundreds of px below a phone's screen. */
+  .animate-pl-fade-up    { animation: pl-fade-up 0.7s ease-out backwards; }
   .animate-pl-marquee    { animation: pl-marquee 30s linear infinite; }
   .animate-pl-pop        { animation: pl-pop 0.5s ease-out 0.8s both; }
   .animate-pl-confetti   { animation: pl-confetti 3.5s linear forwards; }
