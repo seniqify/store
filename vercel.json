@@ -7,6 +7,7 @@
     "api/domains/manage.js": { "maxDuration": 60 },
     "api/domains/reconcile.js": { "maxDuration": 60 },
     "api/bill-read.js": { "maxDuration": 60 },
+    "api/menu-names.js": { "maxDuration": 120 },
     "api/render.js": { "includeFiles": "dist/index.html" }
   },
   "crons": [

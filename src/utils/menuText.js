@@ -1,0 +1,305 @@
+// The guest's table page in six languages, and the dish names that go with it.
+// PURE (no React, no network): shared by the table page, the kitchen, Manage ›
+// Menu › Menu languages and api/menu-names.js. Approved mockup: design canvas
+// Qf2yCb3EiepaobRhxrSNim (2026-12-21).
+//
+// Every language has every key: tests/menu-languages.test.mjs checks that, and
+// that {placeholders} match. Plain spoken words, never a word-by-word
+// translation; place names stay outside sentences so no grammar bends them.
+
+export const LANGS = [
+  { code: 'mr', name: 'मराठी', en: 'Marathi', script: /[\u0900-\u097F]/, font: 'Anek Devanagari' },
+  { code: 'hi', name: 'हिन्दी', en: 'Hindi', script: /[\u0900-\u097F]/, font: 'Anek Devanagari' },
+  { code: 'kn', name: 'ಕನ್ನಡ', en: 'Kannada', script: /[\u0C80-\u0CFF]/, font: 'Anek Kannada' },
+  { code: 'te', name: 'తెలుగు', en: 'Telugu', script: /[\u0C00-\u0C7F]/, font: 'Anek Telugu' },
+  { code: 'ta', name: 'தமிழ்', en: 'Tamil', script: /[\u0B80-\u0BFF]/, font: 'Anek Tamil' },
+  { code: 'en', name: 'English', en: 'English', script: /[A-Za-z]/, font: 'Anek Latin' },
+];
+const CODES = LANGS.map((l) => l.code);
+export const langInfo = (code) => LANGS.find((l) => l.code === code) || LANGS[LANGS.length - 1];
+
+/** The languages a restaurant shows its guests: its own choice, or all six. */
+export function shopLangs(config) {
+  const picked = Array.isArray(config?.menuLangs) ? CODES.filter((c) => config.menuLangs.includes(c)) : [];
+  return picked.length ? picked : CODES;
+}
+
+/** The Google Fonts stylesheet for one language (Latin always comes with it, for ₹ and digits). */
+export function fontHref(code) {
+  const families = [...new Set(['Anek Latin', langInfo(code).font])];
+  return `https://fonts.googleapis.com/css2?${families.map((f) => `family=${f.replace(/ /g, '+')}:wdth,wght@75..125,400..800`).join('&')}&display=swap`;
+}
+export const GUEST_FONT = "'Anek Latin', 'Anek Devanagari', 'Anek Kannada', 'Anek Telugu', 'Anek Tamil', system-ui, sans-serif";
+
+// ── What a guest can ask for one dish ────────────────────────────────────────
+// Taps, never typing, so a guest who reads Tamil is understood by a kitchen that
+// reads Marathi. The same five words as dine_price_items (hotel-asks-forward.sql).
+export const ASKS = ['less_spicy', 'extra_spicy', 'no_onion', 'no_garlic', 'jain'];
+
+const NO_SPICE_KIND = /drink|beverage|juice|shake|mocktail|\btea\b|coffee|dessert|sweet|ice ?cream|kulfi|cake|pastr|bread|\broti|\bnaan|\bpaan|पेय|ज्यूस|चहा|गोड|मिठाई|रोटी|नान/i;
+const NO_SPICE_DISH = /\b(roti|naan|nan|chapati|phulka|bhakri|kulcha|lassi|chaas|chhaas|buttermilk|juice|soda|water|tea|chai|coffee|milkshake|shake|ice ?cream|kulfi|jamun|halwa|kheer|shrikhand|basundi|rasmalai|tiramisu|brownie|cake|papad|curd|dahi)\b/i;
+
+/** Would a guest choose how spicy this dish is? A guess from its category and name. */
+export function spiceGuess(p, category) {
+  return !NO_SPICE_KIND.test(`${category?.label || category?.name || ''} ${category?.id || ''}`) && !NO_SPICE_DISH.test(String(p?.name || ''));
+}
+
+/**
+ * What the dish page offers for a dish: { spice, words }. Nothing for drinks,
+ * sweets and breads; no "Jain" on a dish with meat or egg. The owner's switch
+ * on the dish (askKitchen true or false) wins over the guess.
+ */
+export function asksFor(p, category) {
+  const on = typeof p?.askKitchen === 'boolean' ? p.askKitchen : spiceGuess(p, category);
+  if (!on) return { spice: false, words: [] };
+  const meat = p?.foodType === 'nonveg' || p?.foodType === 'egg';
+  return { spice: true, words: meat ? ['no_onion', 'no_garlic'] : ['no_onion', 'no_garlic', 'jain'] };
+}
+
+/** Known asks only, in one fixed order, so the same wish is always the same cart line. */
+export const cleanAsks = (asks) => ASKS.filter((a) => Array.isArray(asks) && asks.includes(a));
+
+/** "Less spicy · No onion" in a language. */
+export function askWords(asks, code = 'en') {
+  const t = TEXT[code] || TEXT.en;
+  return cleanAsks(asks).map((a) => t.ask[a]).join(' · ');
+}
+
+// ── Names in the guest's language ────────────────────────────────────────────
+// A dish or a category keeps them as `names`: { src, mr, hi, kn, te, ta, en?, ok }.
+// `src` is the name they were written from: rename the dish and the old ones are
+// not shown (nobody should read "Paneer Tikka" over a changed dish). A dish also
+// keeps `about`, its description, the same way.
+const same = (a, b) => String(a || '').trim() === String(b || '').trim();
+const pick = (box, original, code) => (box && same(box.src, original) && String(box[code] || '').trim()) || String(original || '');
+const labelOf = (x) => x?.label || x?.name || '';
+
+export const dishName = (p, code) => pick(p?.names, p?.name, code);
+export const dishAbout = (p, code) => pick(p?.about, p?.description, code);
+export const catName = (c, code) => pick(c?.names, labelOf(c), code);
+
+/** Has this dish or category up-to-date names for these languages? (English needs none.) */
+export function hasNames(x, codes = CODES) {
+  return Boolean(x?.names) && same(x.names.src, labelOf(x)) && codes.every((c) => c === 'en' || String(x.names[c] || '').trim());
+}
+export const namesChecked = (x, codes = CODES) => hasNames(x, codes) && x.names.ok === true;
+
+/** Does a dish match what the guest typed, in any language? */
+export function dishMatches(p, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  return [p?.name, p?.description, ...CODES.flatMap((c) => [dishName(p, c), dishAbout(p, c)])]
+    .some((w) => String(w || '').toLowerCase().includes(q));
+}
+
+// ── What people order most ───────────────────────────────────────────────────
+const OWNER_SAYS = /best ?seller|most ordered|popular|chef'?s special|must try/i;
+/**
+ * The dishes to put forward: the most sold first (from real orders, 5 or more),
+ * then the ones the owner labelled. `real` says whether the list may be called
+ * "most ordered"; with nothing to go on it is simply "from our menu".
+ */
+export function popularDishes(products = [], soldOf = () => 0, max = 8) {
+  const list = products.filter((p) => p && p.name && p.image);
+  const sold = list.map((p) => [p, Number(soldOf(p)) || 0]).filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+  const said = list.filter((p) => OWNER_SAYS.test(String(p.badge || '')) && !sold.includes(p));
+  const top = [...sold, ...said].slice(0, max);
+  if (top.length >= 2) return { real: true, dishes: top };
+  const seen = new Set(top.map((p) => p.category));
+  const rest = list.filter((p) => !top.includes(p) && !seen.has(p.category) && seen.add(p.category));
+  return { real: false, dishes: [...top, ...rest].slice(0, 6) };
+}
+
+/** Fills {name} style gaps. */
+export const fill = (s, vars = {}) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => (vars[k] == null ? '' : String(vars[k])));
+
+/** "Table 5" / "Room 101" in the guest's language. */
+export const placeText = (t, place) => fill(place?.kind === 'room' ? t.room : t.table, { n: place?.label });
+
+/** The owner's label on a photo ("New", "Bestseller") in the guest's language. */
+export function badgeText(badge, t) {
+  const b = String(badge || '').trim();
+  if (!b) return '';
+  if (/best ?seller|most ordered/i.test(b)) return t.most;
+  if (/^new$/i.test(b)) return t.fresh;
+  if (/^limited( stock)?$/i.test(b)) return t.limited;
+  return b;
+}
+
+// Everyday option words. Anything else stays as the owner typed it.
+const WORDS = {
+  half: ['हाफ', 'हाफ़', 'ಹಾಫ್', 'హాఫ్', 'ஹாஃப்'],
+  full: ['फुल', 'फुल', 'ಫುಲ್', 'ఫుల్', 'ஃபுல்'],
+  quarter: ['क्वार्टर', 'क्वार्टर', 'ಕ್ವಾರ್ಟರ್', 'క్వార్టర్', 'குவார்ட்டர்'],
+  small: ['लहान', 'छोटा', 'ಸಣ್ಣ', 'చిన్న', 'சிறியது'],
+  medium: ['मध्यम', 'मीडियम', 'ಮಧ್ಯಮ', 'మీడియం', 'மீடியம்'],
+  large: ['मोठा', 'बड़ा', 'ದೊಡ್ಡ', 'పెద్ద', 'பெரியது'],
+  regular: ['रेग्युलर', 'रेगुलर', 'ರೆಗ್ಯುಲರ್', 'రెగ్యులర్', 'ரெகுலர்'],
+  size: ['साइज', 'साइज़', 'ಸೈಜ್', 'సైజ్', 'சைஸ்'],
+  portion: ['पोर्शन', 'पोर्शन', 'ಪೋರ್ಷನ್', 'పోర్షన్', 'போர்ஷன்'],
+  plate: ['प्लेट', 'प्लेट', 'ಪ್ಲೇಟ್', 'ప్లేట్', 'பிளேட்'],
+};
+export function optionWord(word, code) {
+  const row = WORDS[String(word || '').trim().toLowerCase()];
+  const at = ['mr', 'hi', 'kn', 'te', 'ta'].indexOf(code);
+  return (row && at >= 0 && row[at]) || String(word || '');
+}
+/** "Half, Boneless" as the kitchen has it, word by word in the guest's language. */
+export const optionLine = (line, code) => String(line || '').split(', ').filter(Boolean).map((w) => optionWord(w, code)).join(', ');
+
+/**
+ * What the database said, in the guest's language. It answers in English, with
+ * the dish by its own name; an English guest reads it as it is.
+ */
+export function serverText(message, code, products = []) {
+  const m = String(message || '');
+  if (code === 'en') return m || TEXT.en.eOther;
+  const t = TEXT[code] || TEXT.en;
+  const dish = (name) => { const p = products.find((x) => x?.name === name); return p ? dishName(p, code) : name; };
+  const out = /^(.+?) (?:is not available right now|is sold out|has no price on the menu)\.$/.exec(m) || /^That option of (.+) is not available any more\.$/.exec(m);
+  if (out) return fill(t.eOut, { name: dish(out[1]) });
+  if (/no longer on the menu/i.test(m)) return t.eGone;
+  if (/just sent/i.test(m)) return t.eWait;
+  if (/Too many dishes|must be 1 to 50/i.test(m)) return t.eMany;
+  if (/type your name/i.test(m)) return t.needName;
+  if (/WhatsApp number/i.test(m)) return t.needPhone;
+  if (/waiter has not seen/i.test(m)) return t.heldPay;
+  if (/ask a waiter|not valid|not taking table orders|no open bill|pay at the counter/i.test(m)) return t.eAsk;
+  return t.eOther;
+}
+
+// ── The words ────────────────────────────────────────────────────────────────
+export const TEXT = {
+  en: {
+    lang: 'English', pickLang: 'Choose your language', pickHint: 'You can change it any time from the top of the menu.', changeLang: 'Change language',
+    back: 'Back', fewer: 'One less', moreOne: 'One more',
+    table: 'Table {n}', room: 'Room {n}', welcome: 'Welcome', homeLine: 'Order from your phone. Pay at the end.', openMenu: 'See the menu',
+    callWaiter: 'Call a waiter', waiterOn: 'A waiter is coming', popular: 'Most ordered here', fromMenu: 'From our menu', soFar: 'Orders so far', paidSee: 'Paid {amt}. See your bill.',
+    menu: 'Menu', search: 'Find a dish', clear: 'Clear', veg: 'Veg', most: 'Most ordered', fresh: 'New', limited: 'Limited stock', dish1: 'dish', dishN: 'dishes', seeOrder: 'See order', soldOut: 'Sold out', from: 'from {amt}', noMatch: 'No such dish found.', other: 'More',
+    allergy: 'Allergic to something? Tell a waiter.', gstBefore: '{n}% GST is extra.',
+    add: 'Add to order', spice: 'How spicy?', spices: ['Less', 'Medium', 'Extra'], askTitle: 'Tell the kitchen',
+    ask: { less_spicy: 'Less spicy', extra_spicy: 'Extra spicy', no_onion: 'No onion', no_garlic: 'No garlic', jain: 'Jain' },
+    yourOrder: 'Your order', addMore: 'Add more dishes', nothing: 'Nothing added yet.', noteTitle: 'Anything else to tell the kitchen?', notePh: 'Write it here (optional)',
+    billWa: 'Your bill comes on WhatsApp', billWaSub: 'We ask only once. Everyone here can order more; it all goes on one bill.', name: 'Your name', phone: 'WhatsApp number', needName: 'Please type your name.', needPhone: 'Please type a 10-digit WhatsApp number.',
+    total: 'Total', gst: 'GST extra', send: 'Send to the kitchen', sending: 'Sending…', payEnd: 'The kitchen starts as soon as you send. You pay at the end.',
+    sentTitle: 'Your order is in the kitchen', cookTitle: 'Your food is being cooked', readyTitle: 'Your food is ready', servedTitle: 'Everything is served', servedSub: 'Enjoy your meal. Pay whenever you are ready.', heldTitle: 'A waiter will confirm your order', heldSub: 'It goes to the kitchen after that.', selfUpdate: 'This page updates by itself.',
+    orderNo: 'Order number', steps: ['Received', 'Cooking', 'Ready'], st: { held: 'Waiting for a waiter', new: 'Received', cooking: 'Cooking', ready: 'Ready', served: 'Served', cancelled: 'Cancelled' },
+    byWaiter: 'taken by the waiter', note: 'Note', orderMore: 'Order more', bill: 'See the bill', billSoFar: 'Bill so far',
+    billTitle: 'Bill', billNo: 'Bill no.', subtotal: 'Subtotal', tip: 'Tip for the staff', noTip: 'No tip', optional: 'optional', payWith: 'How will you pay?', payHere: 'Pay now from this phone', payHereSub: 'UPI (Google Pay, PhonePe, Paytm) or card', payCounter: 'Pay at the counter', payCounterSub: 'Cash or UPI',
+    payVia: "Online payments go straight to the restaurant's own account, through Razorpay.", payBtn: 'Pay {amt}', opening: 'Opening…', heldPay: 'A waiter has not confirmed your last order yet. Please wait a moment.', told: 'The counter knows. Your bill link comes here once they mark it paid.', willCounter: 'I will pay at the counter', waitCounter: 'Waiting for the counter…', payFail: 'Could not start the payment. Please try again.',
+    paidAmt: 'Paid {amt}', thanks: 'Thank you', comeAgain: 'Please come again.', by: { online: 'Online', cash: 'Cash', upi: 'UPI', card: 'Card' }, yourBill: 'Your bill', yourBillSub: 'Open, save or print it', howMeal: 'How was your meal?', reviewHelps: 'Your Google review helps a small restaurant a lot.', stars: '{n} stars on Google', writeReview: 'Write a Google review', atHome: 'Craving it at home?', atHomeSub: 'Order delivery or takeaway',
+    rate: 'Rate us on Google', rateSub: 'Opens our Google review page', follow: 'Follow @{h}', followSub: 'New dishes and offers on Instagram', wifi: 'Free Wi-Fi: {n}', wifiPass: 'Password: {p}',
+    p1t: 'This table link is not complete', p1x: 'Tap the card on your table again, or ask a waiter for the menu.', p2t: 'Restaurant not found', p2x: 'This link does not open a restaurant on PocketLink. Please ask a waiter.', p3t: 'This table link is not working', p3x: 'Please ask a waiter. They can take your order or give you a new card.',
+    eGone: 'A dish is no longer on the menu. Please check your order.', eOut: '{name} is not available now.', eWait: 'Your order was just sent. Wait a few seconds to send more.', eMany: 'Too many dishes in one order. Send it in two parts.', eAsk: 'Please ask a waiter.', eOther: 'Something went wrong. Please try again.',
+  },
+  mr: {
+    lang: 'मराठी', pickLang: 'भाषा निवडा', pickHint: 'मेनूच्या वर भाषा कधीही बदलता येते.', changeLang: 'भाषा बदला',
+    back: 'मागे', fewer: 'एक कमी', moreOne: 'एक जास्त',
+    table: 'टेबल {n}', room: 'रूम {n}', welcome: 'स्वागत आहे', homeLine: 'फोनवरून ऑर्डर करा. पैसे शेवटी द्या.', openMenu: 'मेनू बघा',
+    callWaiter: 'वेटरला बोलवा', waiterOn: 'वेटर येत आहे', popular: 'इथे सर्वात जास्त मागवतात', fromMenu: 'आमच्या मेनूमधून', soFar: 'आतापर्यंतची ऑर्डर', paidSee: '{amt} मिळाले. बिल बघा.',
+    menu: 'मेनू', search: 'पदार्थ शोधा', clear: 'पुसा', veg: 'व्हेज', most: 'सर्वात जास्त मागणी', fresh: 'नवीन', limited: 'थोडेच शिल्लक', dish1: 'पदार्थ', dishN: 'पदार्थ', seeOrder: 'ऑर्डर बघा', soldOut: 'संपले', from: '{amt} पासून', noMatch: 'असा पदार्थ सापडला नाही.', other: 'इतर',
+    allergy: 'कशाची ॲलर्जी असेल तर वेटरला सांगा.', gstBefore: '{n}% GST वेगळा लागेल.',
+    add: 'ऑर्डरमध्ये घ्या', spice: 'तिखट किती हवे?', spices: ['कमी', 'मध्यम', 'जास्त'], askTitle: 'किचनला सांगा',
+    ask: { less_spicy: 'कमी तिखट', extra_spicy: 'जास्त तिखट', no_onion: 'कांदा नको', no_garlic: 'लसूण नको', jain: 'जैन' },
+    yourOrder: 'तुमची ऑर्डर', addMore: 'आणखी पदार्थ घ्या', nothing: 'अजून काही घेतले नाही.', noteTitle: 'किचनला आणखी काही सांगायचे आहे?', notePh: 'इथे लिहा (गरज असल्यास)',
+    billWa: 'बिल व्हॉट्सॲपवर येईल', billWaSub: 'हे एकदाच विचारतो. इथले सगळे आणखी मागवू शकतात; बिल एकच येईल.', name: 'तुमचे नाव', phone: 'व्हॉट्सॲप नंबर', needName: 'कृपया तुमचे नाव लिहा.', needPhone: '10 अंकी व्हॉट्सॲप नंबर लिहा.',
+    total: 'एकूण', gst: 'GST वेगळा', send: 'किचनला पाठवा', sending: 'पाठवत आहे…', payEnd: 'पाठवताच किचन सुरू होते. पैसे शेवटी द्या.',
+    sentTitle: 'तुमची ऑर्डर किचनमध्ये पोहोचली', cookTitle: 'तुमचे जेवण बनत आहे', readyTitle: 'तुमचे जेवण तयार आहे', servedTitle: 'सगळे पदार्थ आले', servedSub: 'आरामात जेवा. झाले की पैसे द्या.', heldTitle: 'वेटर तुमची ऑर्डर पक्की करतील', heldSub: 'त्यानंतर ती किचनमध्ये जाईल.', selfUpdate: 'हे पान आपोआप बदलते.',
+    orderNo: 'ऑर्डर नंबर', steps: ['मिळाली', 'बनत आहे', 'तयार'], st: { held: 'वेटरची वाट', new: 'मिळाली', cooking: 'बनत आहे', ready: 'तयार', served: 'वाढले', cancelled: 'रद्द' },
+    byWaiter: 'वेटरने घेतली', note: 'सूचना', orderMore: 'आणखी मागवा', bill: 'बिल बघा', billSoFar: 'आतापर्यंतचे बिल',
+    billTitle: 'बिल', billNo: 'बिल नं.', subtotal: 'पदार्थांची रक्कम', tip: 'स्टाफसाठी टिप', noTip: 'टिप नाही', optional: 'इच्छा असल्यास', payWith: 'पैसे कसे देणार?', payHere: 'आत्ता या फोनवरून द्या', payHereSub: 'UPI (Google Pay, PhonePe, Paytm) किंवा कार्ड', payCounter: 'काउंटरवर द्या', payCounterSub: 'रोख किंवा UPI',
+    payVia: 'ऑनलाइन पैसे Razorpay मधून थेट रेस्टॉरंटच्या खात्यात जातात.', payBtn: '{amt} द्या', opening: 'उघडत आहे…', heldPay: 'वेटरने तुमची शेवटची ऑर्डर अजून पक्की केली नाही. थोडे थांबा.', told: 'काउंटरला कळवले आहे. पैसे मिळाले की बिलाची लिंक इथे येईल.', willCounter: 'मी काउंटरवर पैसे देईन', waitCounter: 'काउंटरची वाट बघत आहे…', payFail: 'पेमेंट सुरू झाले नाही. पुन्हा प्रयत्न करा.',
+    paidAmt: '{amt} मिळाले', thanks: 'धन्यवाद', comeAgain: 'पुन्हा नक्की या.', by: { online: 'ऑनलाइन', cash: 'रोख', upi: 'UPI', card: 'कार्ड' }, yourBill: 'तुमचे बिल', yourBillSub: 'उघडा, सेव्ह करा किंवा प्रिंट करा', howMeal: 'जेवण कसे होते?', reviewHelps: 'तुमचा Google रिव्ह्यू लहान रेस्टॉरंटला खूप मदत करतो.', stars: 'Google वर {n} स्टार', writeReview: 'Google रिव्ह्यू लिहा', atHome: 'घरी मागवायचे आहे?', atHomeSub: 'डिलिव्हरी किंवा पार्सल मागवा',
+    rate: 'Google वर रेटिंग द्या', rateSub: 'आमचे Google पान उघडते', follow: '@{h} ला फॉलो करा', followSub: 'Instagram वर नवीन पदार्थ आणि ऑफर', wifi: 'फ्री Wi-Fi: {n}', wifiPass: 'पासवर्ड: {p}',
+    p1t: 'ही लिंक पूर्ण नाही', p1x: 'टेबलवरील कार्ड पुन्हा टॅप करा किंवा वेटरला सांगा.', p2t: 'रेस्टॉरंट सापडले नाही', p2x: 'या लिंकवर रेस्टॉरंट उघडत नाही. कृपया वेटरला सांगा.', p3t: 'ही लिंक चालत नाही', p3x: 'कृपया वेटरला सांगा. ते तुमची ऑर्डर घेतील किंवा नवीन कार्ड देतील.',
+    eGone: 'एक पदार्थ आता मेनूमध्ये नाही. ऑर्डर तपासा.', eOut: '{name} आत्ता उपलब्ध नाही.', eWait: 'ऑर्डर आत्ताच पाठवली आहे. काही सेकंद थांबा.', eMany: 'एका ऑर्डरमध्ये खूप पदार्थ आहेत. दोन वेळा पाठवा.', eAsk: 'कृपया वेटरला सांगा.', eOther: 'काहीतरी चुकले. पुन्हा प्रयत्न करा.',
+  },
+  hi: {
+    lang: 'हिन्दी', pickLang: 'भाषा चुनें', pickHint: 'मेनू के ऊपर से भाषा कभी भी बदल सकते हैं।', changeLang: 'भाषा बदलें',
+    back: 'पीछे', fewer: 'एक कम', moreOne: 'एक और',
+    table: 'टेबल {n}', room: 'रूम {n}', welcome: 'स्वागत है', homeLine: 'फ़ोन से ऑर्डर करें। पैसे आख़िर में दें।', openMenu: 'मेनू देखें',
+    callWaiter: 'वेटर को बुलाएँ', waiterOn: 'वेटर आ रहा है', popular: 'यहाँ सबसे ज़्यादा मँगाते हैं', fromMenu: 'हमारे मेनू से', soFar: 'अब तक का ऑर्डर', paidSee: '{amt} मिल गए। बिल देखें।',
+    menu: 'मेनू', search: 'डिश खोजें', clear: 'मिटाएँ', veg: 'वेज', most: 'सबसे ज़्यादा माँग', fresh: 'नया', limited: 'थोड़ा ही बचा है', dish1: 'डिश', dishN: 'डिश', seeOrder: 'ऑर्डर देखें', soldOut: 'ख़त्म', from: '{amt} से', noMatch: 'ऐसी कोई डिश नहीं मिली।', other: 'अन्य',
+    allergy: 'किसी चीज़ से एलर्जी हो तो वेटर को बताएँ।', gstBefore: '{n}% GST अलग से लगेगा।',
+    add: 'ऑर्डर में जोड़ें', spice: 'तीखा कितना चाहिए?', spices: ['कम', 'मीडियम', 'ज़्यादा'], askTitle: 'किचन को बताएँ',
+    ask: { less_spicy: 'कम तीखा', extra_spicy: 'ज़्यादा तीखा', no_onion: 'प्याज़ नहीं', no_garlic: 'लहसुन नहीं', jain: 'जैन' },
+    yourOrder: 'आपका ऑर्डर', addMore: 'और डिश जोड़ें', nothing: 'अभी कुछ नहीं जोड़ा।', noteTitle: 'किचन को और कुछ बताना है?', notePh: 'यहाँ लिखें (ज़रूरी नहीं)',
+    billWa: 'बिल WhatsApp पर आएगा', billWaSub: 'यह एक ही बार पूछते हैं। यहाँ सब लोग और मँगा सकते हैं; बिल एक ही आएगा।', name: 'आपका नाम', phone: 'WhatsApp नंबर', needName: 'कृपया अपना नाम लिखें।', needPhone: '10 अंकों का WhatsApp नंबर लिखें।',
+    total: 'कुल', gst: 'GST अलग', send: 'किचन में भेजें', sending: 'भेज रहे हैं…', payEnd: 'भेजते ही किचन बनाना शुरू कर देता है। पैसे आख़िर में दें।',
+    sentTitle: 'आपका ऑर्डर किचन में पहुँच गया', cookTitle: 'आपका खाना बन रहा है', readyTitle: 'आपका खाना तैयार है', servedTitle: 'सारी डिश आ गईं', servedSub: 'आराम से खाइए। जब चाहें पैसे दें।', heldTitle: 'वेटर आपका ऑर्डर पक्का करेंगे', heldSub: 'उसके बाद वह किचन में जाएगा।', selfUpdate: 'यह पेज अपने आप बदलता है।',
+    orderNo: 'ऑर्डर नंबर', steps: ['मिल गया', 'बन रहा है', 'तैयार'], st: { held: 'वेटर का इंतज़ार', new: 'मिल गया', cooking: 'बन रहा है', ready: 'तैयार', served: 'परोसा गया', cancelled: 'रद्द' },
+    byWaiter: 'वेटर ने लिया', note: 'सूचना', orderMore: 'और मँगाएँ', bill: 'बिल देखें', billSoFar: 'अब तक का बिल',
+    billTitle: 'बिल', billNo: 'बिल नं.', subtotal: 'खाने की रकम', tip: 'स्टाफ़ के लिए टिप', noTip: 'टिप नहीं', optional: 'अगर चाहें', payWith: 'पैसे कैसे देंगे?', payHere: 'अभी इसी फ़ोन से दें', payHereSub: 'UPI (Google Pay, PhonePe, Paytm) या कार्ड', payCounter: 'काउंटर पर दें', payCounterSub: 'नकद या UPI',
+    payVia: 'ऑनलाइन पैसे Razorpay से सीधे रेस्टोरेंट के खाते में जाते हैं।', payBtn: '{amt} दें', opening: 'खुल रहा है…', heldPay: 'वेटर ने आपका आख़िरी ऑर्डर अभी पक्का नहीं किया है। थोड़ा रुकिए।', told: 'काउंटर को बता दिया है। पैसे मिलते ही बिल का लिंक यहाँ आएगा।', willCounter: 'काउंटर पर पैसे देने हैं', waitCounter: 'काउंटर का इंतज़ार…', payFail: 'पेमेंट शुरू नहीं हुआ। फिर से कोशिश करें।',
+    paidAmt: '{amt} मिल गए', thanks: 'धन्यवाद', comeAgain: 'फिर ज़रूर आइए।', by: { online: 'ऑनलाइन', cash: 'नकद', upi: 'UPI', card: 'कार्ड' }, yourBill: 'आपका बिल', yourBillSub: 'खोलें, सेव करें या प्रिंट करें', howMeal: 'खाना कैसा लगा?', reviewHelps: 'आपका Google रिव्यू एक छोटे रेस्टोरेंट की बहुत मदद करता है।', stars: 'Google पर {n} स्टार', writeReview: 'Google रिव्यू लिखें', atHome: 'घर पर मँगाना है?', atHomeSub: 'डिलीवरी या पार्सल मँगाएँ',
+    rate: 'Google पर रेटिंग दें', rateSub: 'हमारा Google पेज खुलता है', follow: '@{h} को फ़ॉलो करें', followSub: 'Instagram पर नई डिश और ऑफ़र', wifi: 'फ़्री Wi-Fi: {n}', wifiPass: 'पासवर्ड: {p}',
+    p1t: 'यह लिंक पूरा नहीं है', p1x: 'टेबल का कार्ड फिर से टैप करें या वेटर को बताएँ।', p2t: 'रेस्टोरेंट नहीं मिला', p2x: 'इस लिंक पर कोई रेस्टोरेंट नहीं खुलता। कृपया वेटर को बताएँ।', p3t: 'यह लिंक काम नहीं कर रहा', p3x: 'कृपया वेटर को बताएँ। वे आपका ऑर्डर लेंगे या नया कार्ड देंगे।',
+    eGone: 'एक डिश अब मेनू में नहीं है। अपना ऑर्डर देख लें।', eOut: '{name} अभी उपलब्ध नहीं है।', eWait: 'ऑर्डर अभी-अभी भेजा है। कुछ सेकंड रुकिए।', eMany: 'एक ऑर्डर में बहुत सारी डिश हैं। दो बार में भेजें।', eAsk: 'कृपया वेटर को बताएँ।', eOther: 'कुछ गड़बड़ हुई। फिर से कोशिश करें।',
+  },
+  kn: {
+    lang: 'ಕನ್ನಡ', pickLang: 'ಭಾಷೆ ಆರಿಸಿ', pickHint: 'ಮೆನುವಿನ ಮೇಲೆ ಭಾಷೆಯನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ ಬದಲಿಸಬಹುದು.', changeLang: 'ಭಾಷೆ ಬದಲಿಸಿ',
+    back: 'ಹಿಂದೆ', fewer: 'ಒಂದು ಕಡಿಮೆ', moreOne: 'ಇನ್ನೊಂದು',
+    table: 'ಟೇಬಲ್ {n}', room: 'ರೂಮ್ {n}', welcome: 'ಸ್ವಾಗತ', homeLine: 'ಫೋನ್‌ನಿಂದ ಆರ್ಡರ್ ಮಾಡಿ. ಕೊನೆಯಲ್ಲಿ ಹಣ ಕೊಡಿ.', openMenu: 'ಮೆನು ನೋಡಿ',
+    callWaiter: 'ವೇಟರ್ ಕರೆಯಿರಿ', waiterOn: 'ವೇಟರ್ ಬರುತ್ತಿದ್ದಾರೆ', popular: 'ಇಲ್ಲಿ ಹೆಚ್ಚು ಆರ್ಡರ್ ಆಗುವವು', fromMenu: 'ನಮ್ಮ ಮೆನುವಿನಿಂದ', soFar: 'ಇಲ್ಲಿಯವರೆಗಿನ ಆರ್ಡರ್', paidSee: '{amt} ಪಾವತಿಯಾಗಿದೆ. ಬಿಲ್ ನೋಡಿ.',
+    menu: 'ಮೆನು', search: 'ತಿನಿಸು ಹುಡುಕಿ', clear: 'ಅಳಿಸಿ', veg: 'ವೆಜ್', most: 'ಹೆಚ್ಚು ಬೇಡಿಕೆ', fresh: 'ಹೊಸದು', limited: 'ಸ್ವಲ್ಪವೇ ಉಳಿದಿದೆ', dish1: 'ತಿನಿಸು', dishN: 'ತಿನಿಸುಗಳು', seeOrder: 'ಆರ್ಡರ್ ನೋಡಿ', soldOut: 'ಖಾಲಿಯಾಗಿದೆ', from: '{amt} ರಿಂದ', noMatch: 'ಅಂಥ ತಿನಿಸು ಸಿಗಲಿಲ್ಲ.', other: 'ಇತರೆ',
+    allergy: 'ಯಾವುದಕ್ಕಾದರೂ ಅಲರ್ಜಿ ಇದ್ದರೆ ವೇಟರ್‌ಗೆ ತಿಳಿಸಿ.', gstBefore: '{n}% GST ಪ್ರತ್ಯೇಕ.',
+    add: 'ಆರ್ಡರ್‌ಗೆ ಸೇರಿಸಿ', spice: 'ಖಾರ ಎಷ್ಟು ಬೇಕು?', spices: ['ಕಡಿಮೆ', 'ಮಧ್ಯಮ', 'ಹೆಚ್ಚು'], askTitle: 'ಅಡುಗೆಮನೆಗೆ ತಿಳಿಸಿ',
+    ask: { less_spicy: 'ಕಡಿಮೆ ಖಾರ', extra_spicy: 'ಹೆಚ್ಚು ಖಾರ', no_onion: 'ಈರುಳ್ಳಿ ಬೇಡ', no_garlic: 'ಬೆಳ್ಳುಳ್ಳಿ ಬೇಡ', jain: 'ಜೈನ್' },
+    yourOrder: 'ನಿಮ್ಮ ಆರ್ಡರ್', addMore: 'ಇನ್ನಷ್ಟು ಸೇರಿಸಿ', nothing: 'ಇನ್ನೂ ಏನೂ ಸೇರಿಸಿಲ್ಲ.', noteTitle: 'ಅಡುಗೆಮನೆಗೆ ಇನ್ನೇನಾದರೂ ಹೇಳಬೇಕೇ?', notePh: 'ಇಲ್ಲಿ ಬರೆಯಿರಿ (ಬೇಕಿದ್ದರೆ)',
+    billWa: 'ಬಿಲ್ WhatsApp ನಲ್ಲಿ ಬರುತ್ತದೆ', billWaSub: 'ಇದನ್ನು ಒಮ್ಮೆ ಮಾತ್ರ ಕೇಳುತ್ತೇವೆ. ಇಲ್ಲಿರುವ ಎಲ್ಲರೂ ಇನ್ನಷ್ಟು ಆರ್ಡರ್ ಮಾಡಬಹುದು; ಬಿಲ್ ಒಂದೇ ಬರುತ್ತದೆ.', name: 'ನಿಮ್ಮ ಹೆಸರು', phone: 'WhatsApp ಸಂಖ್ಯೆ', needName: 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರು ಬರೆಯಿರಿ.', needPhone: '10 ಅಂಕಿಗಳ WhatsApp ಸಂಖ್ಯೆ ಬರೆಯಿರಿ.',
+    total: 'ಒಟ್ಟು', gst: 'GST ಪ್ರತ್ಯೇಕ', send: 'ಅಡುಗೆಮನೆಗೆ ಕಳುಹಿಸಿ', sending: 'ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…', payEnd: 'ಕಳುಹಿಸಿದ ತಕ್ಷಣ ಅಡುಗೆ ಶುರುವಾಗುತ್ತದೆ. ಕೊನೆಯಲ್ಲಿ ಹಣ ಕೊಡಿ.',
+    sentTitle: 'ನಿಮ್ಮ ಆರ್ಡರ್ ಅಡುಗೆಮನೆ ತಲುಪಿದೆ', cookTitle: 'ನಿಮ್ಮ ಊಟ ತಯಾರಾಗುತ್ತಿದೆ', readyTitle: 'ನಿಮ್ಮ ಊಟ ಸಿದ್ಧವಾಗಿದೆ', servedTitle: 'ಎಲ್ಲವನ್ನೂ ಬಡಿಸಲಾಗಿದೆ', servedSub: 'ಆರಾಮವಾಗಿ ಊಟ ಮಾಡಿ. ಮುಗಿದ ಮೇಲೆ ಹಣ ಕೊಡಿ.', heldTitle: 'ವೇಟರ್ ನಿಮ್ಮ ಆರ್ಡರ್ ಖಚಿತಪಡಿಸುತ್ತಾರೆ', heldSub: 'ಆಮೇಲೆ ಅದು ಅಡುಗೆಮನೆಗೆ ಹೋಗುತ್ತದೆ.', selfUpdate: 'ಈ ಪುಟ ತಾನಾಗಿಯೇ ಬದಲಾಗುತ್ತದೆ.',
+    orderNo: 'ಆರ್ಡರ್ ಸಂಖ್ಯೆ', steps: ['ತಲುಪಿದೆ', 'ತಯಾರಾಗುತ್ತಿದೆ', 'ಸಿದ್ಧ'], st: { held: 'ವೇಟರ್‌ಗಾಗಿ ಕಾಯುತ್ತಿದೆ', new: 'ತಲುಪಿದೆ', cooking: 'ತಯಾರಾಗುತ್ತಿದೆ', ready: 'ಸಿದ್ಧ', served: 'ಬಡಿಸಲಾಗಿದೆ', cancelled: 'ರದ್ದು' },
+    byWaiter: 'ವೇಟರ್ ಪಡೆದದ್ದು', note: 'ಸೂಚನೆ', orderMore: 'ಇನ್ನಷ್ಟು ಆರ್ಡರ್ ಮಾಡಿ', bill: 'ಬಿಲ್ ನೋಡಿ', billSoFar: 'ಇಲ್ಲಿಯವರೆಗಿನ ಬಿಲ್',
+    billTitle: 'ಬಿಲ್', billNo: 'ಬಿಲ್ ಸಂ.', subtotal: 'ತಿನಿಸುಗಳ ಮೊತ್ತ', tip: 'ಸಿಬ್ಬಂದಿಗೆ ಟಿಪ್', noTip: 'ಬೇಡ', optional: 'ಇಷ್ಟವಿದ್ದರೆ', payWith: 'ಹಣ ಹೇಗೆ ಕೊಡುತ್ತೀರಿ?', payHere: 'ಈಗಲೇ ಈ ಫೋನ್‌ನಿಂದ ಕೊಡಿ', payHereSub: 'UPI (Google Pay, PhonePe, Paytm) ಅಥವಾ ಕಾರ್ಡ್', payCounter: 'ಕೌಂಟರ್‌ನಲ್ಲಿ ಕೊಡಿ', payCounterSub: 'ನಗದು ಅಥವಾ UPI',
+    payVia: 'ಆನ್‌ಲೈನ್ ಹಣ Razorpay ಮೂಲಕ ನೇರವಾಗಿ ರೆಸ್ಟೋರೆಂಟ್ ಖಾತೆಗೆ ಹೋಗುತ್ತದೆ.', payBtn: '{amt} ಕೊಡಿ', opening: 'ತೆರೆಯುತ್ತಿದೆ…', heldPay: 'ವೇಟರ್ ನಿಮ್ಮ ಕೊನೆಯ ಆರ್ಡರ್ ಇನ್ನೂ ಖಚಿತಪಡಿಸಿಲ್ಲ. ಸ್ವಲ್ಪ ಕಾಯಿರಿ.', told: 'ಕೌಂಟರ್‌ಗೆ ತಿಳಿಸಲಾಗಿದೆ. ಹಣ ಸಿಕ್ಕ ಮೇಲೆ ಬಿಲ್ ಲಿಂಕ್ ಇಲ್ಲಿ ಬರುತ್ತದೆ.', willCounter: 'ಕೌಂಟರ್‌ನಲ್ಲಿ ಹಣ ಕೊಡುತ್ತೇನೆ', waitCounter: 'ಕೌಂಟರ್‌ಗಾಗಿ ಕಾಯುತ್ತಿದೆ…', payFail: 'ಪಾವತಿ ಶುರುವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    paidAmt: '{amt} ಪಾವತಿಯಾಗಿದೆ', thanks: 'ಧನ್ಯವಾದಗಳು', comeAgain: 'ಮತ್ತೆ ಬನ್ನಿ.', by: { online: 'ಆನ್‌ಲೈನ್', cash: 'ನಗದು', upi: 'UPI', card: 'ಕಾರ್ಡ್' }, yourBill: 'ನಿಮ್ಮ ಬಿಲ್', yourBillSub: 'ತೆರೆಯಿರಿ, ಉಳಿಸಿ ಅಥವಾ ಪ್ರಿಂಟ್ ಮಾಡಿ', howMeal: 'ಊಟ ಹೇಗಿತ್ತು?', reviewHelps: 'ನಿಮ್ಮ Google ವಿಮರ್ಶೆ ಸಣ್ಣ ರೆಸ್ಟೋರೆಂಟ್‌ಗೆ ತುಂಬಾ ಸಹಾಯ ಮಾಡುತ್ತದೆ.', stars: 'Google ನಲ್ಲಿ {n} ಸ್ಟಾರ್', writeReview: 'Google ವಿಮರ್ಶೆ ಬರೆಯಿರಿ', atHome: 'ಮನೆಗೆ ಬೇಕೇ?', atHomeSub: 'ಡೆಲಿವರಿ ಅಥವಾ ಪಾರ್ಸೆಲ್ ಆರ್ಡರ್ ಮಾಡಿ',
+    rate: 'Google ನಲ್ಲಿ ರೇಟಿಂಗ್ ಕೊಡಿ', rateSub: 'ನಮ್ಮ Google ಪುಟ ತೆರೆಯುತ್ತದೆ', follow: '@{h} ಫಾಲೋ ಮಾಡಿ', followSub: 'Instagram ನಲ್ಲಿ ಹೊಸ ತಿನಿಸು ಮತ್ತು ಆಫರ್', wifi: 'ಉಚಿತ Wi-Fi: {n}', wifiPass: 'ಪಾಸ್‌ವರ್ಡ್: {p}',
+    p1t: 'ಈ ಲಿಂಕ್ ಪೂರ್ಣವಾಗಿಲ್ಲ', p1x: 'ಟೇಬಲ್ ಮೇಲಿನ ಕಾರ್ಡ್ ಮತ್ತೆ ಟ್ಯಾಪ್ ಮಾಡಿ ಅಥವಾ ವೇಟರ್‌ಗೆ ತಿಳಿಸಿ.', p2t: 'ರೆಸ್ಟೋರೆಂಟ್ ಸಿಗಲಿಲ್ಲ', p2x: 'ಈ ಲಿಂಕ್‌ನಲ್ಲಿ ರೆಸ್ಟೋರೆಂಟ್ ತೆರೆಯುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ವೇಟರ್‌ಗೆ ತಿಳಿಸಿ.', p3t: 'ಈ ಲಿಂಕ್ ಕೆಲಸ ಮಾಡುತ್ತಿಲ್ಲ', p3x: 'ದಯವಿಟ್ಟು ವೇಟರ್‌ಗೆ ತಿಳಿಸಿ. ಅವರು ಆರ್ಡರ್ ತೆಗೆದುಕೊಳ್ಳುತ್ತಾರೆ ಅಥವಾ ಹೊಸ ಕಾರ್ಡ್ ಕೊಡುತ್ತಾರೆ.',
+    eGone: 'ಒಂದು ತಿನಿಸು ಈಗ ಮೆನುವಿನಲ್ಲಿ ಇಲ್ಲ. ನಿಮ್ಮ ಆರ್ಡರ್ ನೋಡಿ.', eOut: '{name} ಈಗ ಲಭ್ಯವಿಲ್ಲ.', eWait: 'ಆರ್ಡರ್ ಈಗಷ್ಟೇ ಕಳುಹಿಸಲಾಗಿದೆ. ಕೆಲವು ಸೆಕೆಂಡ್ ಕಾಯಿರಿ.', eMany: 'ಒಂದೇ ಆರ್ಡರ್‌ನಲ್ಲಿ ತುಂಬಾ ತಿನಿಸುಗಳಿವೆ. ಎರಡು ಬಾರಿ ಕಳುಹಿಸಿ.', eAsk: 'ದಯವಿಟ್ಟು ವೇಟರ್‌ಗೆ ತಿಳಿಸಿ.', eOther: 'ಏನೋ ತಪ್ಪಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  },
+  te: {
+    lang: 'తెలుగు', pickLang: 'భాష ఎంచుకోండి', pickHint: 'మెనూ పైన భాషను ఎప్పుడైనా మార్చవచ్చు.', changeLang: 'భాష మార్చండి',
+    back: 'వెనక్కి', fewer: 'ఒకటి తక్కువ', moreOne: 'ఇంకొకటి',
+    table: 'టేబుల్ {n}', room: 'రూమ్ {n}', welcome: 'స్వాగతం', homeLine: 'ఫోన్ నుండి ఆర్డర్ చేయండి. చివర్లో చెల్లించండి.', openMenu: 'మెనూ చూడండి',
+    callWaiter: 'వెయిటర్‌ను పిలవండి', waiterOn: 'వెయిటర్ వస్తున్నారు', popular: 'ఇక్కడ ఎక్కువగా ఆర్డర్ చేసేవి', fromMenu: 'మా మెనూ నుండి', soFar: 'ఇప్పటివరకు ఆర్డర్', paidSee: '{amt} చెల్లించారు. బిల్ చూడండి.',
+    menu: 'మెనూ', search: 'వంటకం వెతకండి', clear: 'తుడిచేయండి', veg: 'వెజ్', most: 'ఎక్కువ ఆర్డర్లు', fresh: 'కొత్తది', limited: 'కొంచెమే ఉంది', dish1: 'వంటకం', dishN: 'వంటకాలు', seeOrder: 'ఆర్డర్ చూడండి', soldOut: 'అయిపోయింది', from: '{amt} నుండి', noMatch: 'అలాంటి వంటకం దొరకలేదు.', other: 'ఇతరాలు',
+    allergy: 'దేనికైనా అలర్జీ ఉంటే వెయిటర్‌కు చెప్పండి.', gstBefore: '{n}% GST అదనం.',
+    add: 'ఆర్డర్‌లో చేర్చండి', spice: 'కారం ఎంత కావాలి?', spices: ['తక్కువ', 'మధ్యస్థం', 'ఎక్కువ'], askTitle: 'వంటగదికి చెప్పండి',
+    ask: { less_spicy: 'తక్కువ కారం', extra_spicy: 'ఎక్కువ కారం', no_onion: 'ఉల్లిపాయ వద్దు', no_garlic: 'వెల్లుల్లి వద్దు', jain: 'జైన్' },
+    yourOrder: 'మీ ఆర్డర్', addMore: 'మరిన్ని చేర్చండి', nothing: 'ఇంకా ఏమీ చేర్చలేదు.', noteTitle: 'వంటగదికి ఇంకేమైనా చెప్పాలా?', notePh: 'ఇక్కడ రాయండి (కావాలంటే)',
+    billWa: 'బిల్ WhatsApp లో వస్తుంది', billWaSub: 'ఇది ఒక్కసారే అడుగుతాం. ఇక్కడ ఉన్న అందరూ ఇంకా ఆర్డర్ చేయవచ్చు; బిల్ ఒక్కటే వస్తుంది.', name: 'మీ పేరు', phone: 'WhatsApp నంబర్', needName: 'దయచేసి మీ పేరు రాయండి.', needPhone: '10 అంకెల WhatsApp నంబర్ రాయండి.',
+    total: 'మొత్తం', gst: 'GST అదనం', send: 'వంటగదికి పంపండి', sending: 'పంపుతున్నాం…', payEnd: 'పంపగానే వంట మొదలవుతుంది. చివర్లో చెల్లించండి.',
+    sentTitle: 'మీ ఆర్డర్ వంటగదికి చేరింది', cookTitle: 'మీ భోజనం వండుతున్నారు', readyTitle: 'మీ భోజనం సిద్ధంగా ఉంది', servedTitle: 'అన్నీ వడ్డించారు', servedSub: 'హాయిగా భోజనం చేయండి. అయిపోయాక చెల్లించండి.', heldTitle: 'వెయిటర్ మీ ఆర్డర్‌ను నిర్ధారిస్తారు', heldSub: 'ఆ తర్వాత అది వంటగదికి వెళ్తుంది.', selfUpdate: 'ఈ పేజీ దానంతట అదే మారుతుంది.',
+    orderNo: 'ఆర్డర్ నంబర్', steps: ['చేరింది', 'వండుతున్నారు', 'సిద్ధం'], st: { held: 'వెయిటర్ కోసం వేచి ఉంది', new: 'చేరింది', cooking: 'వండుతున్నారు', ready: 'సిద్ధం', served: 'వడ్డించారు', cancelled: 'రద్దు' },
+    byWaiter: 'వెయిటర్ తీసుకున్నది', note: 'గమనిక', orderMore: 'మరిన్ని ఆర్డర్ చేయండి', bill: 'బిల్ చూడండి', billSoFar: 'ఇప్పటివరకు బిల్',
+    billTitle: 'బిల్', billNo: 'బిల్ నం.', subtotal: 'వంటకాల మొత్తం', tip: 'సిబ్బందికి టిప్', noTip: 'వద్దు', optional: 'ఇష్టమైతే', payWith: 'ఎలా చెల్లిస్తారు?', payHere: 'ఇప్పుడే ఈ ఫోన్ నుండి చెల్లించండి', payHereSub: 'UPI (Google Pay, PhonePe, Paytm) లేదా కార్డ్', payCounter: 'కౌంటర్‌లో చెల్లించండి', payCounterSub: 'నగదు లేదా UPI',
+    payVia: 'ఆన్‌లైన్ డబ్బు Razorpay ద్వారా నేరుగా రెస్టారెంట్ ఖాతాకు వెళ్తుంది.', payBtn: '{amt} చెల్లించండి', opening: 'తెరుచుకుంటోంది…', heldPay: 'వెయిటర్ మీ చివరి ఆర్డర్‌ను ఇంకా నిర్ధారించలేదు. కొంచెం ఆగండి.', told: 'కౌంటర్‌కు చెప్పాం. డబ్బు అందగానే బిల్ లింక్ ఇక్కడ వస్తుంది.', willCounter: 'కౌంటర్‌లో చెల్లిస్తాను', waitCounter: 'కౌంటర్ కోసం వేచి ఉంది…', payFail: 'చెల్లింపు మొదలవలేదు. మళ్లీ ప్రయత్నించండి.',
+    paidAmt: '{amt} చెల్లించారు', thanks: 'ధన్యవాదాలు', comeAgain: 'మళ్లీ రండి.', by: { online: 'ఆన్‌లైన్', cash: 'నగదు', upi: 'UPI', card: 'కార్డ్' }, yourBill: 'మీ బిల్', yourBillSub: 'తెరవండి, సేవ్ చేయండి లేదా ప్రింట్ తీయండి', howMeal: 'భోజనం ఎలా ఉంది?', reviewHelps: 'మీ Google రివ్యూ చిన్న రెస్టారెంట్‌కు చాలా సహాయపడుతుంది.', stars: 'Google లో {n} స్టార్', writeReview: 'Google రివ్యూ రాయండి', atHome: 'ఇంటికి కావాలా?', atHomeSub: 'డెలివరీ లేదా పార్సెల్ ఆర్డర్ చేయండి',
+    rate: 'Google లో రేటింగ్ ఇవ్వండి', rateSub: 'మా Google పేజీ తెరుచుకుంటుంది', follow: '@{h} ను ఫాలో అవ్వండి', followSub: 'Instagram లో కొత్త వంటకాలు, ఆఫర్లు', wifi: 'ఉచిత Wi-Fi: {n}', wifiPass: 'పాస్‌వర్డ్: {p}',
+    p1t: 'ఈ లింక్ పూర్తిగా లేదు', p1x: 'టేబుల్ మీద కార్డ్‌ను మళ్లీ ట్యాప్ చేయండి లేదా వెయిటర్‌కు చెప్పండి.', p2t: 'రెస్టారెంట్ దొరకలేదు', p2x: 'ఈ లింక్‌లో రెస్టారెంట్ తెరుచుకోదు. దయచేసి వెయిటర్‌కు చెప్పండి.', p3t: 'ఈ లింక్ పనిచేయడం లేదు', p3x: 'దయచేసి వెయిటర్‌కు చెప్పండి. వారు ఆర్డర్ తీసుకుంటారు లేదా కొత్త కార్డ్ ఇస్తారు.',
+    eGone: 'ఒక వంటకం ఇప్పుడు మెనూలో లేదు. మీ ఆర్డర్ చూడండి.', eOut: '{name} ఇప్పుడు లేదు.', eWait: 'ఆర్డర్ ఇప్పుడే పంపారు. కొన్ని సెకన్లు ఆగండి.', eMany: 'ఒక ఆర్డర్‌లో చాలా వంటకాలు ఉన్నాయి. రెండుసార్లు పంపండి.', eAsk: 'దయచేసి వెయిటర్‌కు చెప్పండి.', eOther: 'ఏదో పొరపాటు జరిగింది. మళ్లీ ప్రయత్నించండి.',
+  },
+  ta: {
+    lang: 'தமிழ்', pickLang: 'மொழியைத் தேர்வு செய்யுங்கள்', pickHint: 'மெனுவின் மேலே மொழியை எப்போது வேண்டுமானாலும் மாற்றலாம்.', changeLang: 'மொழியை மாற்ற',
+    back: 'பின்னால்', fewer: 'ஒன்று குறைவு', moreOne: 'இன்னொன்று',
+    table: 'டேபிள் {n}', room: 'ரூம் {n}', welcome: 'வரவேற்கிறோம்', homeLine: 'போனிலிருந்து ஆர்டர் செய்யுங்கள். கடைசியில் பணம் செலுத்துங்கள்.', openMenu: 'மெனு பாருங்கள்',
+    callWaiter: 'வெயிட்டரை அழைக்கவும்', waiterOn: 'வெயிட்டர் வருகிறார்', popular: 'இங்கு அதிகம் ஆர்டர் செய்பவை', fromMenu: 'எங்கள் மெனுவிலிருந்து', soFar: 'இதுவரை ஆர்டர்', paidSee: '{amt} செலுத்தப்பட்டது. பில்லைப் பாருங்கள்.',
+    menu: 'மெனு', search: 'உணவைத் தேடுங்கள்', clear: 'அழி', veg: 'வெஜ்', most: 'அதிகம் விரும்புவது', fresh: 'புதியது', limited: 'கொஞ்சமே உள்ளது', dish1: 'உணவு', dishN: 'உணவுகள்', seeOrder: 'ஆர்டர்', soldOut: 'தீர்ந்தது', from: '{amt} முதல்', noMatch: 'அப்படி ஒரு உணவு இல்லை.', other: 'மற்றவை',
+    allergy: 'எதற்காவது அலர்ஜி இருந்தால் வெயிட்டரிடம் சொல்லுங்கள்.', gstBefore: '{n}% GST தனி.',
+    add: 'ஆர்டரில் சேர்க்க', spice: 'காரம் எவ்வளவு வேண்டும்?', spices: ['குறைவு', 'மிதம்', 'அதிகம்'], askTitle: 'சமையலறைக்குச் சொல்லுங்கள்',
+    ask: { less_spicy: 'காரம் குறைவு', extra_spicy: 'காரம் அதிகம்', no_onion: 'வெங்காயம் வேண்டாம்', no_garlic: 'பூண்டு வேண்டாம்', jain: 'ஜெயின்' },
+    yourOrder: 'உங்கள் ஆர்டர்', addMore: 'மேலும் சேர்க்க', nothing: 'இன்னும் எதுவும் சேர்க்கவில்லை.', noteTitle: 'சமையலறைக்கு வேறு ஏதாவது சொல்ல வேண்டுமா?', notePh: 'இங்கே எழுதுங்கள் (தேவைப்பட்டால்)',
+    billWa: 'பில் WhatsApp-இல் வரும்', billWaSub: 'இதை ஒருமுறை மட்டுமே கேட்போம். இங்கு உள்ள எல்லோரும் மேலும் ஆர்டர் செய்யலாம்; பில் ஒன்றுதான் வரும்.', name: 'உங்கள் பெயர்', phone: 'WhatsApp எண்', needName: 'உங்கள் பெயரை எழுதுங்கள்.', needPhone: '10 இலக்க WhatsApp எண்ணை எழுதுங்கள்.',
+    total: 'மொத்தம்', gst: 'GST தனி', send: 'சமையலறைக்கு அனுப்பவும்', sending: 'அனுப்பப்படுகிறது…', payEnd: 'அனுப்பியதும் சமையல் தொடங்கும். கடைசியில் பணம் செலுத்துங்கள்.',
+    sentTitle: 'உங்கள் ஆர்டர் சமையலறைக்குச் சென்றது', cookTitle: 'உங்கள் உணவு தயாராகிறது', readyTitle: 'உங்கள் உணவு தயார்', servedTitle: 'எல்லாம் பரிமாறப்பட்டது', servedSub: 'நிதானமாகச் சாப்பிடுங்கள். முடிந்ததும் பணம் செலுத்துங்கள்.', heldTitle: 'வெயிட்டர் உங்கள் ஆர்டரை உறுதி செய்வார்', heldSub: 'அதன் பிறகு அது சமையலறைக்குச் செல்லும்.', selfUpdate: 'இந்தப் பக்கம் தானாக மாறும்.',
+    orderNo: 'ஆர்டர் எண்', steps: ['கிடைத்தது', 'தயாராகிறது', 'தயார்'], st: { held: 'வெயிட்டருக்காக', new: 'கிடைத்தது', cooking: 'தயாராகிறது', ready: 'தயார்', served: 'பரிமாறப்பட்டது', cancelled: 'ரத்து' },
+    byWaiter: 'வெயிட்டர் எடுத்தது', note: 'குறிப்பு', orderMore: 'மேலும் ஆர்டர் செய்ய', bill: 'பில்லைப் பார்க்க', billSoFar: 'இதுவரை பில்',
+    billTitle: 'பில்', billNo: 'பில் எண்', subtotal: 'உணவின் தொகை', tip: 'ஊழியர்களுக்கு டிப்ஸ்', noTip: 'வேண்டாம்', optional: 'விருப்பப்பட்டால்', payWith: 'எப்படிப் பணம் செலுத்துகிறீர்கள்?', payHere: 'இப்போதே இந்தப் போனிலிருந்து செலுத்துங்கள்', payHereSub: 'UPI (Google Pay, PhonePe, Paytm) அல்லது கார்டு', payCounter: 'கவுண்டரில் செலுத்துங்கள்', payCounterSub: 'ரொக்கம் அல்லது UPI',
+    payVia: 'ஆன்லைன் பணம் Razorpay மூலம் நேராக உணவகத்தின் கணக்குக்குச் செல்லும்.', payBtn: '{amt} செலுத்துங்கள்', opening: 'திறக்கிறது…', heldPay: 'வெயிட்டர் உங்கள் கடைசி ஆர்டரை இன்னும் உறுதி செய்யவில்லை. சற்றுக் காத்திருங்கள்.', told: 'கவுண்டருக்குத் தெரிவித்துவிட்டோம். பணம் கிடைத்ததும் பில் லிங்க் இங்கே வரும்.', willCounter: 'கவுண்டரில் செலுத்துகிறேன்', waitCounter: 'கவுண்டருக்காகக் காத்திருக்கிறது…', payFail: 'பணம் செலுத்துவது தொடங்கவில்லை. மீண்டும் முயலுங்கள்.',
+    paidAmt: '{amt} செலுத்தப்பட்டது', thanks: 'நன்றி', comeAgain: 'மீண்டும் வாருங்கள்.', by: { online: 'ஆன்லைன்', cash: 'ரொக்கம்', upi: 'UPI', card: 'கார்டு' }, yourBill: 'உங்கள் பில்', yourBillSub: 'திறக்கலாம், சேமிக்கலாம், அச்சிடலாம்', howMeal: 'சாப்பாடு எப்படி இருந்தது?', reviewHelps: 'உங்கள் Google விமர்சனம் ஒரு சிறிய உணவகத்துக்கு மிகவும் உதவும்.', stars: 'Google-இல் {n} ஸ்டார்', writeReview: 'Google விமர்சனம் எழுதுங்கள்', atHome: 'வீட்டுக்கு வேண்டுமா?', atHomeSub: 'டெலிவரி அல்லது பார்சல் ஆர்டர் செய்யுங்கள்',
+    rate: 'Google-இல் மதிப்பிடுங்கள்', rateSub: 'எங்கள் Google பக்கம் திறக்கும்', follow: '@{h} பின்தொடருங்கள்', followSub: 'Instagram-இல் புதிய உணவுகள், சலுகைகள்', wifi: 'இலவச Wi-Fi: {n}', wifiPass: 'பாஸ்வேர்ட்: {p}',
+    p1t: 'இந்த லிங்க் முழுமையாக இல்லை', p1x: 'டேபிளில் உள்ள கார்டை மீண்டும் தட்டுங்கள் அல்லது வெயிட்டரிடம் சொல்லுங்கள்.', p2t: 'உணவகம் கிடைக்கவில்லை', p2x: 'இந்த லிங்கில் உணவகம் திறக்காது. வெயிட்டரிடம் சொல்லுங்கள்.', p3t: 'இந்த லிங்க் வேலை செய்யவில்லை', p3x: 'வெயிட்டரிடம் சொல்லுங்கள். அவர் ஆர்டர் எடுப்பார் அல்லது புதிய கார்டு தருவார்.',
+    eGone: 'ஒரு உணவு இப்போது மெனுவில் இல்லை. உங்கள் ஆர்டரைப் பாருங்கள்.', eOut: '{name} இப்போது இல்லை.', eWait: 'ஆர்டர் இப்போதுதான் அனுப்பப்பட்டது. சில வினாடிகள் காத்திருங்கள்.', eMany: 'ஒரே ஆர்டரில் நிறைய உணவுகள் உள்ளன. இரண்டு முறையாக அனுப்புங்கள்.', eAsk: 'வெயிட்டரிடம் சொல்லுங்கள்.', eOther: 'ஏதோ தவறு நடந்தது. மீண்டும் முயலுங்கள்.',
+  },
+};
