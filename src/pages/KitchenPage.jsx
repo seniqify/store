@@ -10,6 +10,7 @@ import { loadBusiness } from '../utils/BusinessLoader';
 import { pinColors } from '../utils/pinGate';
 import { playOrderChime } from '../utils/notifySound';
 import { kitchenTickets, KITCHEN_NEXT, KITCHEN_BUTTON, clock } from '../utils/dine';
+import { askWords } from '../utils/menuText';
 import { kitchenHash, dineKitchen, dineRoundSet, dineKitchenOrder } from '../utils/dineService';
 
 const hashKey = (slug) => `pl_kitchen_${slug}`;
@@ -221,7 +222,10 @@ export default function KitchenPage() {
                       <p key={n} className="flex items-center gap-2.5 text-lg leading-snug">
                         {i.foodType ? <FoodMark type={i.foodType} size={15} /> : <span className="w-[15px]" />}
                         <b className="min-w-[34px]">{i.qty} ×</b>
-                        <span>{i.name}{i.variant ? <span className="text-gray-600"> ({i.variant})</span> : null}</span>
+                        <span>
+                          {i.name}{i.variant ? <span className="text-gray-600"> ({i.variant})</span> : null}
+                          {i.asks?.length > 0 && <span className="block text-[15px] font-extrabold text-red-700">{askWords(i.asks)}</span>}
+                        </span>
                       </p>
                     ))}
                   </div>

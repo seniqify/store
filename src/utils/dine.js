@@ -3,6 +3,8 @@
 // kitchen screen, the bill page and Manage › Tables. The database side is
 // supabase/restaurant-forward.sql; prices and totals always come from there.
 
+import { cleanAsks } from './menuText.js';
+
 export const SITE = 'https://www.pocketlink.store';
 
 // ── Table links ──────────────────────────────────────────────────────────────
@@ -204,9 +206,10 @@ export function menuSections(products = [], categories = [], { cat = 'all', vegO
 }
 
 // ── The table cart (before it is sent) ───────────────────────────────────────
-/** One cart line per dish + chosen options. */
-export function lineKey(id, variant, extras = []) {
-  return [String(id), variant || '', ...(extras || [])].join('::');
+/** One cart line per dish + chosen options + what the guest asked for it. */
+export function lineKey(id, variant, extras = [], asks = []) {
+  const wish = cleanAsks(asks);
+  return [String(id), variant || '', ...(extras || []), ...(wish.length ? [`ask:${wish.join(',')}`] : [])].join('::');
 }
 
 export function cartTotals(cart = []) {
@@ -229,12 +232,13 @@ export function mergedLines(rounds = []) {
   return [...map.values()];
 }
 
-/** What dine_order receives: ids, quantities and option names. Never prices. */
+/** What dine_order receives: ids, quantities, option names and asks. Never prices. */
 export function orderPayload(cart = []) {
   return cart.filter((l) => l.qty > 0).map((l) => ({
     id: l.id, qty: l.qty,
     ...(l.variant ? { variant: l.variant } : {}),
     ...(l.extras?.length ? { extras: l.extras } : {}),
+    ...(cleanAsks(l.asks).length ? { asks: cleanAsks(l.asks) } : {}),
   }));
 }
 
@@ -250,7 +254,7 @@ export function kitchenTickets(data, now = Date.now()) {
     out.push({
       key: `r-${r.id}`, kind: 'table', id: r.id, stage: r.status,
       title: placeName(r.table, r.kind), sub: `${r.kind === 'room' ? 'Room service' : 'Dine-in'} · order ${r.no}${r.byStaff ? ' · waiter' : ''}`,
-      items: (r.items || []).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', foodType: i.foodType || '', productId: i.productId ?? null })),
+      items: (r.items || []).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', asks: cleanAsks(i.asks), foodType: i.foodType || '', productId: i.productId ?? null })),
       note: r.note || '', at: r.createdAt,
     });
   }
@@ -262,7 +266,7 @@ export function kitchenTickets(data, now = Date.now()) {
       key: `o-${o.id}`, kind: 'online', id: o.id, stage,
       title: `${takeaway ? 'Takeaway' : 'Delivery'} #${String(o.id).slice(0, 4).toUpperCase()}`,
       sub: [o.name, cod ? (takeaway ? 'Pay at the counter' : 'Cash on delivery') : ''].filter(Boolean).join(' · '),
-      items: (Array.isArray(o.items) ? o.items : []).filter((i) => !i.gift).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', foodType: '', productId: i.productId ?? null })),
+      items: (Array.isArray(o.items) ? o.items : []).filter((i) => !i.gift).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', asks: [], foodType: '', productId: i.productId ?? null })),
       note: o.notes || '', at: o.createdAt,
     });
   }

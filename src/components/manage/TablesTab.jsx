@@ -13,6 +13,7 @@ import {
   tableState, TABLE_LOOK, ROUND_LOOK, boardAlerts, boardSummary, areasOf, inr, agoLabel, clock, gstHalves,
   billMessage, waLink, mergedLines, placeName,
 } from '../../utils/dine';
+import { askWords } from '../../utils/menuText';
 import {
   dineBoard, dinePaid, dinePrint, dineClear, dineAlertDone, dineMove, dineRoundSetOwner,
 } from '../../utils/dineService';
@@ -318,7 +319,10 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
                   </div>
                   {r.items.map((i, n) => (
                     <div key={n} className="flex justify-between gap-2 text-[13.5px] text-gray-900">
-                      <span className="min-w-0">{i.qty} × {i.name}{i.variant ? <span className="text-gray-600"> ({i.variant})</span> : null}</span>
+                      <span className="min-w-0">
+                        {i.qty} × {i.name}{i.variant ? <span className="text-gray-600"> ({i.variant})</span> : null}
+                        {i.asks?.length > 0 && <span className="block text-xs font-bold text-red-700">{askWords(i.asks)}</span>}
+                      </span>
                       <span className="font-semibold">{inr(i.qty * i.price)}</span>
                     </div>
                   ))}

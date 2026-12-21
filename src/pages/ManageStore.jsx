@@ -61,6 +61,8 @@ import IndiaPostSheet                                       from '../components/
 import IndiaPostSettings                                    from '../components/manage/IndiaPostSettings';
 import WhatsAppTab                                          from '../components/manage/WhatsAppTab';
 import TablesTab                                            from '../components/manage/TablesTab';
+import MenuLanguages, { MenuLanguagesCard }                 from '../components/manage/MenuLanguages';
+import { spiceGuess }                                       from '../utils/menuText';
 import ShipUpdates                                          from '../components/manage/ShipUpdates';
 import PinGate                                              from '../components/manage/PinGate';
 import { PlanBanner, RenewPopup, PausedScreen, LockedScreen } from '../components/manage/PlanBanner';
@@ -118,7 +120,7 @@ const THEME_OPTIONS  = [
   { hex: '#9333ea', label: 'Purple' },
   { hex: '#e11d48', label: 'Rose'   },
 ];
-const EMPTY_PROD  = { name:'', category:'', price:'', mrp:'', cost:'', stock:'', inStock:true, weight:'', badge:'', foodType:'', unit:'per piece', unitCustom:'', description:'', image:'', images:[], gstRate:'', taxMode:'', variantLabel:'', variantOptions:[], variantExtras:[], attributes:[] };
+const EMPTY_PROD  = { name:'', category:'', price:'', mrp:'', cost:'', stock:'', inStock:true, weight:'', badge:'', foodType:'', askKitchen:null, unit:'per piece', unitCustom:'', description:'', image:'', images:[], gstRate:'', taxMode:'', variantLabel:'', variantOptions:[], variantExtras:[], attributes:[] };
 const LOW_STOCK   = 5;   // ≤ this many units left → "low stock" (still in stock)
 
 // Clean the form's extra option-types into the stored shape:
@@ -540,6 +542,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
       weight:      product.weight      ?? '',
       badge:       product.badge       || '',
       foodType:    product.foodType    || '',
+      askKitchen:  typeof product.askKitchen === 'boolean' ? product.askKitchen : null,
       unit:        unitIsStandard ? product.unit : 'Other…',
       unitCustom:  unitIsStandard ? '' : (product.unit || ''),
       description: product.description || '',
@@ -657,6 +660,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
               weight,
               badge: form.badge?.trim() || null,
               foodType: form.foodType || undefined,
+              askKitchen: form.askKitchen ?? undefined,
               unit:finalUnit, description:form.description.trim(), image:finalImage || p.image, images:cleanImages, gstRate, taxInclusive, variants, variantExtras, attributes }
           : p
       );
@@ -676,6 +680,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
         inStock:     form.inStock !== false,
         weight,
         foodType:    form.foodType || undefined,
+        askKitchen:  form.askKitchen ?? undefined,
         unit:        finalUnit,
         gstRate,
         taxInclusive,
@@ -1087,6 +1092,16 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
                 </div>
               </div>
             )}
+            {config.businessType === 'restaurant' && (() => {
+              // On the table page: how spicy, no onion, no garlic, Jain. A guess until the owner decides.
+              const on = form.askKitchen ?? spiceGuess({ name: form.name }, userCats.find(c => c.id === form.category));
+              return (
+                <div className="flex items-center gap-3">
+                  <p className="flex-1 min-w-0 text-xs font-semibold text-gray-700">Ask guests how spicy <span className="text-gray-500 font-normal">· and no onion, no garlic, Jain. On the table menu.</span></p>
+                  {sw(on, () => setForm(p => ({ ...p, askKitchen: !on })), 'Ask guests how spicy')}
+                </div>
+              );
+            })()}
             <div>
               <p className="text-xs font-semibold text-gray-700 mb-1.5">Label on the photo <span className="text-gray-400 font-normal">· optional</span></p>
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Label on the photo">
@@ -3214,8 +3229,10 @@ export default function ManageStore() {
   if (isDesktop && tab === 'more') setTab('home');
   // Moving between sections. A search hand-off only applies to the section it
   // was made for, so leaving that section drops it.
+  const [langsOpen, setLangsOpen] = useState(false);   // Menu › Menu languages (restaurants)
   const goTab = useCallback((key) => {
     setTab(key);
+    setLangsOpen(false);
     setSearchSeed((s) => (s.tab && s.tab !== key ? { ...s, tab: '', q: '' } : s));
     setOfferSeed(null);
   }, []);
@@ -3698,9 +3715,15 @@ export default function ManageStore() {
               onSendOffer={sendOffer}
             />
           </div>
+        ) : tab === 'products' && isRestaurant && langsOpen && !planLimited(config) ? (
+          <div className="animate-pl-fade-up">
+            <MenuLanguages slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} onSaveWith={saveWith}
+                           saveStatus={saveStatus} saveError={saveError} onBack={() => { setLangsOpen(false); window.scrollTo({ top: 0 }); }} />
+          </div>
         ) : tab === 'products' ? (
           // Products: the photo grid at full width; categories below it.
           <div className="space-y-6 animate-pl-fade-up">
+            {isRestaurant && !planLimited(config) && <MenuLanguagesCard config={config} themeColor={themeColor} onOpen={() => setLangsOpen(true)} />}
             <ManageProducts
               config={config}
               locked={planLimited(config)}
