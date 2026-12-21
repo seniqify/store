@@ -125,7 +125,7 @@ export default function MenuLanguages({ slug, pin, config, themeColor, onSaveWit
           <div aria-live="polite">
             <p className="text-[14.5px] font-bold text-gray-900 flex items-center gap-2"><Loader2 size={17} className="animate-spin" /> Writing the names: {writing.done} of {writing.total}</p>
             <Bar value={writing.done / writing.total} color={colors.button} />
-            <p className="mt-2.5 text-[13px] text-gray-600">Keep this page open. About a minute for a menu of 20 dishes.</p>
+            <p className="mt-2.5 text-[13px] text-gray-600">Keep this page open. A long menu can take a few minutes. What is written is saved as it goes.</p>
           </div>
         ) : need.length > 0 ? (
           <>
