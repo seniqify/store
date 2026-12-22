@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { SITE_PAGES, SITE_PATHS, BLOG_SLUGS, sitePage } from '../src/site/paths.mjs';
 import { renderSite } from '../src/site/pages.mjs';
 import { POSTS, parsePost, markdown } from '../src/site/blog.mjs';
@@ -293,4 +294,19 @@ test('sitemap: a slow first answer no longer loses the whole list (seen live, 16
   assert.doesNotMatch(out.body, /pocketlink\.store\/own</);
   for (const p of SITE_PATHS) assert.ok(out.body.includes(`<loc>https://www.pocketlink.store${p}</loc>`), p);
   assert.deepEqual(asked, { one: 3, own: 3, two: 3 });
+});
+
+test('About › Our team: three people, each with a photo that exists and is small', () => {
+  const page = html['/about'];
+  const team = page.slice(page.indexOf('id="team"'), page.indexOf('class="team-call"'));
+  assert.ok(page.indexOf('Our story so far') < page.indexOf('id="team"') && page.indexOf('id="team"') < page.indexOf('The company'), 'between the story and the company');
+  for (const [name, role, file] of [['Sagar Gaikwad', 'MD', 'sagar-gaikwad'], ['Roshan Chavan', 'CEO &amp; Director', 'roshan-chavan'], ['Rohit Chavan', 'CTO', 'rohit-chavan']]) {
+    assert.match(team, new RegExp(`<img src="/site/team/${file}\\.webp" alt="${name}" width="600" height="750"`), name);
+    assert.ok(team.includes(`<p class="job">${role}</p>`), role);
+    const bytes = readFileSync(fileURLToPath(new URL(`../public/site/team/${file}.webp`, import.meta.url)));
+    assert.equal(bytes.subarray(8, 12).toString(), 'WEBP', file);
+    assert.ok(bytes.length < 80000, `${file} is ${bytes.length} bytes`);
+  }
+  assert.equal((page.match(/class="card person"/g) || []).length, 3);
+  assert.ok(!html['/'].includes('/site/team/'), 'no team strip on the home page (founder, 2026-12-22)');
 });

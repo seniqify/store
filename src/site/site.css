@@ -288,6 +288,15 @@ table.coins { width: 100%; border-collapse: separate; border-spacing: 0; border:
 @media (max-width: 620px) { .phones { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; } .phones > * { flex-shrink: 0; scroll-snap-align: center; } }
 
 /* about */
+/* About › Our team */
+.team { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: stretch; }
+.person { padding: 16px 16px 26px; border-radius: 22px; display: flex; flex-direction: column; gap: 18px; }
+.person img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 16px; display: block; background: var(--soft); }
+.person .bio { padding: 0 10px; display: flex; flex-direction: column; gap: 12px; color: var(--list); }
+.person h3 { font-size: 22px; }
+.person .job { align-self: flex-start; margin-top: -6px; padding: 3px 12px; border-radius: 999px; background: var(--soft); color: var(--glow); font-size: 14px; font-weight: 700; }
+.person ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.team-call { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 36px; padding-top: 28px; }
 .story { border-left: 3px solid #1f6b50; margin-left: 8px; padding: 0; list-style: none; }
 .story li { position: relative; padding: 0 0 22px 24px; }
 .story li::before { content: ""; position: absolute; left: -10px; top: 4px; width: 16px; height: 16px; border-radius: 999px; background: var(--accent); border: 3px solid var(--page); }

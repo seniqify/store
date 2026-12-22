@@ -154,6 +154,23 @@ const STORY = [
   ['30 November 2026', 'Table ordering for restaurants: a link for every table, a kitchen screen and table bills.'],
   ['December 2026', 'Rooms and room service for hotels, and every shop can connect its own domain.'],
 ];
+// The people who lead PocketLink (founder, 2026-12-22; mockup canvas EiRSoNcodWhchrVjosZxnR).
+// Photos: public/site/team/, 600 x 750.
+const TEAM = [
+  { photo: 'sagar-gaikwad', name: 'Sagar Gaikwad', role: 'MD', points: [
+    'M.Sc in Data and Knowledge Engineering at OVGU Magdeburg, Germany',
+    'Practical experience with Machine Learning, Data Analysis, Visualization, Information Retrieval, Data Mining',
+    'SDET, Team Lead',
+    'Domains worked on: Insurance, Finance, Medical',
+    'About 8 years of experience in the IT industry, at different positions',
+  ] },
+  { photo: 'roshan-chavan', name: 'Roshan Chavan', role: 'CEO & Director', text: 'Before PocketLink, Roshan worked at Livspace. Known for strong marketing and for carrying a plan all the way to results, Roshan leads how PocketLink grows and how it reaches shop owners across India.' },
+  { photo: 'rohit-chavan', name: 'Rohit Chavan', role: 'CTO', text: 'Rohit holds a degree in computer science and spent more than 6 years at leading IT companies. Rohit then went freelance, building custom software for many organisations. Rohit’s speciality is automating technology and operations: the same thinking behind how PocketLink confirms orders, books couriers and sends WhatsApp updates by itself.' },
+];
+const team = () => `<section class="wrap sec" id="team"><div class="stack" style="gap:12px;max-width:760px;margin-bottom:32px"><p class="eyebrow">Our team</p><h2>The people behind PocketLink</h2><p class="lead">PocketLink is built in Solapur, Maharashtra. Meet the people who lead it.</p></div>
+<div class="team">${TEAM.map((p) => `<article class="card person"><img src="/site/team/${p.photo}.webp" alt="${esc(p.name)}" width="600" height="750" loading="lazy" decoding="async"><div class="bio"><h3>${esc(p.name)}</h3><p class="job">${esc(p.role)}</p>${p.points ? `<ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(p.text)}</p>`}</div></article>`).join('')}</div>
+<div class="team-call"><p class="dim">Want to talk to us about your shop? We call back in English, मराठी or Hindi.</p><a class="btn" href="/contact">Book a free demo</a></div></section>`;
+
 const about = ({ visits }) => ({
   title: 'About PocketLink: online shops for India’s small businesses, made in Solapur',
   description: 'PocketLink turns selling on WhatsApp into a real online shop, with orders, delivery, payments and messages handled in one place. Made in Solapur, Maharashtra.',
@@ -161,6 +178,7 @@ const about = ({ visits }) => ({
 <section class="wrap"><div class="grid" style="--min:220px;gap:16px">${[[visits, 'visits to PocketLink shops so far'], ['0%', 'commission on every sale'], ['3', 'languages we help you in: English, मराठी and Hindi']].map(([n, t]) => `<div class="card"><p class="big" style="font-size:40px">${n}</p><p class="dim" style="font-size:15px">${t}</p></div>`).join('')}</div></section>
 <section class="band"><div class="wrap" style="padding-top:60px;padding-bottom:60px"><h2 style="margin-bottom:26px">What we believe</h2><div class="grid" style="--min:240px;gap:24px">${[['Your money stays yours', 'Payments go straight into your own account. We never take a cut of your sales.'], ['One plan, no tiers', 'Every shop gets every feature. Nothing to compare, nothing locked behind an upgrade.'], ['Made for the phone in your hand', 'Built for Indian shops, their customers and the languages they speak.'], ['The customer always gets their order', 'Whatever happens with your plan, an order that was placed can always be shipped.']].map(([t, x]) => `<div><h3 style="margin-bottom:8px">${t}</h3><p class="dim" style="font-size:15px">${x}</p></div>`).join('')}</div></div></section>
 <section class="wrap sec"><h2>Our story so far</h2><p class="dim" style="margin:8px 0 26px">What we shipped in 2026:</p><ul class="story">${STORY.map(([w, t]) => `<li><b>${w}</b>${t}</li>`).join('')}</ul></section>
+${team()}
 <section class="wrap sec last"><div class="row"><div class="panel stack" style="flex:1 1 420px;background:var(--band);border-color:#1f6b50;gap:10px"><h2 style="font-size:26px">The company</h2><p class="dim">PocketLink is built by Seniqify, a verified Meta Tech Provider, in Solapur, Maharashtra.</p><p class="dim">Registered company: POKETLINK PRIVATE LIMITED, Solapur, Maharashtra.</p></div><div class="panel stack" style="flex:1 1 420px;gap:12px"><h2 style="font-size:26px">See what your page will look like</h2><p class="dim">Pick your business, shop, restaurant, hotel or services, and see what your customers will see.</p><div class="row" style="gap:10px"><a class="btn" href="/business">Select your business</a><a class="btn line" href="/contact">Contact us</a></div></div></div></section>`,
 });
 
