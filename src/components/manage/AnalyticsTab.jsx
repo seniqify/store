@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react';
 import { isPaymentIncomplete } from '../../utils/orderState';
 import { TrendingUp, TrendingDown, Lock, Sparkles, Clock, Wallet } from 'lucide-react';
-import { fetchOrders, fetchOrderFacts } from '../../utils/orderService';
+import { fetchOrders, fetchOrderFacts, peekOrders, peekOrderFacts } from '../../utils/orderService';
 import { buildStatsMetrics, chartDayLabel } from '../../utils/statsMetrics';
 import { fetchViewStats } from '../../utils/viewService';
 import { formatINR } from '../../utils/currency';
@@ -31,13 +31,14 @@ export default function AnalyticsTab({ slug, pin, themeColor = '#0d9488', enable
   //           page failed) - and then those sections say so on screen.
   // The facts RESULT, not its rows: { ok, data, reason }. Keeping the envelope
   // is the whole point - see the failure branch below.
-  const [factsResult, setFactsResult] = useState(null);
-  const [orders, setOrders] = useState(null);
+  // Start from what another tab already read (only if nothing changed since).
+  const [factsResult, setFactsResult] = useState(() => peekOrderFacts(slug));
+  const [orders, setOrders] = useState(() => peekOrders(slug));
   const [views,  setViews]  = useState(null);
   // The one clock reading on this screen, taken when the feed lands rather than
   // during render, so the rolling windows are stable across re-renders and the
   // numbers describe a single moment.
-  const [loadedAt, setLoadedAt] = useState(null);
+  const [loadedAt, setLoadedAt] = useState(() => (factsResult ? Date.now() : null));
   // The chart: how many days back, and sales or orders (sales per day is Premium).
   const [range, setRange] = useState(14);
   const [chartKind, setChartKind] = useState('sales');

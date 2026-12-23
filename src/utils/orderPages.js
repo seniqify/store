@@ -33,11 +33,15 @@ function firstPageBoundary(first) {
  *
  * The result carries `partial: true` when an older page failed: the newest
  * orders are all there, some older ones are not.
+ *
+ * `onFirst(rows)`: called with the newest page as soon as it arrives, so a
+ * screen can show it while the older pages are still being read.
  */
-export async function readAllOrders(rpc, slug, hashed, { reuse = null } = {}) {
+export async function readAllOrders(rpc, slug, hashed, { reuse = null, onFirst } = {}) {
   const { data, error } = await rpc('get_store_orders', { p_slug: slug, p_hashed_pin: hashed });
   if (error) return null;
   const first = data || [];
+  if (onFirst) { try { onFirst(first); } catch { /* a screen's problem never stops the read */ } }
   const older = Array.isArray(reuse) && !reuse.partial
     ? keepOlder(first, reuse)
     : await pageOlder(rpc, slug, hashed, first);

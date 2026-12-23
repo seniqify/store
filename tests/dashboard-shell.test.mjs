@@ -95,7 +95,7 @@ test('the dashboard uses the new frame and drops the slide-out drawer', () => {
   // A computer never stays on the phone-only "More" screen.
   assert.match(MANAGE, /if \(isDesktop && tab === 'more'\) setTab\('home'\);/);
   // Lock still clears the PIN, so the PIN screen comes back.
-  assert.match(MANAGE, /const lock {6}= \(\) => \{ setPinVerified\(false\); setStorePin\(''\);/);
+  assert.match(MANAGE, /const lock {6}= \(\) => \{ forgetOwnerReads\(\); setPinVerified\(false\); setStorePin\(''\);/);
   // The new-order count still drives the red Orders badge, now through the bell too.
   // Reviews also carries a number: delivered orders nobody has asked (2026-11-16).
   assert.match(MANAGE, /const badges {4}= \{ orders: newCount, reviews: reviewToAsk \}/);

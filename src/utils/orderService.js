@@ -8,6 +8,38 @@ import { getMetaMatchData } from './metaPixel';
 import { factsFromRpc, factsFailed } from './orderFactsResult';
 import { readAllOrders } from './orderPages.js';
 import { readAllRpcRows, newestFirst } from './rpcPages.js';
+import { createSessionCache } from './sessionCache.js';
+import { dataVersion } from './dataVersion.js';
+
+// Manage tabs share one copy of the order list and of the totals feed for this
+// browser tab, so switching tabs does not download them again. Reused only
+// while nothing has changed since the read (see sessionCache / dataVersion).
+const ordersCache = createSessionCache({ version: dataVersion, keep: (rows) => Array.isArray(rows) && !rows.partial });
+const factsCache = createSessionCache({ version: dataVersion, keep: (r) => Boolean(r && r.ok) });
+
+/** Forget every cached owner read (Lock & exit, PIN change). */
+export function forgetOwnerReads() {
+  ordersCache.forget();
+  factsCache.forget();
+}
+
+const withoutAbandoned = (rows, includeAbandoned) => {
+  const out = rows.filter((o) => includeAbandoned || o.status !== 'abandoned');
+  if (rows.partial) out.partial = true;
+  return out;
+};
+
+/** The order list this tab already has, if nothing has changed since it was
+ *  read; null otherwise. Lets a tab show orders at once while it refreshes. */
+export function peekOrders(slug, { includeAbandoned = false } = {}) {
+  const rows = ordersCache.peek(slug);
+  return Array.isArray(rows) ? withoutAbandoned(rows, includeAbandoned) : null;
+}
+
+/** The totals feed this tab already has, under the same rule as peekOrders. */
+export function peekOrderFacts(slug) {
+  return factsCache.peek(slug);
+}
 
 /**
  * Order capture + retrieval.
@@ -177,14 +209,26 @@ export async function recordWhatsappConsent(slug, phone, granted, wording) {
  *  The result carries `partial: true` when older orders could not all be read
  *  (a page failed): the newest orders are still there, and screens say so —
  *  see isPartialList. */
-export async function fetchOrders(slug, pin, { includeAbandoned = false, reuse = null } = {}) {
+export async function fetchOrders(slug, pin, { includeAbandoned = false, reuse, fresh = false, onFirstPage } = {}) {
   try {
     const hashed = await hashPin(pin);
-    const rows = await readAllOrders((fn, args) => supabase.rpc(fn, args), slug, hashed, { reuse });
+    // onFirstPage: the newest orders, handed over before the older pages are read.
+    const onFirst = onFirstPage ? (first) => onFirstPage(withoutAbandoned(first, includeAbandoned)) : undefined;
+    const read = (base) => readAllOrders((fn, args) => supabase.rpc(fn, args), slug, hashed, { reuse: base, onFirst });
+    let rows;
+    if (reuse === undefined) {
+      // Shared copy: reused while nothing changed, else the newest page is
+      // re-read on top of it (up to 5 minutes), else everything is read again.
+      rows = await ordersCache.read(slug, read, { fresh, incremental: true });
+    } else {
+      // The caller chose: null reads everything, an array keeps those older rows.
+      const at = Date.now();
+      const v = dataVersion();
+      rows = await read(reuse);
+      if (reuse === null) ordersCache.remember(slug, rows, at, v);
+    }
     if (!rows) return [];
-    const out = rows.filter((o) => includeAbandoned || o.status !== 'abandoned');
-    if (rows.partial) out.partial = true;
-    return out;
+    return withoutAbandoned(rows, includeAbandoned);
   } catch {
     return [];
   }
@@ -222,7 +266,11 @@ export async function fetchOrders(slug, pin, { includeAbandoned = false, reuse =
  *  arrives here as { ok: true, data: [] } and is indistinguishable from a store
  *  with no orders. That is deliberate at the database, and Manage has already
  *  verified the PIN before any of this renders. */
-export async function fetchOrderFacts(slug, pin) {
+export async function fetchOrderFacts(slug, pin, { fresh = false } = {}) {
+  return factsCache.read(slug, () => readOrderFacts(slug, pin), { fresh });
+}
+
+async function readOrderFacts(slug, pin) {
   try {
     const hashed = await hashPin(pin);
     // Paged: the API returns at most 1,000 rows a request, so one call stopped

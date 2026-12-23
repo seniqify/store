@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { RefreshCw, Wallet, MessageCircle, BadgeCheck } from 'lucide-react';
-import { fetchOrders, fetchOrderFacts, setOrderStatus, switchOrderToCod } from '../../utils/orderService';
+import { fetchOrders, fetchOrderFacts, peekOrders, peekOrderFacts, setOrderStatus, switchOrderToCod } from '../../utils/orderService';
 import { formatINR } from '../../utils/currency';
 import { buildPaymentsLists, buildMoneyLists, KIND_LABEL, isPartialList } from '../../utils/paymentsLedger';
 import { buildMoneyHome, periodKeys } from '../../utils/paymentsMetrics';
@@ -58,10 +58,12 @@ export default function PaymentsTab({
   //           because they show a customer's name and hand off to WhatsApp.
   // That feed pages and can come back partial; a sum over it could be a wrong
   // number with a confident face, so the two are never mixed.
-  const [factsResult, setFactsResult] = useState(null);   // { ok, data, reason }
+  // Start from what another tab already read (only if nothing changed since),
+  // so the screen is not empty while it refreshes.
+  const [factsResult, setFactsResult] = useState(() => peekOrderFacts(slug));   // { ok, data, reason }
   const [listPartial, setListPartial] = useState(false);
-  const [loadedAt, setLoadedAt] = useState(null);
-  const [orders, setOrders]   = useState(null);   // null = loading
+  const [loadedAt, setLoadedAt] = useState(() => (peekOrderFacts(slug) ? Date.now() : null));
+  const [orders, setOrders]   = useState(() => peekOrders(slug, { includeAbandoned: true }));   // null = loading
   const [range, setRange]     = useState(7);
   const [section, setSection] = useState('money');   // 'money' | 'hisaab'
   // Which Money screen: home, or one it opened (with an optional starting list).

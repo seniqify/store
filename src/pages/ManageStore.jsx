@@ -75,7 +75,7 @@ import { rtoSettings }                                      from '../utils/rtoRi
 import { walletLow, clearWalletLow, onWalletLowChange }    from '../utils/courierAlerts';
 import HeroBanner, { BANNER_STYLES }                      from '../components/store/HeroBanner';
 import NewOrderToast                                       from '../components/manage/NewOrderToast';
-import { fetchOrderFacts } from '../utils/orderService';
+import { fetchOrderFacts, forgetOwnerReads } from '../utils/orderService';
 import { useNewOrders }                                    from '../hooks/useNewOrders';
 import { fetchReviewAskAuto }                              from '../utils/reviewService';
 import { useStoreDomain }                                  from '../hooks/useStoreDomain';
@@ -3532,7 +3532,8 @@ export default function ManageStore() {
   };
   // A trial shop's plan card leads to the plans page (to subscribe before it ends).
   const openPlan  = () => (rawPlan === 'free' || planLapsed || planEnded || onTrial ? goPlans() : goTab('settings'));
-  const lock      = () => { setPinVerified(false); setStorePin(''); goTab('home'); };
+  // Locking also drops the orders and totals the tabs shared in memory.
+  const lock      = () => { forgetOwnerReads(); setPinVerified(false); setStorePin(''); goTab('home'); };
   async function shareStore() {
     if (navigator.share) {
       try { await navigator.share({ title: config.businessName, text: `Order from ${config.businessName}`, url: viewHref }); } catch { /* dismissed */ }

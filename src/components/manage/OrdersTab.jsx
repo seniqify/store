@@ -3,7 +3,7 @@ import {
   RefreshCw, Phone, MessageCircle, MapPin, Clock, ShoppingBag, Printer, Check, Truck, CalendarDays, MoreHorizontal, Search, X, Star,
   Bike, Link2, RotateCcw, AlertTriangle, CheckCircle2, ShieldAlert,
 } from 'lucide-react';
-import { fetchOrders, setOrderStatus, setOrderPaid, markSelfDelivered, waiveAdvance, refundAdvance } from '../../utils/orderService';
+import { fetchOrders, peekOrders, setOrderStatus, setOrderPaid, markSelfDelivered, waiveAdvance, refundAdvance } from '../../utils/orderService';
 import AskAdvanceSheet from './AskAdvanceSheet';
 import { advanceState, balanceDue, advanceReasonText, advanceSettings, canAskAdvance, advanceAskMessage, advanceRefundOptions } from '../../../shared/advance.mjs';
 import { shipmentOp } from '../../utils/shippingConnect';
@@ -107,7 +107,12 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   const FILTERS = leads ? FILTERS_LEADS : FILTERS_ORDERS;
   const noun    = leads ? 'lead' : 'order';
 
-  const [orders,     setOrders]     = useState(null);   // null = loading
+  // null = loading. Opening the tab shows the orders another tab already read
+  // (only if nothing changed since), then refreshes them.
+  const [orders,     setOrders]     = useState(() => {
+    const seen = peekOrders(slug, { includeAbandoned: true });
+    return seen ? listableRows(seen) : null;
+  });
   // The list always opens on All (founder, 2026-10-05); the stage tabs narrow it.
   const [filter,     setFilter]     = useState(shipOnly ? 'to_ship' : 'all');
   const [query,      setQuery]      = useState('');     // find one customer / order fast
@@ -137,26 +142,42 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   useEffect(() => { shownRef.current = { rows: orders, partial: listPartial }; }, [orders, listPartial]);
   // The clock, read once when rows land rather than during render, so "Today"
   // does not quietly change meaning between two renders of the same list.
-  const [loadedAt,   setLoadedAt]   = useState(null);
+  const [loadedAt,   setLoadedAt]   = useState(() => (orders ? Date.now() : null));
 
   // Initial load shows the skeleton; refresh() updates in place (no flash) so it
   // can run silently on a timer / focus without disrupting the list.
   // fetchOrders reads every order, newest first. `quick` (the silent poll)
-  // re-reads only the newest page and keeps the older orders already on screen;
-  // opening the tab, Refresh and every action read the whole history again.
-  const take = useCallback(async ({ quick = false } = {}) => {
+  // re-reads only the newest page and keeps the older orders already on screen.
+  // `shared` (opening the tab) takes the copy the other tabs share, which is
+  // only reused while nothing has changed. Refresh and every action read the
+  // whole history again.
+  const take = useCallback(async ({ quick = false, shared = false, onFirst } = {}) => {
     const shown = shownRef.current;
     const reuse = quick && Array.isArray(shown.rows) && !shown.partial ? shown.rows : null;
-    const raw = await fetchOrders(slug, pin, { includeAbandoned: true, reuse });
+    const raw = shared
+      ? await fetchOrders(slug, pin, { includeAbandoned: true, onFirstPage: onFirst })
+      : await fetchOrders(slug, pin, { includeAbandoned: true, reuse });
     const rows = listableRows(raw);
     setListPartial(isPartialList(raw));
     setLoadedAt(Date.now());
     return rows;
   }, [slug, pin]);
 
+  // A big shop's history takes several requests: show the newest orders the
+  // moment they arrive (when nothing is on screen yet) and fill in the rest.
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const load = useCallback(async () => {
-    setOrders(null);
-    setOrders(await take());
+    let early = false;
+    const onFirst = (first) => {
+      if (shownRef.current.rows) return;
+      early = true;
+      setOrders(listableRows(first));
+      setLoadedAt(Date.now());
+      setLoadingOlder(true);
+    };
+    const rows = await take({ shared: true, onFirst });
+    setOrders(rows);
+    if (early) setLoadingOlder(false);
   }, [take]);
 
   const refresh = useCallback(async ({ quick = false } = {}) => {
@@ -338,6 +359,9 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
               : leads ? `${orders.length} total · ${counts.new || 0} new`
               : `${stages.to_ship} to ship · ${stages.on_the_way} on the way`}
           </p>
+          {loadingOlder && (
+            <p className="text-[11px] text-gray-500 mt-1">Showing your newest {noun}s. Loading older ones…</p>
+          )}
           {listPartial && (
             <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1 mt-1.5 inline-block">
               Some older {noun}s didn&rsquo;t load. Tap Refresh to try again.
