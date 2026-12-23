@@ -239,6 +239,6 @@ test('the rollback removes the function and nothing else', async () => {
 
 test('the app reads through the pager', () => {
   const svc = read('src/utils/orderService.js');
-  assert.match(svc, /readAllOrders\(\(fn, args\) => supabase\.rpc\(fn, args\), slug, hashed, \{ reuse: base, onFirst \}\)/);
+  assert.match(svc, /readAllOrders\(rpc, slug, hashed, \{ reuse: base, onFirst \}\)/);
   assert.match(svc, /if \(rows\.partial\) out\.partial = true;/, 'partial survives the abandoned filter');
 });

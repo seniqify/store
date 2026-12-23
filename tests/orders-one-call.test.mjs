@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { readAllOrders } from '../src/utils/orderPages.js';
+import { readAllOrders, readRecentOrders, expandRows } from '../src/utils/orderPages.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(`${ROOT}${p}`, 'utf8').replace(/\r\n/g, '\n');
@@ -29,7 +29,9 @@ async function world({ forward = true } = {}) {
     create role service_role nologin;
     create table public.orders (
       id uuid primary key default gen_random_uuid(), store_slug text not null, status text,
-      total numeric, created_at timestamptz not null default now());
+      total numeric, created_at timestamptz not null default now(), awb text,
+      client_ua text default 'Mozilla/5.0 (Linux; Android 14) a long browser string',
+      fbc text default 'fb.1.1700000000.IwAR-click-id', fbp text default 'fb.1.1700000000.123');
     create function public.verify_store_pin(p_slug text, p_hashed_pin text) returns boolean
       language sql volatile as $$ select p_hashed_pin = 'good' $$;
     -- Stand-ins with the live signatures; the wrappers must pass their rows through.
@@ -69,6 +71,10 @@ function rpcFor(db) {
         const { rows } = await db.query('select public.get_store_orders_all($1, $2)::text as v', [args.p_slug, args.p_hashed_pin]);
         return { data: JSON.parse(rows[0].v), error: null };
       }
+      if (fn === 'get_store_orders_recent') {
+        const { rows } = await db.query('select public.get_store_orders_recent($1, $2, $3)::text as v', [args.p_slug, args.p_hashed_pin, args.p_days]);
+        return { data: JSON.parse(rows[0].v), error: null };
+      }
       const sql = fn === 'get_store_orders'
         ? 'select o.*, o.created_at::text as at_text from public.get_store_orders($1, $2) o'
         : 'select o.*, o.created_at::text as at_text from public.get_store_orders_before($1, $2, $3, $4) o';
@@ -90,7 +96,7 @@ test('the forward applies twice, and every verify check passes', async () => {
   await db.exec(FORWARD);
   const rows = (await db.query(VERIFY)).rows;
   for (const r of rows.filter((x) => x.grp.startsWith('W'))) assert.equal(r.result, 'PASS', `${r.grp} ${r.check_name}`);
-  assert.equal(rows.filter((x) => x.grp.startsWith('W')).length, 7);
+  assert.equal(rows.filter((x) => x.grp.startsWith('W')).length, 8);
   await db.close();
 });
 
@@ -122,10 +128,14 @@ test('a big shop: every real order in ONE request, the same orders paging gives'
 test('a wrong PIN gets an empty list from every new function', async () => {
   const db = await world();
   await seed(db, 'shop', 30, 'confirmed', 0);
-  for (const fn of ['get_store_orders_all', 'get_store_order_facts_all', 'get_store_abandoned_carts_all']) {
-    const { rows } = await db.query(`select public.${fn}('shop', 'bad')::text as v`);
+  for (const fn of ['get_store_orders_recent', 'get_store_orders_all', 'get_store_order_facts_all']) {
+    const { rows } = await db.query(`select (public.${fn}('shop', 'bad') ->> 'rows') as v`);
     assert.equal(rows[0].v, '[]', fn);
   }
+  const carts = (await db.query("select public.get_store_abandoned_carts_all('shop', 'bad')::text as v")).rows[0].v;
+  assert.equal(carts, '[]');
+  const bad = await readRecentOrders(rpcFor(db).rpc, 'shop', 'bad');
+  assert.equal(bad.length, 0, 'the app gets an empty recent list');
   const { rpc } = rpcFor(db);
   assert.deepEqual(await readAllOrders(rpc, 'shop', 'bad'), []);
   await db.close();
@@ -135,7 +145,7 @@ test('totals and carts: the same rows as the existing functions, in one value', 
   const db = await world();
   await seed(db, 'shop', 1500, 'delivered', 0);
   await seed(db, 'shop', 1200, 'abandoned', 0);
-  const facts = JSON.parse((await db.query("select public.get_store_order_facts_all('shop', 'good')::text as v")).rows[0].v);
+  const facts = expandRows(JSON.parse((await db.query("select public.get_store_order_facts_all('shop', 'good')::text as v")).rows[0].v));
   const base = (await db.query("select id from public.get_store_order_facts('shop', 'good')")).rows;
   assert.equal(facts.length, 2700, 'past 1,000 rows in one value');
   assert.deepEqual(facts.map((r) => r.id).sort(), base.map((r) => r.id).sort());
@@ -155,7 +165,7 @@ test('an order placed between the two requests is not lost', async () => {
   const whole = new Promise((r) => { wholeDone = r; });
   let wholeLen = null;
   const rpc = async (fn, args) => {
-    if (fn === 'get_store_orders_all') { const res = await base(fn, args); wholeLen = res.data.length; wholeDone(); return res; }
+    if (fn === 'get_store_orders_all') { const res = await base(fn, args); wholeLen = res.data.rows.length; wholeDone(); return res; }
     await whole;
     await seed(db, 'shop', 1, 'new', 0);
     return base(fn, args);
@@ -174,4 +184,73 @@ test('the app reads totals and carts through the one-request functions first', (
   assert.match(svc, /readInOneCall\('get_store_abandoned_carts_all', args\)/);
   const pages = read('src/utils/orderPages.js');
   assert.match(pages, /rpc\('get_store_orders_all', args\)/);
+});
+
+test('every order keeps its usual shape: empty fields come back as null, ad-tracking fields never leave the server', async () => {
+  const db = await world();
+  await seed(db, 'shop', 700, 'confirmed', 0);
+  await db.query("update public.orders set awb = 'AWB1' where store_slug = 'shop' and created_at = (select max(created_at) from public.orders where store_slug = 'shop')");
+  const { rpc } = rpcFor(db);
+  const rows = await readAllOrders(rpc, 'shop', 'good');
+  assert.equal(rows.length, 700);
+  for (const r of rows) {
+    assert.ok(!('client_ua' in r) && !('fbc' in r) && !('fbp' in r), 'no ad-tracking fields');
+    assert.ok('awb' in r, 'an empty field is back');
+  }
+  assert.equal(rows.filter((r) => r.awb === null).length, 699, 'as null');
+  assert.equal(rows[0].awb, 'AWB1', 'and a filled one keeps its value');
+  const raw = (await db.query("select public.get_store_orders_all('shop', 'good')::text as v")).rows[0].v;
+  assert.ok(!raw.includes('"awb": null') && !raw.includes('Mozilla'), 'nulls and ad fields are not sent');
+  await db.close();
+});
+
+test('recent: the last 30 days, never fewer than the newest 500, and how many are older', async () => {
+  const db = await world();
+  await seed(db, 'busy', 900, 'confirmed', 0);            // 900 minutes: all within 30 days
+  await seed(db, 'busy', 400, 'delivered', 60 * 24 * 40); // 40+ days ago
+  const { rpc, calls } = rpcFor(db);
+  const busy = await readRecentOrders(rpc, 'busy', 'good', 30);
+  assert.equal(busy.length, 900, 'only the last 30 days');
+  assert.deepEqual(busy.window, { days: 30, older: 400 });
+  assert.equal(calls.get_store_orders_recent, 1, 'one request');
+
+  await seed(db, 'quiet', 120, 'delivered', 60 * 24 * 90); // a quiet shop: every order 90+ days old
+  const quiet = await readRecentOrders(rpc, 'quiet', 'good', 30);
+  assert.equal(quiet.length, 120, 'a quiet shop still sees its orders (newest 500 floor)');
+  assert.equal(quiet.window.older, 0);
+
+  await seed(db, 'mixed', 300, 'new', 0);
+  await seed(db, 'mixed', 400, 'delivered', 60 * 24 * 60);
+  const mixed = await readRecentOrders(rpc, 'mixed', 'good', 30);
+  assert.equal(mixed.length, 500, 'fewer than 500 in 30 days: the newest 500');
+  assert.equal(mixed.window.older, 200);
+  const t = mixed.map((r) => Date.parse(r.created_at));
+  assert.ok(t.every((v, i) => i === 0 || t[i - 1] >= v), 'newest first');
+  await db.close();
+});
+
+test('without the new functions the app reads the pages, exactly as before', async () => {
+  const db = await world({ forward: false });
+  await seed(db, 'shop', 800, 'confirmed', 0);
+  const { rpc, calls } = rpcFor(db);
+  assert.equal(await readRecentOrders(rpc, 'shop', 'good'), null, 'recent says "not here"');
+  const rows = await readAllOrders(rpc, 'shop', 'good');
+  assert.equal(rows.length, 800);
+  assert.ok(calls.get_store_orders_before >= 1, 'paged');
+  assert.equal(expandRows([1, 2]), null, 'an odd answer is refused, not guessed');
+  await db.close();
+});
+
+test('screens: Orders and Payments use the 30 days; Customers, Stats and the export use every order', () => {
+  const svc = read('src/utils/orderService.js');
+  assert.match(svc, /export const RECENT_ORDER_DAYS = 30;/);
+  assert.match(svc, /readRecentOrders\(rpc, slug, hashed, RECENT_ORDER_DAYS\)\) \?\? read\(base\)/, 'falls back to every order');
+  const customers = read('src/components/manage/CustomersTab.jsx');
+  assert.equal((customers.match(/history: 'all'/g) || []).length, 4, 'peek, open, refresh, export');
+  assert.match(read('src/components/manage/AnalyticsTab.jsx'), /fetchOrders\(slug, pin, \{ history: 'all' \}\)/);
+  const orders = read('src/components/manage/OrdersTab.jsx');
+  assert.match(orders, /history: showAll \? 'all' : 'recent'/);
+  assert.match(orders, /older \{win\.older === 1 \? noun : `\$\{noun\}s`\} are in your Sales statement/);
+  assert.match(orders, />Show older \{noun\}s<\/button>/);
+  assert.ok(!/history: 'all'/.test(read('src/components/manage/PaymentsTab.jsx')), 'Payments keeps the 30 days');
 });

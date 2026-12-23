@@ -33,7 +33,8 @@ export default function AnalyticsTab({ slug, pin, themeColor = '#0d9488', enable
   // is the whole point - see the failure branch below.
   // Start from what another tab already read (only if nothing changed since).
   const [factsResult, setFactsResult] = useState(() => peekOrderFacts(slug));
-  const [orders, setOrders] = useState(() => peekOrders(slug));
+  // Top products, profit and customer counts need every order, not 30 days.
+  const [orders, setOrders] = useState(() => peekOrders(slug, { history: 'all' }));
   const [views,  setViews]  = useState(null);
   // The one clock reading on this screen, taken when the feed lands rather than
   // during render, so the rolling windows are stable across re-renders and the
@@ -47,7 +48,7 @@ export default function AnalyticsTab({ slug, pin, themeColor = '#0d9488', enable
   const load = useCallback(async () => {
     if (!enabled) return;
     const [f, o, v] = await Promise.all([
-      fetchOrderFacts(slug, pin), fetchOrders(slug, pin), fetchViewStats(slug),
+      fetchOrderFacts(slug, pin), fetchOrders(slug, pin, { history: 'all' }), fetchViewStats(slug),
     ]);
     setFactsResult(f);
     setOrders(o);

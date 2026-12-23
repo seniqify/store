@@ -121,7 +121,8 @@ test('get_store_orders is NOT modified and keeps its cap', () => {
   const pages = read('src/utils/orderPages.js');
   assert.match(pages, /const args = \{ p_slug: slug, p_hashed_pin: hashed \};/);
   assert.match(pages, /rpc\('get_store_orders', args\)/);
-  assert.match(ORDER_SVC, /readAllOrders\(\(fn, args\) => supabase\.rpc\(fn, args\)/);
+  assert.match(ORDER_SVC, /const rpc = \(fn, args\) => supabase\.rpc\(fn, args\);/);
+  assert.match(ORDER_SVC, /readAllOrders\(rpc, slug, hashed, \{ reuse: base, onFirst \}\)/);
   // ...and the verifier fails if its source or grants move.
   assert.match(VERIFY, /G1 get_store_orders source UNCHANGED, still capped at 500/);
   assert.match(VERIFY, /4fc814c21f3e367777063cf3005f2048/);

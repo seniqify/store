@@ -134,6 +134,10 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   const dateRef = useRef(null);
 
   const [refreshing, setRefreshing] = useState(false);
+  // The list holds the last 30 days (never fewer than the newest 500). Older
+  // orders are in the Sales statement, or here after "Show older orders".
+  const [win, setWin] = useState(() => peekOrders(slug, { includeAbandoned: true })?.window ?? null);
+  const [showAll, setShowAll] = useState(false);
   // Some older orders could not be read (a page failed) - the list says so.
   const [listPartial, setListPartial] = useState(false);
   // The rows on screen, for the silent poll to keep older orders from instead
@@ -154,14 +158,17 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   const take = useCallback(async ({ quick = false, shared = false, onFirst } = {}) => {
     const shown = shownRef.current;
     const reuse = quick && Array.isArray(shown.rows) && !shown.partial ? shown.rows : null;
-    const raw = shared
-      ? await fetchOrders(slug, pin, { includeAbandoned: true, onFirstPage: onFirst })
-      : await fetchOrders(slug, pin, { includeAbandoned: true, reuse });
+    // The silent poll re-reads the newest page on top of what is shown. Opening
+    // the tab takes the shared copy; Refresh and every action read again.
+    const raw = reuse
+      ? await fetchOrders(slug, pin, { includeAbandoned: true, reuse })
+      : await fetchOrders(slug, pin, { includeAbandoned: true, history: showAll ? 'all' : 'recent', fresh: !shared, onFirstPage: onFirst });
     const rows = listableRows(raw);
     setListPartial(isPartialList(raw));
+    if (!reuse) setWin(raw.window ?? null);
     setLoadedAt(Date.now());
     return rows;
-  }, [slug, pin]);
+  }, [slug, pin, showAll]);
 
   // A big shop's history takes several requests: show the newest orders the
   // moment they arrive (when nothing is on screen yet) and fill in the rest.
@@ -177,8 +184,14 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
     };
     const rows = await take({ shared: true, onFirst });
     setOrders(rows);
-    if (early) setLoadingOlder(false);
-  }, [take]);
+    if (early || showAll) setLoadingOlder(false);
+  }, [take, showAll]);
+  // "Show older orders": the whole history (one request when the server can).
+  // Changing showAll re-runs load() through its effect.
+  const showOlder = useCallback(() => {
+    setLoadingOlder(true);
+    setShowAll(true);
+  }, []);
 
   const refresh = useCallback(async ({ quick = false } = {}) => {
     setRefreshing(true);
@@ -361,6 +374,12 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
           </p>
           {loadingOlder && (
             <p className="text-[11px] text-gray-500 mt-1">Showing your newest {noun}s. Loading older ones…</p>
+          )}
+          {!loadingOlder && win && !showAll && win.older > 0 && (
+            <p className="text-[11px] text-gray-500 mt-1">
+              Last {win.days} days. {win.older.toLocaleString('en-IN')} older {win.older === 1 ? noun : `${noun}s`} are in your Sales statement.{' '}
+              <button type="button" onClick={showOlder} className="font-semibold text-gray-700 underline underline-offset-2">Show older {noun}s</button>
+            </p>
           )}
           {listPartial && (
             <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2 py-1 mt-1.5 inline-block">

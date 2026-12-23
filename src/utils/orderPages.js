@@ -55,7 +55,7 @@ export async function readAllOrders(rpc, slug, hashed, { reuse = null, onFirst }
   if (onFirst) { try { onFirst(first); } catch { /* a screen's problem never stops the read */ } }
   if (wholeList) {
     const whole = await wholeList;
-    const all = whole && !whole.error && Array.isArray(whole.data) ? whole.data : null;
+    const all = whole && !whole.error ? expandRows(whole.data) : null;
     if (all && all.length >= first.length) return mergeNewest(all, first);
   }
   const older = incremental
@@ -64,6 +64,39 @@ export async function readAllOrders(rpc, slug, hashed, { reuse = null, onFirst }
   const rows = [...first, ...older.rows];
   if (older.partial) rows.partial = true;
   return rows;
+}
+
+/** The one-request functions send { columns, rows } and leave empty fields out
+ *  of each row. Put every column back (null when it was left out) so each order
+ *  has exactly the shape the screens always got. Null when the answer is not
+ *  that shape (the caller then falls back). */
+export function expandRows(payload) {
+  if (!payload || !Array.isArray(payload.columns) || !Array.isArray(payload.rows)) return null;
+  const cols = payload.columns;
+  return payload.rows.map((r) => {
+    const o = {};
+    for (const c of cols) o[c] = r[c] ?? null;
+    for (const k of Object.keys(r)) if (!(k in o)) o[k] = r[k];
+    return o;
+  });
+}
+
+/** The store's recent orders in ONE request (get_store_orders_recent): the last
+ *  `days` days, never fewer than the newest 500 (founder, 2026-12-24: older
+ *  orders stay in the database and the sales statement). The list carries
+ *  `window: { days, older }`. Null when the function is missing or the answer
+ *  is odd, so the caller can read the pages instead. */
+export async function readRecentOrders(rpc, slug, hashed, days = 30) {
+  try {
+    const { data, error } = await rpc('get_store_orders_recent', { p_slug: slug, p_hashed_pin: hashed, p_days: days });
+    if (error) return null;
+    const rows = expandRows(data);
+    if (!rows) return null;
+    rows.window = { days: Number(data.days) || days, older: Math.max(0, Number(data.older) || 0) };
+    return rows;
+  } catch {
+    return null;
+  }
 }
 
 /** The whole list plus any order the newest page has that it does not (one

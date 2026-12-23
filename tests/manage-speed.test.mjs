@@ -167,18 +167,19 @@ test('no get_ or list_ database function changes the orders table', () => {
 
 test('tabs open from the shared copy; Refresh and actions still read everything', () => {
   const svc = read('src/utils/orderService.js');
-  assert.match(svc, /export async function fetchOrders\(slug, pin, \{ includeAbandoned = false, reuse, fresh = false, onFirstPage \} = \{\}\)/);
-  assert.match(svc, /ordersCache\.read\(slug, read, \{ fresh, incremental: true \}\)/);
+  assert.match(svc, /export async function fetchOrders\(slug, pin, \{ includeAbandoned = false, reuse, fresh = false, onFirstPage, history = 'recent' \} = \{\}\)/);
+  assert.match(svc, /ordersCache\.read\(cacheKey\(slug, history\), load, \{ fresh, incremental: all \}\)/);
   assert.match(svc, /export async function fetchOrderFacts\(slug, pin, \{ fresh = false \} = \{\}\)/);
 
   const orders = read('src/components/manage/OrdersTab.jsx');
   assert.match(orders, /const rows = await take\(\{ shared: true, onFirst \}\);/, 'opening the tab uses the shared copy');
   assert.match(orders, /Showing your newest \{noun\}s\. Loading older ones…/, 'and says when only the newest orders are shown');
-  assert.match(orders, /fetchOrders\(slug, pin, \{ includeAbandoned: true, reuse \}\)/, 'Refresh and actions pass reuse: null, a full read');
+  assert.match(orders, /fetchOrders\(slug, pin, \{ includeAbandoned: true, reuse \}\)/, 'the silent poll keeps the older rows on screen');
+  assert.match(orders, /fresh: !shared/, 'Refresh and every action read again, never the copy');
 
   const customers = read('src/components/manage/CustomersTab.jsx');
-  assert.match(customers, /useState\(\(\) => peekOrders\(slug\)\)/);
-  assert.match(customers, /fetchOrders\(slug, pin, \{ fresh: true \}\)/, 'the Refresh button reads again');
+  assert.match(customers, /useState\(\(\) => peekOrders\(slug, \{ history: 'all' \}\)\)/);
+  assert.match(customers, /fetchOrders\(slug, pin, \{ history: 'all', fresh: true \}\)/, 'the Refresh button reads again');
 
   for (const f of ['PaymentsTab', 'AnalyticsTab']) {
     const src = read(`src/components/manage/${f}.jsx`);

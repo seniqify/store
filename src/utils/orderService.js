@@ -6,7 +6,12 @@ import { hashPin } from './pinHash';
 import { lineProductId } from './reviewShape';
 import { getMetaMatchData } from './metaPixel';
 import { factsFromRpc, factsFailed } from './orderFactsResult';
-import { readAllOrders } from './orderPages.js';
+import { readAllOrders, readRecentOrders, expandRows } from './orderPages.js';
+
+// Orders, Payments, Delivery and Reviews load the last 30 days (never fewer
+// than the newest 500). Older orders stay in the database and the sales
+// statement; Customers and Stats ask for the whole history (founder, 2026-12-24).
+export const RECENT_ORDER_DAYS = 30;
 import { readAllRpcRows, newestFirst } from './rpcPages.js';
 import { createSessionCache } from './sessionCache.js';
 import { dataVersion } from './dataVersion.js';
@@ -26,13 +31,15 @@ export function forgetOwnerReads() {
 const withoutAbandoned = (rows, includeAbandoned) => {
   const out = rows.filter((o) => includeAbandoned || o.status !== 'abandoned');
   if (rows.partial) out.partial = true;
+  if (rows.window) out.window = rows.window;
   return out;
 };
+const cacheKey = (slug, history) => `${slug}:${history === 'all' ? 'all' : 'recent'}`;
 
 /** The order list this tab already has, if nothing has changed since it was
  *  read; null otherwise. Lets a tab show orders at once while it refreshes. */
-export function peekOrders(slug, { includeAbandoned = false } = {}) {
-  const rows = ordersCache.peek(slug);
+export function peekOrders(slug, { includeAbandoned = false, history = 'recent' } = {}) {
+  const rows = ordersCache.peek(cacheKey(slug, history));
   return Array.isArray(rows) ? withoutAbandoned(rows, includeAbandoned) : null;
 }
 
@@ -209,23 +216,26 @@ export async function recordWhatsappConsent(slug, phone, granted, wording) {
  *  The result carries `partial: true` when older orders could not all be read
  *  (a page failed): the newest orders are still there, and screens say so —
  *  see isPartialList. */
-export async function fetchOrders(slug, pin, { includeAbandoned = false, reuse, fresh = false, onFirstPage } = {}) {
+export async function fetchOrders(slug, pin, { includeAbandoned = false, reuse, fresh = false, onFirstPage, history = 'recent' } = {}) {
   try {
     const hashed = await hashPin(pin);
+    const rpc = (fn, args) => supabase.rpc(fn, args);
     // onFirstPage: the newest orders, handed over before the older pages are read.
     const onFirst = onFirstPage ? (first) => onFirstPage(withoutAbandoned(first, includeAbandoned)) : undefined;
-    const read = (base) => readAllOrders((fn, args) => supabase.rpc(fn, args), slug, hashed, { reuse: base, onFirst });
+    const read = (base) => readAllOrders(rpc, slug, hashed, { reuse: base, onFirst });
     let rows;
     if (reuse === undefined) {
-      // Shared copy: reused while nothing changed, else the newest page is
-      // re-read on top of it (up to 5 minutes), else everything is read again.
-      rows = await ordersCache.read(slug, read, { fresh, incremental: true });
+      // Shared copy: reused while nothing changed, else read again. 'recent' is
+      // one request; if the server lacks it, every order is read as before.
+      const all = history === 'all';
+      const load = all ? read : async (base) => (await readRecentOrders(rpc, slug, hashed, RECENT_ORDER_DAYS)) ?? read(base);
+      rows = await ordersCache.read(cacheKey(slug, history), load, { fresh, incremental: all });
     } else {
       // The caller chose: null reads everything, an array keeps those older rows.
       const at = Date.now();
       const v = dataVersion();
       rows = await read(reuse);
-      if (reuse === null) ordersCache.remember(slug, rows, at, v);
+      if (reuse === null) ordersCache.remember(cacheKey(slug, 'all'), rows, at, v);
     }
     if (!rows) return [];
     return withoutAbandoned(rows, includeAbandoned);
@@ -276,7 +286,9 @@ export async function fetchOrderFacts(slug, pin, { fresh = false } = {}) {
 async function readInOneCall(fn, args) {
   try {
     const { data, error } = await supabase.rpc(fn, args);
-    return !error && Array.isArray(data) ? data : null;
+    if (error) return null;
+    // Totals come as { columns, rows } with empty fields left out; carts as a list.
+    return Array.isArray(data) ? data : expandRows(data);
   } catch {
     return null;
   }
