@@ -36,18 +36,44 @@ function firstPageBoundary(first) {
  *
  * `onFirst(rows)`: called with the newest page as soon as it arrives, so a
  * screen can show it while the older pages are still being read.
+ *
+ * A full read also asks get_store_orders_all (supabase/orders-one-call-
+ * forward.sql) for the whole list in ONE request, at the same time as the
+ * newest page. Each request waits 0.3-1.7 s for the server from India, so
+ * paging a big shop (8 requests in a row) took 4-8 s. When that function is
+ * missing or answers oddly, the pages are read as before.
  */
 export async function readAllOrders(rpc, slug, hashed, { reuse = null, onFirst } = {}) {
-  const { data, error } = await rpc('get_store_orders', { p_slug: slug, p_hashed_pin: hashed });
+  const args = { p_slug: slug, p_hashed_pin: hashed };
+  const incremental = Array.isArray(reuse) && !reuse.partial;
+  const wholeList = incremental ? null : Promise.resolve()
+    .then(() => rpc('get_store_orders_all', args))
+    .catch(() => null);
+  const { data, error } = await rpc('get_store_orders', args);
   if (error) return null;
   const first = data || [];
   if (onFirst) { try { onFirst(first); } catch { /* a screen's problem never stops the read */ } }
-  const older = Array.isArray(reuse) && !reuse.partial
+  if (wholeList) {
+    const whole = await wholeList;
+    const all = whole && !whole.error && Array.isArray(whole.data) ? whole.data : null;
+    if (all && all.length >= first.length) return mergeNewest(all, first);
+  }
+  const older = incremental
     ? keepOlder(first, reuse)
     : await pageOlder(rpc, slug, hashed, first);
   const rows = [...first, ...older.rows];
   if (older.partial) rows.partial = true;
   return rows;
+}
+
+/** The whole list plus any order the newest page has that it does not (one
+ *  placed between the two requests), newest first, each order once. */
+function mergeNewest(all, first) {
+  const seen = new Set(all.map((o) => o.id));
+  const extra = first.filter((o) => !seen.has(o.id));
+  if (!extra.length) return all;
+  const at = (o) => Date.parse(o.created_at) || 0;
+  return [...extra, ...all].sort((a, b) => at(b) - at(a));
 }
 
 /** Page back from get_store_orders' oldest real order to the store's first. */

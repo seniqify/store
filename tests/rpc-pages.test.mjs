@@ -177,7 +177,9 @@ test('newestFirst restores the order the functions return', () => {
 test('the totals feed and the abandoned-cart feed are read page by page', () => {
   const svc = code('src/utils/orderService.js');
   assert.match(svc, /import \{ readAllRpcRows, newestFirst \} from '\.\/rpcPages\.js';/);
-  assert.match(svc, /readAllRpcRows\(\(withCount\) =>\s+supabase\.rpc\('get_store_order_facts', \{ p_slug: slug, p_hashed_pin: hashed \},\s+withCount \? \{ count: 'exact' \} : undefined\)\)/);
+  // 2026-12-24: args is { p_slug: slug, p_hashed_pin: hashed }; the one-request
+  // form (get_store_order_facts_all) is tried first and these pages are the fallback.
+  assert.match(svc, /readAllRpcRows\(\(withCount\) =>\s+supabase\.rpc\('get_store_order_facts', args,\s+withCount \? \{ count: 'exact' \} : undefined\)\)/);
   assert.match(svc, /readAllRpcRows\(\(withCount\) =>\s+supabase\.rpc\(fn, args, withCount \? \{ count: 'exact' \} : undefined\)\)/);
   // No other single, unpaged read of either feed.
   assert.equal((svc.match(/rpc\('get_store_order_facts'/g) || []).length, 1);

@@ -270,14 +270,31 @@ export async function fetchOrderFacts(slug, pin, { fresh = false } = {}) {
   return factsCache.read(slug, () => readOrderFacts(slug, pin), { fresh });
 }
 
+/** A *_all function answers with the whole list as one JSON value. Returns
+ *  the array, or null when the function is missing or the answer is odd - the
+ *  caller then reads the pages as before. */
+async function readInOneCall(fn, args) {
+  try {
+    const { data, error } = await supabase.rpc(fn, args);
+    return !error && Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 async function readOrderFacts(slug, pin) {
   try {
     const hashed = await hashPin(pin);
+    const args = { p_slug: slug, p_hashed_pin: hashed };
+    // One request when the server has get_store_order_facts_all (the same rows
+    // as one value, not cut at 1,000); otherwise the pages below.
+    const one = await readInOneCall('get_store_order_facts_all', args);
+    if (one) return { ok: true, data: newestFirst(one) };
     // Paged: the API returns at most 1,000 rows a request, so one call stopped
     // a store's totals at its newest 1,000 rows (Krupa's Stats: 429 of 964
     // orders, 2026-10-22). readAllRpcRows reads them all or fails.
     const facts = factsFromRpc(await readAllRpcRows((withCount) =>
-      supabase.rpc('get_store_order_facts', { p_slug: slug, p_hashed_pin: hashed },
+      supabase.rpc('get_store_order_facts', args,
         withCount ? { count: 'exact' } : undefined)));
     return facts.ok ? { ...facts, data: newestFirst(facts.data) } : facts;
   } catch {
@@ -307,6 +324,10 @@ export async function fetchAbandonedCarts(slug, pin, { allTime = false } = {}) {
     const [fn, args] = allTime
       ? ['get_store_abandoned_carts_since', { p_slug: slug, p_hashed_pin: hashed, p_since: null }]
       : ['get_store_abandoned_carts', { p_slug: slug, p_hashed_pin: hashed }];
+    if (!allTime) {
+      const one = await readInOneCall('get_store_abandoned_carts_all', args);
+      if (one) return { ok: true, data: newestFirst(one) };
+    }
     // Paged like fetchOrderFacts: past 1,000 customers one call would stop.
     const carts = factsFromRpc(await readAllRpcRows((withCount) =>
       supabase.rpc(fn, args, withCount ? { count: 'exact' } : undefined)));
