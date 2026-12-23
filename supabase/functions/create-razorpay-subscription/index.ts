@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { razorpayAccounts, accountForPlan, basicAuth } from '../../../shared/razorpay-accounts.mjs';
+import { couponFor } from '../../../shared/plan-coupons.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -68,6 +69,16 @@ const PLAN_IDS: Record<string, Record<string, Record<string, string>>> = {
   },
 };
 
+// Razorpay offers for promo codes (shared/plan-coupons.mjs). account -> code -> offer_id.
+// An offer is made in that account's Razorpay dashboard and belongs to it alone;
+// a code with no offer here is refused ("not ready yet"), never sold at full price.
+const OFFER_IDS: Record<string, Record<string, string>> = {
+  pocketlink: {
+    SAVE1000: '',   // ₹1,000 off the yearly plan, first payment only (founder to create)
+  },
+};
+const isRealOfferId = (id: string | undefined) => typeof id === 'string' && /^offer_[A-Za-z0-9]+$/.test(id);
+
 // How many billing cycles the mandate runs for before it ends (≈10 years each).
 const TOTAL_COUNT: Record<string, number> = { monthly: 120, quarterly: 40, halfyearly: 20, yearly: 10 };
 
@@ -75,7 +86,7 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
   try {
-    const { plan, period = 'halfyearly', phone } = await req.json();
+    const { plan, period = 'halfyearly', phone, coupon } = await req.json();
 
     const known = Object.values(PLAN_IDS).some((byPlan) => byPlan[plan]?.[period]);
     if (!known) throw new Error('Invalid plan or billing period');
@@ -89,6 +100,16 @@ serve(async (req) => {
       throw new Error('This package is not ready yet. Please pick another one or try again later.');
     }
     const { account, planId } = pick;
+
+    // A promo code is checked here, never trusted from the browser: only the
+    // package it is made for gets the offer, and the offer comes from our map.
+    let offerId = '';
+    if (coupon != null && String(coupon).trim() !== '') {
+      const use = couponFor(coupon, plan, period, 0);
+      if (!use.ok || use.def.kind !== 'discount') throw new Error(use.reason === 'period' ? 'This code works only on the 12-month package.' : 'That code isn’t valid.');
+      offerId = OFFER_IDS[account.name]?.[use.def.code] ?? '';
+      if (!isRealOfferId(offerId)) throw new Error('This code isn’t ready yet. Please try again later, or pay without it.');
+    }
 
     // The ₹1,000 online tier (premium_plus) grants the same features as Pro, so
     // the store is recorded as 'premium' — only the debited amount differs. The
@@ -106,7 +127,8 @@ serve(async (req) => {
         total_count:     TOTAL_COUNT[period] ?? 120,
         quantity:        1,
         customer_notify: 1,
-        notes:           { plan: storePlan, period, phone: String(phone), account: account.name },
+        notes:           { plan: storePlan, period, phone: String(phone), account: account.name, ...(offerId ? { coupon: String(coupon).trim().toUpperCase() } : {}) },
+        ...(offerId ? { offer_id: offerId } : {}),
       }),
     });
 

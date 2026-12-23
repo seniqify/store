@@ -78,7 +78,7 @@ test('the subscription function: one plan_id per package, placeholders refused, 
   assert.match(fn, /const pick = accountForPlan\(accounts, PLAN_IDS, plan, period\);\n\s+if \(!pick\) \{\n\s+throw new Error/);
   assert.match(fn, /'Authorization': basicAuth\(account\)/);
   assert.match(fn, /key_id: account\.keyId/, 'the browser opens Razorpay with the same account the subscription is on');
-  assert.match(fn, /const \{ plan, period = 'halfyearly', phone \} = await req\.json\(\);/);
+  assert.match(fn, /const \{ plan, period = 'halfyearly', phone, coupon \} = await req\.json\(\);/);
   assert.match(fn, /TOTAL_COUNT: Record<string, number> = \{ monthly: 120, quarterly: 40, halfyearly: 20, yearly: 10 \}/);
   // Mandates on the old prices keep renewing: they stay mapped.
   for (const [id, period] of [['plan_TyU4ENXi9KxW9n', 'monthly'], ['plan_TX4Yj0ktnJ9Ic3', 'monthly'], ['plan_TX4a4orxglrlrC', 'yearly']]) {

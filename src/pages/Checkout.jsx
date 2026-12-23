@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { validateCoupon } from '../utils/coupons';
-import { findStoreByPhone, upgradePlan, savePendingSignup } from '../utils/storeService';
+import { validateCoupon, couponFor } from '../utils/coupons';
+import { findStoreByPhone, upgradePlan, savePendingSignup, fetchStore } from '../utils/storeService';
 import { activatePaidPlan, logActivation } from '../utils/planActivation';
 import { PRICE, packageFor } from '../utils/planLimits';
 import { tagEvent } from '../config/siteTags.js';
@@ -96,12 +96,18 @@ export default function Checkout() {
 
   const [paying,   setPaying]   = useState(false);
   const [payError, setPayError] = useState('');
-  const [coupon,      setCoupon]      = useState('');
+  // A shared promo link can carry the code: /checkout/premium?period=yearly&code=SAVE1000
+  const [coupon,      setCoupon]      = useState(() => String(searchParams.get('code') || '').toUpperCase().slice(0, 20));
   const [applied,     setApplied]     = useState(null);   // coupon def once applied
   const [couponError, setCouponError] = useState('');
 
   const phone  = sessionStorage.getItem('pocketlink_verified_phone');
   const amount = CHARGES[planKey]?.[period];
+  // A discount code takes rupees off the first payment (Razorpay applies it);
+  // a free code skips payment altogether.
+  const freeCode = applied?.kind === 'free';
+  const offCode  = applied?.kind === 'discount';
+  const payNow   = offCode ? Math.max(0, amount - applied.off) : amount;
   // The ₹1,000 online tier bills via the premium_plus plan_id but grants Pro —
   // so the store is provisioned as 'premium'. planKey stays for the Razorpay call.
   const storePlan = planKey === 'premium_plus' ? 'premium' : planKey;
@@ -120,7 +126,7 @@ export default function Checkout() {
   async function handlePay() {
     setPaying(true);
     setPayError('');
-    tagEvent('checkout', { value: amount, plan: PERIOD_LABEL[period] });
+    tagEvent('checkout', { value: payNow, plan: PERIOD_LABEL[period] });
 
     try {
       // 1. Load Razorpay JS
@@ -129,7 +135,7 @@ export default function Checkout() {
 
       // 2. Create an auto-debit subscription on the backend
       const { data: subData } = await supabase.functions.invoke('create-razorpay-subscription', {
-        body: { plan: planKey, period, phone },
+        body: { plan: planKey, period, phone, ...(offCode ? { coupon: applied.code } : {}) },
       });
 
       if (subData?.error || !subData?.subscription_id) {
@@ -157,7 +163,7 @@ export default function Checkout() {
             // on we NEVER tell the customer their payment "failed" — the webhook
             // provisions the plan server-side as a safety net, so any hiccup on
             // our side should reassure, not alarm.
-            tagEvent('paid', { value: amount, id: response.razorpay_payment_id, plan: PERIOD_LABEL[period] });
+            tagEvent('paid', { value: payNow, id: response.razorpay_payment_id, plan: PERIOD_LABEL[period] });
             try {
               // 4. Hand the three identifiers to provisioning. Which path runs
               //    depends on whether a store already exists — see below.
@@ -299,6 +305,14 @@ export default function Checkout() {
   function applyCoupon() {
     const def = validateCoupon(coupon);
     if (!def) { setCouponError('That code isn’t valid.'); setApplied(null); return; }
+    const use = couponFor(def.code, planKey, period, amount);
+    if (!use.ok) {
+      setCouponError(use.reason === 'period'
+        ? `${def.code} works only on the 12-month package. Pick 12 months to use it.`
+        : 'That code can’t be used for this package.');
+      setApplied(null);
+      return;
+    }
     setApplied(def);
     setCouponError('');
   }
@@ -313,6 +327,27 @@ export default function Checkout() {
     try {
       const expires = daysFromNow(applied.days);
       const existing = await findStoreByPhone(phone);
+      // A free code never shortens a plan someone already has (it would cut a
+      // paid year down to a week).
+      if (existing) {
+        const shop = await fetchStore(existing);
+        const until = Date.parse(shop?.planExpiresAt || '');
+        if (Number.isFinite(until) && until > Date.parse(expires)) {
+          setPayError(`Your shop already has a plan until ${new Date(until).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}. This code is for new shops.`);
+          setPaying(false);
+          return;
+        }
+      }
+      // A once-only code (TRY7) is claimed for this number first.
+      if (applied.once) {
+        const { data: claim, error } = await supabase.rpc('claim_plan_coupon', { p_code: applied.code, p_phone: phone });
+        if (error || claim === 'bad') throw new Error('Could not apply the code just now. Please try again or message us on WhatsApp.');
+        if (claim === 'used') {
+          setPayError(`This number has already used ${applied.code}. Pick a package to keep every feature.`);
+          setPaying(false);
+          return;
+        }
+      }
       if (existing) {
         await retry(() => upgradePlan(existing, applied.plan, expires));
         navigate(`/${existing}/manage`);
@@ -360,6 +395,11 @@ export default function Checkout() {
               </span>
             </div>
             <p className="text-sm text-gray-400 mt-1">{billingNote} · incl. GST</p>
+            {offCode && (
+              <p className="text-sm font-bold text-emerald-700 mt-1">
+                First {pack?.label || 'term'}: <s className="text-gray-400 font-medium">₹{amount.toLocaleString('en-IN')}</s> ₹{payNow.toLocaleString('en-IN')} with {applied.code}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2 mt-3">
               {plan.features.map((f) => (
                 <span key={f} className="text-[11px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
@@ -370,7 +410,7 @@ export default function Checkout() {
           </div>
 
           {/* What happens — only relevant when paying */}
-          {!applied && (
+          {!freeCode && (
             <div className="bg-gray-50 rounded-xl p-4 mb-5 space-y-3">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">What happens</p>
               {[
@@ -396,7 +436,11 @@ export default function Checkout() {
             <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3">
               <div className="min-w-0">
                 <p className="text-sm font-bold text-emerald-700">🎁 {applied.label}</p>
-                <p className="text-[11px] text-emerald-600 mt-0.5">No payment now · after {applied.days} days your page keeps running on basic features until you subscribe</p>
+                <p className="text-[11px] text-emerald-600 mt-0.5">
+                  {freeCode
+                    ? `No payment now · after ${applied.days} days, pick a package to keep every feature`
+                    : `₹${applied.off.toLocaleString('en-IN')} off your first payment · renews at ₹${amount.toLocaleString('en-IN')} by auto-pay`}
+                </p>
               </div>
               <button type="button" onClick={() => { setApplied(null); setCoupon(''); }}
                 className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 flex-shrink-0">Remove</button>
@@ -421,14 +465,14 @@ export default function Checkout() {
           )}
 
           {/* Claim (free) or Pay */}
-          {applied ? (
+          {freeCode ? (
             <>
               <button type="button" onClick={handleClaim} disabled={paying}
                 className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-bold text-white
                            transition-all hover:opacity-90 active:scale-[0.98] shadow-lg
                            disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{ backgroundColor: '#16a34a', boxShadow: '0 10px 30px rgba(22,163,74,0.35)' }}>
-                {paying ? 'Applying…' : '🎁 Claim your free month →'}
+                {paying ? 'Applying…' : `🎁 Claim ${applied.days >= 28 ? 'your free month' : `${applied.days} days free`} →`}
               </button>
               <p className="text-center text-[11px] text-gray-400 mt-3">
                 Applies to the store registered with +91 {phone.replace(/\D/g, '').slice(-10)}
@@ -446,7 +490,7 @@ export default function Checkout() {
                   Opening payment…
                 </>
               ) : (
-                `Pay ₹${amount.toLocaleString('en-IN')} — Activate ${plan.name}`
+                `Pay ₹${payNow.toLocaleString('en-IN')} — Activate ${plan.name}`
               )}
             </button>
           )}
@@ -455,7 +499,7 @@ export default function Checkout() {
             <p className="mt-3 text-xs text-red-500 text-center leading-relaxed">{payError}</p>
           )}
 
-          {!applied && (
+          {!freeCode && (
             <p className="text-center text-[11px] text-gray-400 mt-4">
               Secured by Razorpay · 0% commission · Renews every {(PERIOD_LABEL[period] || 'month').toLowerCase()} by auto-pay · Stop any time
             </p>
