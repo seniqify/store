@@ -314,7 +314,7 @@ test('the Abandoned tab: opens on the 30 days, "All time" is one tap, read once,
 
 test('Customers -> Export reads the orders only, never the abandoned carts', () => {
   const tab = code('src/components/manage/CustomersTab.jsx');
-  assert.match(tab, /const rows = buildContactRows\(await fetchOrders\(slug, pin\)\);/);
+  assert.match(tab, /const rows = buildContactRows\(await fetchOrders\(slug, pin, \{ history: 'all' \}\)\);/);
   assert.ok(!/fetchAbandonedCarts/.test(tab), 'abandoned-cart customers are PocketLink\u2019s to reach');
   assert.ok(!/includeAbandoned: true/.test(tab));
 });

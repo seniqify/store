@@ -118,8 +118,11 @@ test('get_store_orders is NOT modified and keeps its cap', () => {
   assert.equal(/get_store_orders/.test(FWD_CODE), false,
     'this PR must not touch the capped list feed');
   // The client still uses it, unchanged: the first page of every order read.
-  assert.match(read('src/utils/orderPages.js'), /rpc\('get_store_orders', \{ p_slug: slug, p_hashed_pin: hashed \}\)/);
-  assert.match(ORDER_SVC, /readAllOrders\(\(fn, args\) => supabase\.rpc\(fn, args\)/);
+  const pages = read('src/utils/orderPages.js');
+  assert.match(pages, /const args = \{ p_slug: slug, p_hashed_pin: hashed \};/);
+  assert.match(pages, /rpc\('get_store_orders', args\)/);
+  assert.match(ORDER_SVC, /const rpc = \(fn, args\) => supabase\.rpc\(fn, args\);/);
+  assert.match(ORDER_SVC, /readAllOrders\(rpc, slug, hashed, \{ reuse: base, onFirst \}\)/);
   // ...and the verifier fails if its source or grants move.
   assert.match(VERIFY, /G1 get_store_orders source UNCHANGED, still capped at 500/);
   assert.match(VERIFY, /4fc814c21f3e367777063cf3005f2048/);
@@ -186,9 +189,14 @@ test('the client reads the feed through one place only', () => {
   const body = ORDER_SVC.slice(from, to);
 
   // Exactly one call site in the whole client, and it is inside that function.
-  assert.equal((body.match(/get_store_order_facts/g) ?? []).length, 1, 'one call, in the fetcher');
+  // (2026-12-24: plus its one-request form, get_store_order_facts_all, which
+  // wraps the same function on the server.)
+  assert.equal((body.match(/get_store_order_facts(?!_all)/g) ?? []).length, 1, 'one call, in the fetcher');
+  assert.equal((body.match(/'get_store_order_facts_all'/g) ?? []).length, 1, 'one one-request call, in the fetcher');
   assert.equal((ORDER_SVC.match(/rpc\('get_store_order_facts'/g) ?? []).length, 1,
     'no other call anywhere in the client reaches the feed');
+  assert.equal((ORDER_SVC.match(/'get_store_order_facts_all'/g) ?? []).length, 1,
+    'nor its one-request form');
 
   // The feed is still PII-free at the point of use: the fetcher adds nothing.
   assert.equal(/customer_name|customer_phone|destination|items/.test(body), false,

@@ -167,18 +167,19 @@ test('no get_ or list_ database function changes the orders table', () => {
 
 test('tabs open from the shared copy; Refresh and actions still read everything', () => {
   const svc = read('src/utils/orderService.js');
-  assert.match(svc, /export async function fetchOrders\(slug, pin, \{ includeAbandoned = false, reuse, fresh = false, onFirstPage \} = \{\}\)/);
-  assert.match(svc, /ordersCache\.read\(slug, read, \{ fresh, incremental: true \}\)/);
+  assert.match(svc, /export async function fetchOrders\(slug, pin, \{ includeAbandoned = false, reuse, fresh = false, onFirstPage, history = 'recent' \} = \{\}\)/);
+  assert.match(svc, /ordersCache\.read\(cacheKey\(slug, history\), load, \{ fresh, incremental: all \}\)/);
   assert.match(svc, /export async function fetchOrderFacts\(slug, pin, \{ fresh = false \} = \{\}\)/);
 
   const orders = read('src/components/manage/OrdersTab.jsx');
   assert.match(orders, /const rows = await take\(\{ shared: true, onFirst \}\);/, 'opening the tab uses the shared copy');
   assert.match(orders, /Showing your newest \{noun\}s\. Loading older ones…/, 'and says when only the newest orders are shown');
-  assert.match(orders, /fetchOrders\(slug, pin, \{ includeAbandoned: true, reuse \}\)/, 'Refresh and actions pass reuse: null, a full read');
+  assert.match(orders, /fetchOrders\(slug, pin, \{ includeAbandoned: true, reuse \}\)/, 'the silent poll keeps the older rows on screen');
+  assert.match(orders, /fresh: !shared/, 'Refresh and every action read again, never the copy');
 
   const customers = read('src/components/manage/CustomersTab.jsx');
-  assert.match(customers, /useState\(\(\) => peekOrders\(slug\)\)/);
-  assert.match(customers, /fetchOrders\(slug, pin, \{ fresh: true \}\)/, 'the Refresh button reads again');
+  assert.match(customers, /useState\(\(\) => peekOrders\(slug, \{ history: 'all' \}\)\)/);
+  assert.match(customers, /fetchOrders\(slug, pin, \{ history: 'all', fresh: true \}\)/, 'the Refresh button reads again');
 
   for (const f of ['PaymentsTab', 'AnalyticsTab']) {
     const src = read(`src/components/manage/${f}.jsx`);
@@ -195,13 +196,14 @@ test('the newest page is handed over before the older pages are read', async () 
   const seen = [];
   const rpc = async (fn, args) => {
     seen.push(fn);
+    if (fn === 'get_store_orders_all') return { data: null, error: { message: 'not on this server' } };
     if (fn === 'get_store_orders') return { data: all.slice(0, 500), error: null };
     const older = all.filter((o) => o.created_at < args.p_before_at || (o.created_at === args.p_before_at && (args.p_before_id == null || o.id < args.p_before_id)));
     return { data: older.slice(0, 500), error: null };
   };
-  let firstSeenAt = null;
-  const rows = await readAllOrders(rpc, 'shop', 'h', { onFirst: (first) => { firstSeenAt = seen.length; assert.equal(first.length, 500); } });
-  assert.equal(firstSeenAt, 1, 'called right after the first request');
+  let pagedBeforeFirst = null;
+  const rows = await readAllOrders(rpc, 'shop', 'h', { onFirst: (first) => { pagedBeforeFirst = seen.includes('get_store_orders_before'); assert.equal(first.length, 500); } });
+  assert.equal(pagedBeforeFirst, false, 'handed over before any older page is asked for');
   assert.equal(rows.length, 1200);
   const rows2 = await readAllOrders(rpc, 'shop', 'h', { onFirst: () => { throw new Error('screen bug'); } });
   assert.equal(rows2.length, 1200, 'a failing screen callback does not stop the read');

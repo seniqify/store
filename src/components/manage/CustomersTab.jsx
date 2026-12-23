@@ -19,7 +19,8 @@ import { recordOptOut } from '../../utils/offerService';
  */
 export default function CustomersTab({ slug, pin, themeColor = '#0d9488', businessName = '', searchSeed = null, wide = false, offerSeed = null }) {
   // null = loading; starts from the orders another tab already read, if any.
-  const [orders,    setOrders]    = useState(() => peekOrders(slug));
+  // Customers need every order (repeat buyers, win-back), not just the last 30 days.
+  const [orders,    setOrders]    = useState(() => peekOrders(slug, { history: 'all' }));
   const [seg,       setSeg]       = useState('all');
   const [query,     setQuery]     = useState('');
   // Text typed in the dashboard's own search box lands here (once per hand-off).
@@ -29,8 +30,8 @@ export default function CustomersTab({ slug, pin, themeColor = '#0d9488', busine
   const [exporting, setExporting] = useState(false);
 
   // Opening the tab uses the shared copy; the Refresh button reads again.
-  const open = useCallback(async () => { setOrders(await fetchOrders(slug, pin)); }, [slug, pin]);
-  const load = useCallback(async () => { setOrders(null); setOrders(await fetchOrders(slug, pin, { fresh: true })); }, [slug, pin]);
+  const open = useCallback(async () => { setOrders(await fetchOrders(slug, pin, { history: 'all' })); }, [slug, pin]);
+  const load = useCallback(async () => { setOrders(null); setOrders(await fetchOrders(slug, pin, { history: 'all', fresh: true })); }, [slug, pin]);
   useEffect(() => { open(); }, [open]);
 
   // Export the shop's customers - everyone who ordered - as a CSV the owner can
@@ -40,7 +41,7 @@ export default function CustomersTab({ slug, pin, themeColor = '#0d9488', busine
   const handleExport = useCallback(async () => {
     setExporting(true);
     try {
-      const rows = buildContactRows(await fetchOrders(slug, pin));
+      const rows = buildContactRows(await fetchOrders(slug, pin, { history: 'all' }));
       if (!rows.length) {
         alert('No customer contacts yet — they’ll appear here as orders come in.');
         return;
