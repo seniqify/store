@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Users, RefreshCw, Search, MessageCircle, Phone, ChevronDown, Megaphone, Download } from 'lucide-react';
-import { fetchOrders } from '../../utils/orderService';
+import { fetchOrders, peekOrders } from '../../utils/orderService';
 import { formatINR } from '../../utils/currency';
 import { buildCustomers, summarizeCustomers, segmentCounts, SEGMENTS } from '../../utils/customers';
 import { buildContactRows, contactsToCsv, downloadCsv, contactsFilename } from '../../utils/exportCustomers';
@@ -18,7 +18,8 @@ import { recordOptOut } from '../../utils/offerService';
  * who asked to stop). No new data is collected; this organises what they own.
  */
 export default function CustomersTab({ slug, pin, themeColor = '#0d9488', businessName = '', searchSeed = null, wide = false, offerSeed = null }) {
-  const [orders,    setOrders]    = useState(null);   // null = loading
+  // null = loading; starts from the orders another tab already read, if any.
+  const [orders,    setOrders]    = useState(() => peekOrders(slug));
   const [seg,       setSeg]       = useState('all');
   const [query,     setQuery]     = useState('');
   // Text typed in the dashboard's own search box lands here (once per hand-off).
@@ -27,8 +28,10 @@ export default function CustomersTab({ slug, pin, themeColor = '#0d9488', busine
   const [openPhone, setOpenPhone] = useState(null);
   const [exporting, setExporting] = useState(false);
 
-  const load = useCallback(async () => { setOrders(null); setOrders(await fetchOrders(slug, pin)); }, [slug, pin]);
-  useEffect(() => { load(); }, [load]);
+  // Opening the tab uses the shared copy; the Refresh button reads again.
+  const open = useCallback(async () => { setOrders(await fetchOrders(slug, pin)); }, [slug, pin]);
+  const load = useCallback(async () => { setOrders(null); setOrders(await fetchOrders(slug, pin, { fresh: true })); }, [slug, pin]);
+  useEffect(() => { open(); }, [open]);
 
   // Export the shop's customers - everyone who ordered - as a CSV the owner can
   // import into WhatsApp / contacts to win repeat sales. Abandoned-cart
