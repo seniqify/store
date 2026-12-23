@@ -93,7 +93,7 @@ test('a subscription is read on the account that holds it', () => {
   const bill = read('supabase/functions/admin-billing/index.ts');
   assert.match(bill, /for \(const account of accounts\.all\) \{\n\s+basic = basicAuth\(account\);\n\s+if \(\(await rzp\(`\/subscriptions\/\$\{sub\}`\)\)\.ok\) break;/);
   const create = read('supabase/functions/create-razorpay-subscription/index.ts');
-  assert.match(create, /notes: {11}\{ plan: storePlan, period, phone: String\(phone\), account: account\.name \}/);
+  assert.match(create, /notes: {11}\{ plan: storePlan, period, phone: String\(phone\), account: account\.name, \.\.\.\(offerId \? \{ coupon: String\(coupon\)\.trim\(\)\.toUpperCase\(\) \} : \{\}\) \}/);
 });
 
 test('every real plan id on either account maps back to a paid plan', () => {
