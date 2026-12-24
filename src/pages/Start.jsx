@@ -56,7 +56,6 @@ export default function Start() {
       if (pending) {
         sessionStorage.setItem('pocketlink_plan', pending.plan);
         if (pending.planExpiresAt)  sessionStorage.setItem('pocketlink_plan_expires', pending.planExpiresAt);
-        if (pending.subscriptionId) sessionStorage.setItem('pocketlink_subscription_id', pending.subscriptionId);
         navigate('/onboarding');
         return;
       }

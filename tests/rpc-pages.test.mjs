@@ -235,7 +235,8 @@ test('the Console reads every row: no .limit(), every list paged, newest first w
   assert.ok(!/\.limit\(/.test(con), 'consoleService: no .limit() - the API clamps it to 1,000 anyway');
   assert.match(con, /import \{ readAllRowsOrEmpty, newestFirst \} from '\.\/rpcPages\.js';/);
   const paged = (src, fn) => new RegExp(String.raw`export async function ${fn}\([^)]*\) \{\s+return (newestFirst\(await )?readAllRowsOrEmpty\(\(withCount\) => supabase`).test(src);
-  for (const fn of ['fetchStoresConsole', 'fetchConsoleOrders']) assert.ok(paged(con, fn), fn);
+  assert.match(con, /function fetchStoreRows\(\) \{\s+return readAllRowsOrEmpty\(\(withCount\) => supabase/);
+  assert.ok(paged(con, 'fetchConsoleOrders'), 'fetchConsoleOrders');
   assert.match(con, new RegExp(String.raw`export async function fetchConsoleOrders\([^)]*\) \{\s+return newestFirst\(`), 'fetchConsoleOrders stays newest first');
   assert.equal(con.match(/withCount \? \{ count: 'exact' \} : undefined/g).length, 2, 'each Console list asks for its total');
   // Stores have no id column: they page by created_at + slug and dedupe by slug.

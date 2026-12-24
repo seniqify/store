@@ -49,10 +49,10 @@ export async function uploadSingleImage(base64DataUrl, slug, name = 'image') {
     const res  = await fetch(base64DataUrl);
     const blob = await res.blob();
     const ext  = blob.type.includes('jpeg') ? 'jpg' : 'png';
-    const path = `${slug}/${name}-${Date.now()}.${ext}`;
+    const path = `${slug}/${name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
     const { data, error } = await supabase.storage
       .from(BUCKET)
-      .upload(path, blob, { contentType: blob.type, upsert: true });
+      .upload(path, blob, { contentType: blob.type, upsert: false });
     if (error) throw error;
     const { data: urlData } = supabase.storage.from(BUCKET).getPublicUrl(data.path);
     return urlData.publicUrl;

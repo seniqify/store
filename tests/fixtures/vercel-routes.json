@@ -35,11 +35,11 @@
       },
       {
         "source": "/start",
-        "destination": "/index.html"
+        "destination": "/api/render?path=/start"
       },
       {
         "source": "/plans",
-        "destination": "/index.html"
+        "destination": "/api/render?path=/plans"
       },
       {
         "source": "/onboarding",
@@ -47,11 +47,11 @@
       },
       {
         "source": "/terms",
-        "destination": "/index.html"
+        "destination": "/api/render?path=/terms"
       },
       {
         "source": "/privacy",
-        "destination": "/index.html"
+        "destination": "/api/render?path=/privacy"
       },
       {
         "source": "/hub",
@@ -160,12 +160,12 @@
     },
     {
       "src": "^/start$",
-      "dest": "/index.html",
+      "dest": "/api/render?path=%2Fstart",
       "check": true
     },
     {
       "src": "^/plans$",
-      "dest": "/index.html",
+      "dest": "/api/render?path=%2Fplans",
       "check": true
     },
     {
@@ -175,12 +175,12 @@
     },
     {
       "src": "^/terms$",
-      "dest": "/index.html",
+      "dest": "/api/render?path=%2Fterms",
       "check": true
     },
     {
       "src": "^/privacy$",
-      "dest": "/index.html",
+      "dest": "/api/render?path=%2Fprivacy",
       "check": true
     },
     {

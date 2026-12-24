@@ -6,7 +6,8 @@
 // definer update_store_config that pins ownerPhone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { PGlite } from '@electric-sql/pglite';
@@ -231,7 +232,7 @@ test('rollbacks: step 2 undo is instant; step 1 undo refuses until step 2 is und
 });
 
 test('the site: every public read asks for public_config; only server-key code reads config', () => {
-  const files = execSync('git ls-files src api middleware.js', { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => /\.(js|jsx)$/.test(f));
+  const files = execSync('git ls-files src api middleware.js', { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => /\.(js|jsx)$/.test(f) && existsSync(resolve(ROOT, f)));
   const SERVER_KEY = new Set(['api/domains/_db.js', 'api/meta/_meta.js']);   // service-role reads, need the phone
   const raw = /select=(slug,)?config[&,]|\.select\(\s*'config'|'config->>|[:,(]\s*config->/;
   const offenders = [];

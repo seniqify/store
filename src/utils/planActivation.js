@@ -20,19 +20,13 @@
  *
  *   activated       granted now                      done
  *   already_active  this cycle was already granted    done (a replay)
- *   no_store_yet    paid, but no store to grant to    use the pre-store path
- *   refused         will never succeed as submitted   DO NOT FALL BACK
- *   retry           infrastructure; already retried   fall back (compat only)
+ *   no_store_yet    paid, kept for this number        go on and build the shop
+ *   refused         will never succeed as submitted   } with a shop: say "paid but
+ *   retry           infrastructure; already retried   } pending"; without: build it
  *
- * The distinction between `refused` and `retry` is the whole point. During the
- * cutover the caller keeps the legacy browser-authored path as a compatibility
- * fallback so a transient blip cannot cost a merchant a plan they paid for.
- * Running that fallback after a REFUSAL would turn a rejected activation into a
- * browser-authored one, which is the hole this phase exists to close.
- *
- * A refusal is safe to be final because the razorpay-webhook is unchanged and
- * still provisions on subscription.charged: the merchant gets their plan a few
- * moments later instead of instantly.
+ * There is no second way to a plan from the browser. Neither a refusal nor a
+ * blip costs a merchant one: the razorpay-webhook provisions on
+ * subscription.charged, so it lands a few moments later instead of instantly.
  *
  * ---------------------------------------------------------------------------
  * ONLY THE EXACT CONTRACT COUNTS
@@ -41,12 +35,7 @@
  * `activated` all agree with RESPONSE_CONTRACT below. Nothing is inferred from
  * the HTTP code alone, because the code alone is not ours: a 400 can come from
  * a CDN, a proxy or a misrouted request, and `refused` is the one outcome that
- * suppresses the fallback. Anything that does not speak the contract is
- * `retry`.
- *
- * A useful side effect: the function currently deployed answers success without
- * a `status` field, so a site-first deployment degrades to the legacy path
- * rather than being misread. The order is still function first, then site.
+ * is not asked again. Anything that does not speak the contract is `retry`.
  */
 
 const SB_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) || '';
@@ -67,7 +56,7 @@ export const ACTIVATION_OUTCOMES = Object.freeze([
   'activated', 'already_active', 'no_store_yet', 'refused', 'retry',
 ]);
 
-/** True for an outcome the caller must not follow with the legacy path. */
+/** True for a final answer. */
 export function isSettled(outcome) {
   return outcome === 'activated' || outcome === 'already_active' || outcome === 'refused';
 }
@@ -83,9 +72,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *
  * That matters most for 400. A 400 can come from a CDN, a proxy, a gateway or
  * a misrouted request as easily as from plan-activate, and `refused` is the one
- * outcome that SUPPRESSES the compatibility fallback. Reading "400" as "the
- * server refused this activation" would let any intermediary strand a paying
- * merchant. Only a body that actually speaks the contract can do that.
+ * outcome that is not asked again. Reading "400" as "the server refused this
+ * activation" would let any intermediary end it. Only a body that actually
+ * speaks the contract can do that.
  *
  * `activated: undefined` means the field is not part of that row's contract.
  */
@@ -103,9 +92,7 @@ export const RESPONSE_CONTRACT = Object.freeze({
  *
  * Everything unrecognised becomes 'retry' rather than a refusal, including
  * 401/403 and 404: those are configuration or routing problems, not a ruling on
- * this payment, and during the cutover the safer reading of "I could not get an
- * answer" is "let the merchant through the legacy path" -- which still requires
- * a valid Razorpay signature before it writes anything.
+ * this payment.
  */
 export function classifyResponse(httpStatus, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return 'retry';

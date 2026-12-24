@@ -166,10 +166,11 @@ test('neither does the rollback', () => {
   assert.equal(/pending_signups/.test(code), false);
 });
 
-test('the client is byte-identical to main for the signup lookup', () => {
-  // getPendingSignup reads the table exactly as it does in production today.
-  assert.match(STORESVC, /from\('pending_signups'\)[\s\S]{0,60}select\('plan, plan_expires_at, subscription_id'\)/);
-  assert.equal(/rpc\('get_pending_signup'/.test(STORESVC), false, 'no RPC call');
+test('the client asks the server for a waiting plan, and never reads the table', () => {
+  // Since shop-rules-1: the plan and its end date only, never the subscription.
+  assert.match(STORESVC, /rpc\('pending_signup_get', \{ p_phone: last10 \}\)/);
+  assert.equal(/from\('pending_signups'\)/.test(STORESVC), false);
+  assert.equal(/subscription_id/.test(STORESVC), false);
   assert.equal(/TEMPORARY/.test(STORESVC), false, 'no rollout fallback left behind');
 });
 

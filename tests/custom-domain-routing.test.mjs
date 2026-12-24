@@ -469,7 +469,8 @@ test('PocketLink and deployment hosts are never looked up as merchant domains, a
     const store = await w.get(`https://${h}/otherstore`);
     assert.equal(store.status, 200, h);
     assert.match(store.text, /Other Store/, h);
-    assert.equal((await w.get(`https://${h}/start`)).via, 'rewrite', h);
+    const start = await w.get(`https://${h}/start`);
+    assert.deepEqual([start.status, start.via], [200, 'function'], h);
   }
   assert.equal(resolverCalls(w.supabase), 0);
   const market = await w.get('https://market.pocketlink.store/');
@@ -543,7 +544,7 @@ test('the route table under test is Vercel\'s own, compiled from THIS vercel.jso
     'Vercel runs vercel.json\'s redirects, then the middleware, then the filesystem');
   // Every rewrite to the SPA shell stays clear of the three prefixes the middleware never sees, in any case.
   const toShell = VERCEL_ROUTES.routes.filter((r) => r.dest?.startsWith('/index.html'));
-  assert.ok(toShell.length >= 8);
+  assert.ok(toShell.length >= 6);
   for (const r of toShell) {
     for (const p of ['/api/x', '/api/manage', '/api/x/manage', '/assets/x.js', '/assets/manage', '/assets/a/b/c',
                      '/_vercel/x', '/_vercel/manage', '/API/x', '/Assets/x/y', '/_VERCEL/x', '/aPi/manage']) {

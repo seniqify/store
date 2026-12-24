@@ -37,6 +37,9 @@ async function loadOpenShipments(supabase: any, slug: string): Promise<any[]> {
     .eq('store_slug', slug)
     .not('awb', 'is', null)
     .is('shipment_outcome', null)
+    // India Post parcels cannot be asked about; left in, a shop's hundreds of
+    // them would fill the 1,000 rows below and push newer courier parcels out.
+    .or('courier.is.null,courier.neq.indiapost')
     .gte('created_at', since)
     .order('created_at', { ascending: true })
     .limit(1000);

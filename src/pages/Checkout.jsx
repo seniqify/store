@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { validateCoupon } from '../utils/coupons';
-import { findStoreByPhone, upgradePlan, savePendingSignup } from '../utils/storeService';
+import { findStoreByPhone, checkPlanCode, claimPlanCode } from '../utils/storeService';
 import { activatePaidPlan, logActivation } from '../utils/planActivation';
 import { PRICE, packageFor } from '../utils/planLimits';
 import { tagEvent } from '../config/siteTags.js';
@@ -99,11 +98,12 @@ export default function Checkout() {
   const [coupon,      setCoupon]      = useState('');
   const [applied,     setApplied]     = useState(null);   // coupon def once applied
   const [couponError, setCouponError] = useState('');
+  const [checking,    setChecking]    = useState(false);
 
   const phone  = sessionStorage.getItem('pocketlink_verified_phone');
   const amount = CHARGES[planKey]?.[period];
-  // The ₹1,000 online tier bills via the premium_plus plan_id but grants Pro —
-  // so the store is provisioned as 'premium'. planKey stays for the Razorpay call.
+  // The ₹1,000 online tier bills via the premium_plus plan_id but grants Pro, so
+  // onboarding shows it as 'premium'. planKey stays for the Razorpay call.
   const storePlan = planKey === 'premium_plus' ? 'premium' : planKey;
 
   // An old or unknown link (e.g. ?period=monthly, no longer sold) goes to the
@@ -189,143 +189,76 @@ export default function Checkout() {
     }
   }
 
-  // Apply the just-paid plan.
-  //
-  // ── EXISTING STORE ── the path phase 3C migrates.
-  //    plan-activate is asked to activate, using ONLY the three identifiers
-  //    Razorpay returned. It verifies the signature, fetches the subscription
-  //    itself, and derives the plan, the window, the store and the billing
-  //    cycle server-side. Nothing here decides any of that any more.
-  //
-  //    On success we are done: upgradePlan() is NOT called, and no plan field
-  //    is written from the browser.
-  //
-  //    On a DEFINITIVE refusal we stop and reassure. We do NOT fall back —
-  //    falling back would launder a rejected activation into a browser-authored
-  //    one, which is the hole this phase exists to close. The webhook still
-  //    provisions, so the merchant gets their plan moments later.
-  //
-  //    On a TRANSIENT failure, after the retries inside activatePaidPlan have
-  //    already been spent, we run the legacy path exactly as it was. This is a
-  //    compatibility measure for the cutover only, and PR 4 removes it together
-  //    with upgrade_store_plan.
-  //
-  // ── NO STORE YET ── deliberately unchanged.
-  //    A paid signup with no store cannot be written to the ledger (an
-  //    entitlement needs a store), so it still goes down the existing
-  //    pending_signups route, verify-razorpay-payment and all. Closing that is
-  //    its own phase; this PR must not half-close it.
+  // Apply the just-paid plan. plan-activate decides everything: it checks the
+  // signature, asks Razorpay what was bought, and gives the plan to the shop with
+  // this number, or keeps it for the shop this number is about to build. The
+  // webhook does the same a moment later, so a hiccup here loses nothing and a
+  // paying customer is reassured, never told the payment failed.
   async function provisionPaidPlan({ subscriptionId, paymentId, signature }) {
     const existing = await retry(() => findStoreByPhone(phone));
-
-    if (!existing) {
-      await provisionPreStoreSignup({ subscriptionId, paymentId, signature });
-      return;
-    }
-
     const outcome = await activatePaidPlan({ paymentId, subscriptionId, signature });
     logActivation(outcome, subscriptionId);
 
     if (outcome === 'activated' || outcome === 'already_active') {
-      navigate(`/${existing}/manage`);
+      const slug = existing || await findStoreByPhone(phone).catch(() => null);
+      if (slug) { navigate(`/${slug}/manage`); return; }
+    }
+
+    // Paid before building the shop: on to building it. When the server could not
+    // say so yet (Razorpay may take a moment to count the payment), the webhook
+    // keeps the plan for this number. Launch puts it on the shop, and asks to wait
+    // a minute if it is not there yet.
+    if (outcome === 'no_store_yet' || !existing) {
+      startShop(storePlan, termExpiry(period));
       return;
     }
 
-    if (outcome === 'refused') {
-      setPaying(false);
-      setPayError(PAID_BUT_PENDING);
-      return;
-    }
-
-    if (outcome === 'no_store_yet') {
-      // The store went away between the lookup and the call. Vanishingly
-      // unlikely, but the paid customer must still land somewhere sensible.
-      await provisionPreStoreSignup({ subscriptionId, paymentId, signature });
-      return;
-    }
-
-    // outcome === 'retry' — transient, retries already exhausted.
-    await legacyUpgrade(existing, subscriptionId, { paymentId, signature });
-    navigate(`/${existing}/manage`);
+    setPaying(false);
+    setPayError(PAID_BUT_PENDING);
   }
 
-  // The pre-store route, byte-for-byte what it has always been: verify the
-  // signature, record the paid signup by phone, carry it into onboarding.
-  // The webhook records the same thing server-side.
-  async function provisionPreStoreSignup({ subscriptionId, paymentId, signature }) {
-    const expires = termExpiry(period);
-    const verified = await verifySignature({ subscriptionId, paymentId, signature });
-    if (!verified) {
-      setPaying(false);
-      setPayError(PAID_BUT_PENDING);
-      return;
-    }
-    // Best-effort persist; the webhook also records this by phone.
-    await retry(() => savePendingSignup(phone, storePlan, expires, subscriptionId)).catch(() => {});
-    sessionStorage.setItem('pocketlink_plan', storePlan);
-    sessionStorage.setItem('pocketlink_plan_expires', expires);
-    sessionStorage.setItem('pocketlink_subscription_id', subscriptionId);
+  // On to building the shop. The plan here is only what the pages show: the
+  // server puts the real one on the shop.
+  function startShop(planName, until) {
+    sessionStorage.setItem('pocketlink_plan', planName);
+    sessionStorage.setItem('pocketlink_plan_expires', until);
     navigate('/onboarding');
   }
 
-  // COMPATIBILITY ONLY, for the cutover. Reached solely when plan-activate
-  // could not be spoken to, never when it refused. Removed in PR 4 along with
-  // upgrade_store_plan itself.
-  async function legacyUpgrade(slug, subscriptionId, { paymentId, signature }) {
-    const verified = await verifySignature({ subscriptionId, paymentId, signature });
-    if (!verified) {
-      setPaying(false);
-      setPayError(PAID_BUT_PENDING);
-      throw new Error('unverified');
-    }
-    const expires = termExpiry(period);
-    await retry(() => upgradePlan(slug, storePlan, expires, subscriptionId));
-  }
-
-  // The legacy signature check. It is no longer the authority for an existing
-  // store — plan-activate is — but it still gates the two paths that have not
-  // been migrated yet.
-  async function verifySignature({ subscriptionId, paymentId, signature }) {
-    const { data } = await supabase.functions.invoke('verify-razorpay-payment', {
-      body: {
-        razorpay_payment_id:      paymentId,
-        razorpay_subscription_id: subscriptionId,
-        razorpay_signature:       signature,
-      },
-    });
-    return Boolean(data?.verified);
-  }
-
-  function applyCoupon() {
-    const def = validateCoupon(coupon);
-    if (!def) { setCouponError('That code isn’t valid.'); setApplied(null); return; }
-    setApplied(def);
+  async function applyCoupon() {
+    setChecking(true);
     setCouponError('');
+    try {
+      const def = await checkPlanCode(coupon);
+      setApplied(def);
+      if (!def) setCouponError('That code isn’t valid.');
+    } catch (err) {
+      setCouponError(err.message);
+    }
+    setChecking(false);
   }
 
-  // Coupon path: grant the plan free with an expiry, skip payment.
-  // Existing store → upgrade it (renewal); new signup → carry into onboarding.
+  // A free-plan code: the server gives the plan to the shop with this number, or
+  // keeps it for the shop it is about to build.
   // NOTE: the store is matched by the VERIFIED phone — a claim from a number
   // that isn't the store's WhatsApp number starts a new signup instead.
   async function handleClaim() {
     setPaying(true);
     setPayError('');
     try {
-      const expires = daysFromNow(applied.days);
-      const existing = await findStoreByPhone(phone);
-      if (existing) {
-        await retry(() => upgradePlan(existing, applied.plan, expires));
-        navigate(`/${existing}/manage`);
-      } else {
-        await savePendingSignup(phone, applied.plan, expires, null);
-        sessionStorage.setItem('pocketlink_plan', applied.plan);
-        sessionStorage.setItem('pocketlink_plan_expires', expires);
-        navigate('/onboarding');
-      }
+      const r = await claimPlanCode(coupon, phone);
+      if (r.ok && r.shop) { navigate(`/${r.shop}/manage`); return; }
+      if (r.ok) { startShop(r.plan, r.until); return; }
+      const day = r.until ? new Date(r.until).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      setPayError(
+        r.reason === 'used' ? 'This number has already used this code.'
+          : r.reason === 'running' ? `Your plan already runs${day ? ` until ${day}` : ''}. You can use this code after it ends.`
+            : r.reason === 'phone' ? 'Please start again with your 10-digit WhatsApp number.'
+              : 'That code isn’t valid.');
     } catch (err) {
-      setPayError(err.message ?? 'Could not apply the coupon. Please try again or message us on WhatsApp.');
-      setPaying(false);
+      setPayError(err.message ?? 'Could not apply the code. Please try again or message us on WhatsApp.');
     }
+    setPaying(false);
   }
 
   const pack        = planKey === 'premium' ? packageFor(period) : null;
@@ -410,7 +343,7 @@ export default function Checkout() {
                   className="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-mono tracking-wide
                              text-gray-900 placeholder:font-sans placeholder:tracking-normal placeholder-gray-400
                              focus:outline-none focus:ring-2 focus:ring-gray-300" />
-                <button type="button" onClick={applyCoupon} disabled={!coupon.trim()}
+                <button type="button" onClick={applyCoupon} disabled={!coupon.trim() || checking}
                   className="px-4 py-2.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700
                              hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                   Apply
@@ -428,7 +361,7 @@ export default function Checkout() {
                            transition-all hover:opacity-90 active:scale-[0.98] shadow-lg
                            disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{ backgroundColor: '#16a34a', boxShadow: '0 10px 30px rgba(22,163,74,0.35)' }}>
-                {paying ? 'Applying…' : '🎁 Claim your free month →'}
+                {paying ? 'Applying…' : '🎁 Claim it →'}
               </button>
               <p className="text-center text-[11px] text-gray-400 mt-3">
                 Applies to the store registered with +91 {phone.replace(/\D/g, '').slice(-10)}
