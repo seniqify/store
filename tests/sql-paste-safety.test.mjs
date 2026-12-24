@@ -16,6 +16,8 @@ const CHANGES_THE_DATABASE = [
   'supabase/orders-one-call-ROLLBACK.sql',
   'supabase/orders-phone-index-forward.sql',
   'supabase/orders-phone-index-ROLLBACK.sql',
+  'supabase/manage-queue-forward.sql',
+  'supabase/manage-queue-ROLLBACK.sql',
   'supabase/hotel-asks-forward.sql',
   'supabase/hotel-asks-ROLLBACK.sql',
   'supabase/pin-bypass-closure-forward.sql',
