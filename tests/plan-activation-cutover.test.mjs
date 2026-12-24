@@ -111,8 +111,7 @@ test('every documented outcome is produced from the matching response', async ()
 
 // ── B2. the parser trusts the contract, not the status code ──────────────────
 //
-// `refused` is the one outcome that SUPPRESSES the compatibility fallback, and
-// a 400 can come from a CDN, a proxy or a misrouted request as easily as from
+// `refused` is the one outcome that is not asked again, and a 400 can come from a CDN, a proxy or a misrouted request as easily as from
 // plan-activate. So nothing is inferred from the HTTP code alone.
 
 test('each of the five exact contracts maps to its outcome', () => {
@@ -175,16 +174,15 @@ test('a non-object body is retry', () => {
 });
 
 test('an OLD PR2-style success body is retry, not a business outcome', () => {
-  // The currently deployed function answers without a `status`. A site-first
-  // deployment therefore degrades to the legacy path instead of being misread.
+  // An answer without a `status` is never guessed at.
   assert.equal(classifyResponse(200, { ok: true, activated: true }), 'retry');
   assert.equal(classifyResponse(200, { ok: true, activated: false }), 'retry');
   assert.equal(classifyResponse(400, { ok: false, error: 'invalid_request' }), 'retry');
   assert.equal(classifyResponse(503, { ok: false, error: 'temporarily_unavailable' }), 'retry');
 });
 
-test('ONLY the exact refused contract can suppress the fallback', async () => {
-  // Everything that merely looks like a refusal must leave the fallback open.
+test('ONLY the exact refused contract ends the asking', async () => {
+  // Everything that merely looks like a refusal is asked again.
   const notRefusals = [
     { status: 400, body: null },                                   // non-JSON 400
     { status: 400, body: { ok: false } },                          // no status
@@ -202,7 +200,7 @@ test('ONLY the exact refused contract can suppress the fallback', async () => {
     const outcome = await activatePaidPlan(IDS, { ...OPTS, fetchImpl: impl });
     assert.equal(outcome, 'retry', JSON.stringify(res));
   }
-  // ...and the real thing still does suppress it.
+  // ...and the real thing is not.
   const { impl } = stubFetch(refused);
   assert.equal(await activatePaidPlan(IDS, { ...OPTS, fetchImpl: impl }), 'refused');
 });
@@ -233,7 +231,7 @@ test('a definitive refusal is returned immediately and is never retried', async 
   assert.equal(calls.length, 1, 'a refusal must not be retried');
 });
 
-test('isSettled marks exactly the outcomes that forbid the legacy path', () => {
+test('isSettled marks exactly the final answers', () => {
   assert.equal(isSettled('activated'), true);
   assert.equal(isSettled('already_active'), true);
   assert.equal(isSettled('refused'), true);
@@ -296,51 +294,50 @@ test('a malformed success body is treated as transient, not as success', async (
   }
 });
 
-// ── D. Checkout wiring: no client authority on the migrated path ─────────────
+// ── D. Checkout wiring: the server decides every plan ────────────────────────
 
-const PROVISION = CHECKOUT.slice(CHECKOUT.indexOf('async function provisionPaidPlan'),
-                                 CHECKOUT.indexOf('async function provisionPreStoreSignup'));
+const PROVISION = CHECKOUT.slice(CHECKOUT.indexOf('async function provisionPaidPlan'), CHECKOUT.indexOf('function startShop'));
+const CLAIM = CHECKOUT.slice(CHECKOUT.indexOf('async function handleClaim'), CHECKOUT.indexOf('const pack '));
 
-test('the existing-store path calls plan-activate and nothing else decides the plan', () => {
+test('every payment goes to plan-activate, with a shop or without one', () => {
   assert.match(PROVISION, /const outcome = await activatePaidPlan\(\{ paymentId, subscriptionId, signature \}\)/);
-  assert.equal(/upgradePlan\(/.test(PROVISION.slice(0, PROVISION.indexOf("outcome === 'retry'"))), false,
-    'upgradePlan must not run before the transient branch');
+  assert.ok(PROVISION.indexOf('activatePaidPlan(') < PROVISION.indexOf('if ('), 'asked before anything is decided');
 });
 
-test('a successful activation does NOT call upgrade_store_plan', () => {
-  const success = PROVISION.slice(PROVISION.indexOf("if (outcome === 'activated'"),
-                                  PROVISION.indexOf("if (outcome === 'refused'"));
-  assert.match(success, /navigate\(`\/\$\{existing\}\/manage`\)/);
-  assert.equal(/upgradePlan|savePendingSignup|planExpiresAt|razorpaySubscriptionId/.test(success), false);
-  assert.match(success, /return;/);
+test('the browser has no way of its own to write a plan', () => {
+  for (const gone of ['upgradePlan', 'savePendingSignup', 'clearPendingSignup', 'legacyUpgrade', 'upgrade_store_plan', 'verify-razorpay-payment']) {
+    assert.equal(CHECKOUT.includes(gone), false, `Checkout: ${gone}`);
+    assert.equal(STORESVC.includes(gone), false, `storeService: ${gone}`);
+  }
+  assert.equal(/from\('pending_signups'\)/.test(STORESVC), false, 'the waiting plans are the server\'s');
 });
 
-test('a DEFINITIVE refusal does not fall back to the legacy path', () => {
-  const branch = PROVISION.slice(PROVISION.indexOf("if (outcome === 'refused'"),
-                                 PROVISION.indexOf("if (outcome === 'no_store_yet'"));
-  assert.match(branch, /setPayError\(PAID_BUT_PENDING\)/);
-  assert.match(branch, /return;/);
-  assert.equal(/upgradePlan|legacyUpgrade/.test(branch), false,
-    'a refusal must never become a browser-authored activation');
+/** The real provisionPaidPlan, with everything around it replaced: where does this customer end up? */
+async function landing(existing, outcome, foundAfter = null) {
+  const out = {};
+  let looked = 0;
+  const body = PROVISION.slice(0, PROVISION.lastIndexOf('// On to building the shop.')).trim();
+  const run = new Function('retry', 'findStoreByPhone', 'phone', 'activatePaidPlan', 'logActivation', 'navigate', 'startShop',
+    'storePlan', 'termExpiry', 'period', 'setPaying', 'setPayError', 'PAID_BUT_PENDING', `${body}\nreturn provisionPaidPlan;`)(
+    (fn) => fn(), async () => (looked++ ? foundAfter : existing), '9800000000', async () => outcome, () => {}, (to) => { out.to = to; },
+    (plan, until) => { out.start = [plan, until]; }, 'premium', (p) => `end of ${p}`, 'yearly', (v) => { out.paying = v; }, (m) => { out.error = m; }, 'PENDING');
+  await run({ subscriptionId: 's', paymentId: 'p', signature: 'x' });
+  return out;
+}
+
+test('a shop that paid opens its dashboard', async () => {
+  for (const outcome of ['activated', 'already_active']) assert.deepEqual(await landing('myshop', outcome), { to: '/myshop/manage' });
+  assert.deepEqual(await landing(null, 'activated', 'newshop'), { to: '/newshop/manage' }, 'the shop was made in another tab meanwhile');
 });
 
-test('the transient branch is the ONLY caller of the legacy upgrade', () => {
-  const tail = PROVISION.slice(PROVISION.indexOf("outcome === 'retry'"));
-  assert.match(tail, /await legacyUpgrade\(existing, subscriptionId/);
-  assert.equal((CHECKOUT.match(/legacyUpgrade\(/g) ?? []).length, 2,
-    'declared once, called once');
-  const legacy = CHECKOUT.slice(CHECKOUT.indexOf('async function legacyUpgrade'),
-                                CHECKOUT.indexOf('async function verifySignature'));
-  assert.match(legacy, /upgradePlan\(slug, storePlan, expires, subscriptionId\)/);
-  // The comment sits above the declaration, and says plainly that PR 4 removes it.
-  assert.match(CHECKOUT, /COMPATIBILITY ONLY, for the cutover[\s\S]{0,300}async function legacyUpgrade/);
+test('a shop whose payment is not confirmed yet is reassured, never told it failed', async () => {
+  for (const outcome of ['refused', 'retry']) assert.deepEqual(await landing('myshop', outcome), { paying: false, error: 'PENDING' }, outcome);
 });
 
-test('the legacy fallback still verifies the signature before writing', () => {
-  const legacy = CHECKOUT.slice(CHECKOUT.indexOf('async function legacyUpgrade'),
-                                CHECKOUT.indexOf('async function verifySignature'));
-  assert.ok(legacy.indexOf('verifySignature') < legacy.indexOf('upgradePlan'));
-  assert.match(legacy, /if \(!verified\)/);
+test('paid before building the shop: on to building it, whatever the server could say just now', async () => {
+  for (const outcome of ['no_store_yet', 'retry', 'refused', 'already_active']) {
+    assert.deepEqual(await landing(null, outcome), { start: ['premium', 'end of yearly'] }, outcome);
+  }
 });
 
 test('the outcome is logged for every branch, with no secret', () => {
@@ -353,52 +350,24 @@ test('the outcome is logged for every branch, with no secret', () => {
   logActivation('activated', 'sub_X');   // must not throw
 });
 
-// ── E. the pre-store path is deliberately untouched ──────────────────────────
+// ── E. paid, or a code used, before the shop exists ──────────────────────────
 
-const PRESTORE = CHECKOUT.slice(CHECKOUT.indexOf('async function provisionPreStoreSignup'),
-                                CHECKOUT.indexOf('async function legacyUpgrade'));
-
-test('store_not_found is not treated as a failed payment', () => {
-  const branch = PROVISION.slice(PROVISION.indexOf("if (outcome === 'no_store_yet'"),
-                                 PROVISION.indexOf("outcome === 'retry'"));
-  assert.match(branch, /provisionPreStoreSignup/);
-  assert.equal(/setPayError/.test(branch), false, 'a paid customer must not see an error here');
+test('plan-activate keeps the plan for the number, unless a shop already has that subscription', () => {
+  const branch = FN.slice(FN.indexOf('if (!data.activated)'), FN.indexOf("status: 'no_store_yet' })"));
+  assert.ok(branch.indexOf(".eq('config->>razorpaySubscriptionId', resolved.subscriptionId)") < branch.indexOf("from('pending_signups').upsert("));
+  assert.match(branch, /plan: resolved\.plan, plan_expires_at: resolved\.expiresAt, subscription_id: resolved\.subscriptionId/, 'only what Razorpay says was bought');
+  assert.match(branch, /if \(keepErr\) \{[\s\S]{0,160}return unavailable\(\);/, 'not kept: asked again');
 });
 
-test('the pre-store route still verifies, still records the signup, still onboards', () => {
-  assert.ok(PRESTORE.indexOf('verifySignature') < PRESTORE.indexOf('savePendingSignup'));
-  assert.match(PRESTORE, /savePendingSignup\(phone, storePlan, expires, subscriptionId\)/);
-  assert.match(PRESTORE, /sessionStorage\.setItem\('pocketlink_plan', storePlan\)/);
-  assert.match(PRESTORE, /navigate\('\/onboarding'\)/);
-});
-
-test('no phone-number lookup authority is introduced', () => {
-  // The 3A merge blocker. Nothing here reads a paid plan back by phone.
-  assert.equal(/get_pending_signup|getPendingSignup/.test(CHECKOUT), false);
-  assert.equal(/get_pending_signup/.test(STORESVC), false);
-});
-
-test('pending_signups keeps its exact client contract', () => {
-  assert.match(STORESVC, /export async function savePendingSignup\(phone, plan, planExpiresAt = null, subscriptionId = null\)/);
-  assert.match(STORESVC, /\.from\('pending_signups'\)\s*\.upsert\(/);
-});
-
-// ── F. the coupon and free flows are unchanged ───────────────────────────────
-
-test('the coupon path is untouched: no server verification exists for it yet', () => {
-  const claim = CHECKOUT.slice(CHECKOUT.indexOf('async function handleClaim'));
-  assert.match(claim, /upgradePlan\(existing, applied\.plan, expires\)/);
-  assert.equal(/activatePaidPlan/.test(claim), false,
-    'a coupon produces no Razorpay payment, so there is nothing for plan-activate to verify');
+test('a free-plan code is checked and used on the server only', () => {
+  assert.match(CLAIM, /await claimPlanCode\(coupon, phone\)/);
+  assert.match(STORESVC, /rpc\('plan_code_check', \{ p_code: /);
+  assert.match(STORESVC, /rpc\('plan_code_claim', \{ p_code: /);
+  assert.equal(/activatePaidPlan/.test(CLAIM), false, 'there is no payment to verify');
+  for (const reason of ['used', 'running', 'phone']) assert.match(CLAIM, new RegExp(`r\\.reason === '${reason}'`), reason);
 });
 
 // ── G. scope guards ──────────────────────────────────────────────────────────
-
-test('upgrade_store_plan is still available and its SQL is untouched', () => {
-  assert.match(STORESVC, /supabase\.rpc\('upgrade_store_plan'/);
-  // No migration in this PR touches it.
-  assert.equal(/upgrade_store_plan/.test(ACT_FWD.replace(/--.*$/gm, '')), false);
-});
 
 test('the PR 2 writer and its grants are unchanged', () => {
   assert.match(ACT_FWD, /security invoker/);
@@ -426,14 +395,13 @@ test('the function classifies definitively vs transiently, and says so', () => {
 });
 
 test('a writer refusal is DEFINITIVE, not transient', () => {
-  // idempotency_conflict and owner_ambiguous used to return 503, which a client
-  // would read as "retry, then fall back" -- laundering a refusal.
+  // idempotency_conflict and owner_ambiguous: asking again changes nothing.
   const branch = FN.slice(FN.indexOf('if (!data?.ok)'), FN.indexOf('if (!data.activated)'));
   assert.match(branch, /return refuse\(\)/);
   assert.equal(/unavailable\(\)/.test(branch), false);
 });
 
-test('an unresolved plan is DEFINITIVE, because the only fallback is a browser claim', () => {
+test('an unresolved plan is DEFINITIVE', () => {
   const branch = FN.slice(FN.indexOf('const resolved = resolveActivation(sub)'),
                           FN.indexOf('// -- [3]'));
   assert.match(branch, /return refuse\(\)/);

@@ -25,8 +25,8 @@ test('planTermEnded: a future date, no date, or a bad date has not ended', () =>
 
 test('a saved plan whose term ended is not resumed at sign-up', () => {
   const store = src('src/utils/storeService.js');
-  const body = store.slice(store.indexOf('export async function getPendingSignup'), store.indexOf('export async function clearPendingSignup'));
-  assert.match(body, /if \(planTermEnded\(data\.plan_expires_at\)\) return null;/);
+  const body = store.slice(store.indexOf('export async function getPendingSignup'), store.indexOf('/** What a free-plan code gives'));
+  assert.match(body, /if \(planTermEnded\(data\.planExpiresAt\)\) return null;/);
 });
 
 test('onboarding will not launch on a plan that has already ended', () => {

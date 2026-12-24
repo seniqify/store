@@ -42,6 +42,14 @@ async function eventSourceUrl(supabase: ReturnType<typeof createClient>, slug: s
   return pocketlink;
 }
 
+/** "#200/2804010: message (more)" for the record; never the token or the customer. */
+function metaError(e: Record<string, unknown> | undefined, status: number): string {
+  if (!e) return `http ${status}`;
+  const code = [e.code, e.error_subcode].filter((x) => x !== undefined && x !== null).join('/');
+  const more = e.error_user_msg && e.error_user_msg !== e.message ? ` (${e.error_user_msg})` : '';
+  return `#${code || status}: ${e.message || 'no message'}${more}`.slice(0, 300);
+}
+
 // Send the Purchase for one order id. Returns a short result string.
 async function processOrder(supabase: ReturnType<typeof createClient>, orderId: string): Promise<string> {
   // 1) Load the order.
@@ -120,10 +128,12 @@ async function processOrder(supabase: ReturnType<typeof createClient>, orderId: 
       httpCode = r.status;
       const rb = await r.json().catch(() => ({}));
       if (r.ok) { ok = true; break; }
-      // Auth/permission error → not worth retrying; flag for reconnect.
-      if (rb?.error?.code === 190 || rb?.error?.type === 'OAuthException') { errText = 'reauth'; break; }
-      errText = String(rb?.error?.message || `http ${r.status}`).slice(0, 300);
-      if (r.status < 500) break;   // 4xx (other than 190) won't fix on retry
+      // 190 = the token itself is refused: only reconnecting helps. Meta gives the
+      // type OAuthException to almost every other error too (a pixel this account
+      // may not use, a bad field), so those keep their own number and words.
+      if (rb?.error?.code === 190) { errText = 'reauth'; break; }
+      errText = metaError(rb?.error, r.status);
+      if (r.status < 500) break;   // 4xx won't fix on retry
     } catch (e) {
       errText = (e as Error)?.message?.slice(0, 300) || 'network';
     }

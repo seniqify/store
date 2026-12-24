@@ -36,6 +36,11 @@ const render = (c, base = SNAP.baseHtml, opts = c.opts) => {
   const { fetchImpl, seen } = makeFetch(base, opts);
   return runHandler(handler, c, fetchImpl).then((out) => ({ ...out, seen }));
 };
+// Changed on purpose since the snapshots: a shop that does not exist is a 404 that
+// is not listed or kept (same page), and /start has its own title and address.
+SNAP.cases['unknown store'] = { ...SNAP.cases['unknown store'], status: 404, headers: { ...SNAP.cases['unknown store'].headers, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } };
+delete SNAP.cases['reserved path'];
+const SNAPSHOT_CASES = POCKETLINK_CASES.filter((c) => c.name !== 'reserved path');
 const byName = Object.fromEntries(POCKETLINK_CASES.map((c) => [c.name, c]));
 const r = (path) => `/api/render?path=${path}`;
 
@@ -45,11 +50,11 @@ const r = (path) => `/api/render?path=${path}`;
 // ═══════════════════════════════════════════════════════════════════════════
 
 test('the snapshot covers every PocketLink case', () => {
-  assert.deepEqual(Object.keys(SNAP.cases).sort(), POCKETLINK_CASES.map((c) => c.name).sort());
+  assert.deepEqual(Object.keys(SNAP.cases).sort(), SNAPSHOT_CASES.map((c) => c.name).sort());
   assert.ok(SNAP.baseHtml.includes(STATIC_CANONICAL), 'the frozen base HTML carries the static canonical');
 });
 
-for (const c of POCKETLINK_CASES) {
+for (const c of SNAPSHOT_CASES) {
   test(`regression (${c.name}): status, headers and body match the pre-change output exactly`, async () => {
     const want = SNAP.cases[c.name];
     const out = await render(c);
@@ -80,7 +85,7 @@ const EXPECTED_CANONICAL = {
   'explore':                  `${PL_ORIGIN}/marketplace`,
   'unknown store':            `${PL_ORIGIN}/`,      // unmodified SPA shell: index.html's own
   'store without a name':     `${PL_ORIGIN}/`,
-  'reserved path':            `${PL_ORIGIN}/`,
+  'reserved path':            `${PL_ORIGIN}/start`,
   'manage path':              `${PL_ORIGIN}/`,
   'deep unknown path':        `${PL_ORIGIN}/`,
   'root':                     `${PL_ORIGIN}/`,

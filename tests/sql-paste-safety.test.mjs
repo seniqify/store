@@ -123,6 +123,12 @@ const CHANGES_THE_DATABASE = [
   'supabase/push-alerts-forward.sql',
   'supabase/push-alerts-verify.sql',
   'supabase/push-alerts-schedule.sql',
+  'supabase/shop-rules-1-forward.sql',
+  'supabase/shop-rules-1-verify.sql',
+  'supabase/shop-rules-1-ROLLBACK.sql',
+  'supabase/shop-rules-2-forward.sql',
+  'supabase/shop-rules-2-verify.sql',
+  'supabase/shop-rules-2-ROLLBACK.sql',
   'supabase/push-alerts-ROLLBACK.sql',
 ];
 

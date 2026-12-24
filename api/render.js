@@ -27,6 +27,15 @@ const RESERVED = new Set([
   'pricing', 'product', 'business', 'restaurants', 'meta-partner', 'about', 'contact', 'blog', 'site', 'mr', 'for', 'cod-calculator',
 ]);
 
+// PocketLink's own app pages that search engines should list (api/sitemap.js).
+// The shell alone would describe each of them as the home page.
+const APP_PAGES = {
+  '/plans': { title: 'Plans and prices | PocketLink', description: 'Every PocketLink feature in one plan, for 3, 6 or 12 months. 0% commission on your orders.' },
+  '/start': { title: 'Open your online shop on WhatsApp | PocketLink', description: 'Check your WhatsApp number, choose a plan and open your own online shop: products, orders, delivery and payments in one place.' },
+  '/terms': { title: 'Terms of service | PocketLink', description: 'The terms for using PocketLink, for shop owners and their customers.' },
+  '/privacy': { title: 'Privacy policy | PocketLink', description: 'What PocketLink collects, why, how long it is kept and how to have it deleted.' },
+};
+
 // ── Which hosts this renderer serves ─────────────────────────────────────────
 // PocketLink's own hosts and EXACTLY this project's own Vercel URLs render as
 // PocketLink (api/_hosts.js). Any other host renders nothing -- unless custom-
@@ -226,6 +235,16 @@ export default async function handler(req, res, deps = {}) {
       return;
     }
 
+    // ── PocketLink's own app pages: the shell, under their own name and address ──
+    if (Object.hasOwn(APP_PAGES, path)) {
+      const page = { ...APP_PAGES[path], url: `${PL_ORIGIN}${path}` };
+      const ld = { '@context': 'https://schema.org', '@type': 'WebPage', name: page.title, url: page.url };
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=86400');
+      res.status(200).send(injectHead(base, { ...page, ld }));
+      return;
+    }
+
     // ── Store page, and category links ──
     // /{slug} and /{slug}/c/{categoryId} render the same store page; the second
     // form previews as that category. Previously only single-segment paths got
@@ -241,6 +260,8 @@ export default async function handler(req, res, deps = {}) {
 
     if (slug && (seg.length === 1 || categoryId || productId) && !RESERVED.has(slug) && SUPABASE_URL && SUPABASE_ANON) {
       let config = null;
+      let gone = false;     // the database says there is no such shop
+      let paused = false;
       try {
         const r = await fetchImpl(
           `${SUPABASE_URL}/rest/v1/stores?slug=eq.${encodeURIComponent(slug)}&select=slug,config:public_config,admin_status&limit=1`,
@@ -248,7 +269,12 @@ export default async function handler(req, res, deps = {}) {
         );
         // A shop paused or deleted in PocketLink Admin is not pre-rendered:
         // the page shows it closed (or not found) itself.
-        if (r.ok) { const rows = await r.json(); if (rows[0] && !rows[0].admin_status) config = rows[0].config; }
+        if (r.ok) {
+          const [row] = await r.json();
+          gone = !row || row.admin_status === 'deleted';
+          paused = row?.admin_status === 'paused';
+          if (row && !row.admin_status) config = row.config;
+        }
       } catch { /* fall through to SPA */ }
 
       if (config && config.businessName) {
@@ -304,6 +330,17 @@ export default async function handler(req, res, deps = {}) {
         // re-scrape. The SPA also revalidates client-side, so humans never wait.
         res.setHeader('Cache-Control', domainKnown ? PAGE_CACHE : 'no-store');
         res.status(200).send(html);
+        return;
+      }
+
+      // People see the app's own "not found" / "closed" page either way. Search
+      // engines are told not to list the address (as the home page, before).
+      // Never kept by the CDN: the shop may open, or open again, any minute.
+      if (gone || paused) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Robots-Tag', 'noindex');
+        res.status(gone ? 404 : 200).send(base);
         return;
       }
     }

@@ -71,31 +71,31 @@ export async function createStore(config, pin, ownerPhone = null) {
  * Update an existing store's config. PIN-checked server-side via the
  * update_store_config RPC (the table no longer allows public UPDATE). The RPC
  * preserves the server-managed plan/billing fields, so this can't self-upgrade.
+ * `privateKnown`: this page has read the private part of the shop (fetchPrivate),
+ * so what is missing here is gone. Otherwise the server keeps the one it has.
  */
-export async function updateStore(slug, config, pin) {
+export async function updateStore(slug, config, pin, { privateKnown = false } = {}) {
   const hashed = await hashPin(pin);
   // eslint-disable-next-line no-unused-vars
   const { adminStatus: _adminStatus, ...clean } = config || {};
   const { data, error } = await supabase.rpc('update_store_config', {
-    p_slug: slug, p_hashed_pin: hashed, p_config: clean,
+    p_slug: slug, p_hashed_pin: hashed, p_config: privateKnown ? { ...clean, privateKnown: true } : clean,
   });
   if (error) throw new Error(error.message);
   if (data === false) throw new Error('Could not save — please re-enter your PIN and try again.');
 }
 
 /**
- * Upgrade / renew an existing store's plan (after a paid purchase or coupon).
- * Merges the new plan + optional trial expiry into the stored config — used so
- * renewals upgrade the existing page instead of creating a new one.
- * Pass `subscriptionId` to record the Razorpay auto-debit subscription.
+ * The private part of the shop, read with the PIN (shared/shop-private.mjs), or
+ * null when it could not be read (then a save leaves the stored one alone).
  */
-export async function upgradePlan(slug, plan, planExpiresAt = null, subscriptionId = null) {
-  // Touches only plan/billing fields server-side (upgrade_store_plan RPC) — it
-  // can't overwrite the rest of the store, even without a PIN.
-  const { error } = await supabase.rpc('upgrade_store_plan', {
-    p_slug: slug, p_plan: plan, p_expires: planExpiresAt, p_sub_id: subscriptionId,
-  });
-  if (error) throw new Error(error.message);
+export async function fetchPrivate(slug, pin) {
+  try {
+    const { data, error } = await supabase.rpc('store_private', { p_slug: slug, p_hashed_pin: await hashPin(pin) });
+    return !error && data?.products ? data : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -140,16 +140,17 @@ export async function resetPin(slug, newPin, whatsappNumber, code) {
 }
 
 /**
- * Permanently delete a store after PIN is verified.
- * Caller must verify PIN first via verifyPin(); this just does the DELETE.
+ * The owner's "Delete this page": the shop closes at once and is kept 30 days
+ * (PocketLink Admin can bring it back). Throws with a message to show.
  */
-export async function deleteStore(slug) {
-  const { error } = await supabase
-    .from('stores')
-    .delete()
-    .eq('slug', slug);
-
-  if (error) throw new Error(error.message);
+export async function removeStore(slug, pin) {
+  const { data, error } = await supabase.rpc('store_remove', { p_slug: slug, p_hashed_pin: await hashPin(pin) });
+  if (error?.code === '42501') throw new Error('Incorrect PIN.');
+  if (error) throw new Error('Delete failed. Please try again.');
+  if (data?.result === 'autopay') {
+    throw new Error('Your plan renews by auto-pay. Message PocketLink on WhatsApp: we stop the auto-pay first, then the page is deleted.');
+  }
+  if (data?.result !== 'removed') throw new Error('Delete failed. Please try again.');
 }
 
 /** Check if a store exists for a given phone number. Returns slug or null. */
@@ -206,45 +207,38 @@ export async function listStores() {
   return data.filter((c) => c && c.businessName && !hidden.has(c.slug));
 }
 
-// ── Pending signups ────────────────────────────────────────────────────────
-// A customer can pay BEFORE building their store (pay → onboarding). If they
-// leave mid-onboarding, the payment must not be lost: we record it by phone so
-// a returning, OTP-verified user resumes onboarding instead of paying again.
-
-/** Record a paid-but-not-yet-built signup, keyed by phone (last 10 digits). */
-export async function savePendingSignup(phone, plan, planExpiresAt = null, subscriptionId = null) {
-  const last10 = String(phone).replace(/\D/g, '').slice(-10);
-  if (!last10) return;
-  await supabase.from('pending_signups').upsert(
-    { phone: last10, plan, plan_expires_at: planExpiresAt, subscription_id: subscriptionId },
-    { onConflict: 'phone' },
-  );
-}
+// ── A plan waiting for its shop ────────────────────────────────────────────
+// A customer can pay, or use a free-plan code, BEFORE building their shop. The
+// server keeps that plan for their number (plan-activate, razorpay-webhook,
+// plan_code_claim), and the new shop gets it when it is saved (the database's
+// stores_signup_plan rule). The browser only asks whether one is waiting.
 
 /**
- * Look up a pending paid signup. Returns { plan, planExpiresAt, subscriptionId } or null.
- * A plan whose term has already ended counts as none: resuming onto it would
- * launch a store that is expired on day one (a free month claimed in August,
- * finished in October), so the caller sends them to pick a plan instead.
+ * A plan waiting for this number: { plan, planExpiresAt } or null. One whose term
+ * has already ended counts as none: resuming onto it would launch a store that is
+ * expired on day one (a free month claimed in August, finished in October).
  */
 export async function getPendingSignup(phone) {
   const last10 = String(phone).replace(/\D/g, '').slice(-10);
   if (!last10) return null;
-  const { data } = await supabase
-    .from('pending_signups')
-    .select('plan, plan_expires_at, subscription_id')
-    .eq('phone', last10)
-    .maybeSingle();
-  if (!data) return null;
-  if (planTermEnded(data.plan_expires_at)) return null;
-  return { plan: data.plan, planExpiresAt: data.plan_expires_at, subscriptionId: data.subscription_id };
+  const { data } = await supabase.rpc('pending_signup_get', { p_phone: last10 });
+  if (!data?.plan) return null;
+  if (planTermEnded(data.planExpiresAt)) return null;
+  return { plan: data.plan, planExpiresAt: data.planExpiresAt };
 }
 
-/** Clear a pending signup once the store is actually created. */
-export async function clearPendingSignup(phone) {
-  const last10 = String(phone).replace(/\D/g, '').slice(-10);
-  if (!last10) return;
-  await supabase.from('pending_signups').delete().eq('phone', last10);
+/** What a free-plan code gives: { plan, days, label }, or null when it is not one. Throws when it could not be asked. */
+export async function checkPlanCode(code) {
+  const { data, error } = await supabase.rpc('plan_code_check', { p_code: String(code || '') });
+  if (error) throw new Error('Could not check the code. Please try again.');
+  return data?.plan ? data : null;
+}
+
+/** Use a free-plan code for this number: { ok, shop, plan, until } or { ok: false, reason, until }. Throws when it could not be asked. */
+export async function claimPlanCode(code, phone) {
+  const { data, error } = await supabase.rpc('plan_code_claim', { p_code: String(code || ''), p_phone: String(phone || '') });
+  if (error || !data) throw new Error('Could not apply the code. Please try again or message us on WhatsApp.');
+  return data;
 }
 
 /** Check if a slug already exists in DB. */

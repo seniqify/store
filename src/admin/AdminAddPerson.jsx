@@ -9,7 +9,7 @@ import { useAdmin } from './adminContext.js';
 import { salesTeam, crmAddPerson, requestsList, payrollPersonSave, managerDepartmentsSet } from './adminService.js';
 import { canDo, DEPARTMENTS, deptOf, levelOf, bossesFor } from './adminLogic.js';
 import ManagerDepts from './ManagerDepts.jsx';
-import { istDate } from '../crm/crmLogic.js';
+import { istDate, shiftOk } from '../crm/crmLogic.js';
 import { Icon, Panel, Spinner, Notice } from './ui.jsx';
 import { btn, input, label, muted } from './adminStyles.js';
 
@@ -77,6 +77,8 @@ export default function AdminAddPerson() {
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
+    // Blank = the usual 10:00 to 18:30 (the database's default).
+    if (!shiftOk(f.shiftStart || '10:00', f.shiftEnd || '18:30')) { setErr('The shift must end after it starts (use 19:00 for 7 pm).'); setBusy(false); return; }
     if (owner && (f.base || '').trim() && !f.joined) { setErr('Pick the joining day for the salary.'); setBusy(false); return; }
     try {
       const r = await crmAddPerson({

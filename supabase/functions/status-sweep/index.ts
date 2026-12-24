@@ -62,6 +62,9 @@ async function loadOpenShipments(supabase: any, slug: string): Promise<any[]> {
     .eq('store_slug', slug)
     .not('awb', 'is', null)
     .is('shipment_outcome', null)
+    // India Post parcels cannot be asked about; left in, a shop's hundreds of
+    // them would fill the 1,000 rows below and push newer courier parcels out.
+    .or('courier.is.null,courier.neq.indiapost')
     .gte('created_at', since)
     .order('created_at', { ascending: true })
     .limit(1000);
@@ -104,6 +107,21 @@ type Supa = ReturnType<typeof createClient>;
 
 /** Open shipments asked about per courier per store on one run (every 30 minutes). */
 const SWEEP_CAP = 300;
+
+/** Shops handled side by side, so one slow answer does not hold up every other shop. */
+const SHOPS_AT_ONCE = 4;
+
+/**
+ * Ask Razorpay about this unpaid checkout or link on this run? Every run in its
+ * first 3 days; after that twice a day, each at its own time, because almost all
+ * of those are customers who never paid.
+ */
+function askNow(order: any, slot: number, now: number): boolean {
+  if (!(now - Date.parse(order.created_at) > 3 * 86400000)) return true;
+  let own = 0;
+  for (const ch of String(order.id)) own = (own * 31 + ch.charCodeAt(0)) % 24;
+  return slot % 24 === own;
+}
 
 async function syncCouriers(supabase: Supa, slug: string, accts: any[]): Promise<number> {
   const acctOf = (p: string) => accts.find((a) => a.provider === p && a.status === 'connected' && a.api_token);
@@ -322,38 +340,40 @@ serve(async (req) => {
     .from('store_shipping_accounts').select('store_slug, provider, mode, api_token, status').eq('status', 'connected');
   const bySlug = new Map<string, any[]>();
   for (const a of shipAccts || []) (bySlug.get(a.store_slug) || bySlug.set(a.store_slug, []).get(a.store_slug)!).push(a);
-  for (const [slug, accts] of bySlug) {
-    try { summary.courierUpdates += await syncCouriers(supabase, slug, accts); }
+  await inChunks([...bySlug], SHOPS_AT_ONCE, async ([slug, accts]) => {
+    try { const n = await syncCouriers(supabase, slug, accts); summary.courierUpdates += n; }
     catch { summary.errors++; }
-  }
+  });
 
   // ── 2. Razorpay ──────────────────────────────────────────────────────────
   const { data: payAccts } = await supabase
     .from('store_payment_accounts').select('store_slug, status, key_id, key_secret, oauth_access_token').eq('status', 'connected');
-  for (const acct of payAccts || []) {
+  const now = Date.now();
+  const slot = Math.floor(now / 1800000);   // this half-hour's run
+  await inChunks(payAccts || [], SHOPS_AT_ONCE, async (acct: any) => {
     const auth = acct.oauth_access_token ? `Bearer ${acct.oauth_access_token}`
       : (acct.key_id && acct.key_secret) ? `Basic ${btoa(`${acct.key_id}:${acct.key_secret}`)}` : '';
-    if (!auth) continue;
+    if (!auth) return;
     summary.stores++;
     try {
       const { data: links } = await supabase.from('orders')
-        .select('id, store_slug, total, paid, payment_link_id')
+        .select('id, store_slug, total, paid, payment_link_id, created_at')
         .eq('store_slug', acct.store_slug).eq('paid', false).not('payment_link_id', 'is', null)
-        .gte('created_at', since30).limit(50);
-      for (const o of links || []) if (await settleLink(supabase, auth, o)) summary.linksPaid++;
+        .gte('created_at', since30).order('created_at', { ascending: false }).limit(50);
+      for (const o of (links || []).filter((x: any) => askNow(x, slot, now))) if (await settleLink(supabase, auth, o)) summary.linksPaid++;
 
       const { data: online } = await supabase.from('orders')
         .select('id, store_slug, total, paid, status, created_at, customer_phone')
         .eq('store_slug', acct.store_slug).eq('paid', false).eq('payment_method', 'online')
         .is('payment_ref', null).not('status', 'in', '(cancelled,abandoned)')
-        .gte('created_at', since60).limit(30);
-      for (const o of online || []) {
+        .gte('created_at', since60).order('created_at', { ascending: false }).limit(30);
+      for (const o of (online || []).filter((x: any) => askNow(x, slot, now))) {
         const result = await settleCheckout(supabase, auth, o);
         if (result === "paid") summary.checkoutsPaid++;
         checkouts.push({ store: acct.store_slug, order_id: o.id, result });
       }
     } catch { summary.errors++; }
-  }
+  });
 
   return json({ ok: true, ...summary, checkouts });
 });

@@ -1,9 +1,7 @@
 // ===========================================================================
 //  plan-activate  --  server-authoritative plan activation
 //
-//  Phase 3C PR 2. Deployed but called by NOTHING: the browser still uses
-//  upgrade_store_plan, and that path is still wide open. This function is the
-//  replacement authority, built before the old one is removed.
+//  The checkout calls this for every paid plan, with or without a shop yet.
 //
 //  ---------------------------------------------------------------------------
 //  THE TRUST BOUNDARY
@@ -52,7 +50,7 @@
 //
 //  Deploy: supabase functions deploy plan-activate
 //  (JWT verification left at the default; it is not an auth boundary here --
-//   the signature is. Nothing calls this function until PR 3.)
+//   the signature is.)
 // ===========================================================================
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -78,18 +76,16 @@ const ALLOWED_FIELDS = ['razorpay_payment_id', 'razorpay_subscription_id', 'razo
  * THE THREE-WAY CONTRACT
  *
  * A caller has to know one thing this function did not previously tell it:
- * whether failing again is possible. During the cutover the browser keeps the
- * legacy path as a compatibility fallback, and it must run that fallback ONLY
- * for transient infrastructure failure -- never for a refusal, or the fallback
- * becomes a way to launder a rejected activation into a browser-authored one.
+ * whether failing again is possible. There is no other way to a plan from the
+ * browser: after "retry" the webhook is what lands it.
  *
- *   status          http  meaning                          caller may fall back
- *   --------------  ----  -------------------------------  --------------------
- *   activated       200   granted now                      no
- *   already_active  200   this cycle was already granted   no
- *   no_store_yet    200   paid, but no store to grant to   no (pre-store path)
- *   refused         400   will never succeed as submitted  NO. NEVER.
- *   retry           503   infrastructure, try again        yes
+ *   status          http  meaning
+ *   --------------  ----  ------------------------------------------------------
+ *   activated       200   granted now
+ *   already_active  200   this cycle was already granted
+ *   no_store_yet    200   paid, no store yet: kept for this number (pending_signups)
+ *   refused         400   will never succeed as submitted
+ *   retry           503   infrastructure, try again
  *
  * "refused" and "retry" carry no detail beyond that distinction, so they leak
  * nothing an attacker can steer by: a prober already learns "this did not work"
@@ -106,9 +102,9 @@ function json(body: unknown, status = 200) {
     status, headers: { ...CORS, 'Content-Type': 'application/json' },
   });
 }
-/** Definitive. The caller must NOT retry and must NOT fall back. */
+/** Definitive. The caller must NOT retry. */
 const refuse = () => json({ ok: false, status: 'refused', error: 'invalid_request' }, 400);
-/** Transient. The caller may retry the same identifiers, then fall back. */
+/** Transient. The caller may retry the same identifiers. */
 const unavailable = () => json({ ok: false, status: 'retry', error: 'temporarily_unavailable' }, 503);
 
 async function hmacHex(secret: string, message: string): Promise<string> {
@@ -256,8 +252,25 @@ serve(async (req) => {
     // could be used to enumerate stores by paying once.
     if (!data.activated) {
       // Paid, but the phone on the subscription maps to no store yet. This is
-      // NOT a failure: it is the paid-before-building case, which still belongs
-      // to the existing pending_signups path. Nothing was written here.
+      // NOT a failure: it is the paid-before-building case. The plan is kept for
+      // that number, exactly as the webhook keeps it, and goes onto the shop when
+      // it is saved (stores_signup_plan) -- once: a subscription some shop
+      // already has is never kept for a second one.
+      const { data: used, error: usedErr } = await supabase
+        .from('stores').select('slug').eq('config->>razorpaySubscriptionId', resolved.subscriptionId).limit(1);
+      if (usedErr) return unavailable();
+      if (used?.length) {
+        console.log(`plan-activate: already_active ${subscriptionId}, on a shop with another number`);
+        return json({ ok: true, activated: true, status: 'already_active' });
+      }
+      const { error: keepErr } = await supabase.from('pending_signups').upsert(
+        { phone: resolved.ownerPhoneLast10, plan: resolved.plan, plan_expires_at: resolved.expiresAt, subscription_id: resolved.subscriptionId },
+        { onConflict: 'phone' },
+      );
+      if (keepErr) {
+        console.error(`plan-activate: could not keep the plan for ${subscriptionId}: ${keepErr.message}`);
+        return unavailable();
+      }
       console.log(`plan-activate: no_store_yet for ${subscriptionId} cycle=${resolved.idempotencyKey}`);
       return json({ ok: true, activated: false, status: 'no_store_yet' });
     }

@@ -11,7 +11,7 @@ import { tagEvent } from '../config/siteTags.js';
 import { readSalesRef } from '../utils/salesRef';
 import { sendWelcome }              from '../utils/otpService';
 import { listSlugs }           from '../utils/BusinessLoader';
-import { slugExists, clearPendingSignup, updateStore, getPendingSignup } from '../utils/storeService';
+import { slugExists, updateStore, getPendingSignup } from '../utils/storeService';
 import { planTermEnded } from '../utils/planLimits';
 import { uploadConfigImages, uploadSingleImage, isBase64Image } from '../utils/imageStorage';
 import { defaultIcon, DEFAULT_CATEGORY } from '../utils/businessCategories';
@@ -299,7 +299,6 @@ export default function Onboarding() {
           setPlanExpiresAt(p.planExpiresAt);
           sessionStorage.setItem('pocketlink_plan', p.plan);
           sessionStorage.setItem('pocketlink_plan_expires', p.planExpiresAt);
-          if (p.subscriptionId) sessionStorage.setItem('pocketlink_subscription_id', p.subscriptionId);
         } else {
           navigate('/plans', { replace: true });
         }
@@ -331,8 +330,6 @@ export default function Onboarding() {
 
       let config = { ...getConfig(), businessType: data.businessType || 'product', plan,
                      ...(planExpiresAt ? { planExpiresAt } : {}) };
-      const subId = sessionStorage.getItem('pocketlink_subscription_id');
-      if (subId) config.razorpaySubscriptionId = subId;
       const pin  = data.pin.trim() || data.whatsappNumber.replace(/\D/g, '').slice(-4) || '1234';
 
       // â"€â"€ Ensure slug is unique in DB â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
@@ -359,14 +356,12 @@ export default function Onboarding() {
       sessionStorage.removeItem('pocketlink_verified_phone');
       sessionStorage.removeItem('pocketlink_plan');
       sessionStorage.removeItem('pocketlink_plan_expires');
-      sessionStorage.removeItem('pocketlink_subscription_id');
 
       tagEvent('signup');         // PocketLink's own pixel (config/siteTags.js)
       setLaunchedSlug(slug);
       setLaunched(true);          // show success screen instead of navigating away
 
-      // Non-blocking: detach the pending signup + move photos to Storage.
-      clearPendingSignup(ownerPhone).catch(() => {});
+      // Non-blocking: move photos to Storage.
       uploadImagesInBackground(config, slug, pin);
     } catch (err) {
       setSaveError(err.message || 'Failed to save your page. Please try again.');

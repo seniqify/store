@@ -11,7 +11,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { canAddProduct, canAddCategory, getPlanLimits, effectivePlan, trialDaysLeft, showBrandBadge } from '../utils/planLimits';
+import { canAddProduct, canAddCategory, getPlanLimits, effectivePlan, trialDaysLeft, showBrandBadge, FROM_PER_MONTH } from '../utils/planLimits';
 import {
   ArrowLeft, Package, Tag, Settings2, ShoppingBag, BarChart3,
   Plus, X, Pencil, ImagePlus, Link2, CheckCircle2,
@@ -24,12 +24,14 @@ import { openStorePoster } from '../utils/storePoster';
 import { isValidUpiVpa } from '../utils/upiLink';
 import { normaliseHours, defaultHours, getStoreStatus, DAY_ORDER, DAY_FULL } from '../utils/storeHours';
 import { loadBusiness }                               from '../utils/BusinessLoader';
-import { fetchStore, updateStore, verifyPin, deleteStore }        from '../utils/storeService';
+import { fetchStore, updateStore, fetchPrivate, removeStore } from '../utils/storeService';
+import { hasInlinePhotos, moveInlinePhotos }                from '../utils/inlinePhotos';
+import { privateOf, withPrivate, withoutPrivate }           from '../../shared/shop-private.mjs';
 import { categoryLinkId }                                from '../../api/_categoryLink.js';
 import { cacheStore, clearCachedStore }               from '../utils/businessStorage';
 import { fetchPlatformFlags, DEFAULT_FLAGS }          from '../utils/platformFlags';
 import { THEME_PRESETS, FEATURE_SUGGESTIONS, customTheme } from '../utils/buildConfig';
-import { uploadConfigImages, uploadSingleImage }      from '../utils/imageStorage';
+import { isBase64Image, uploadConfigImages, uploadSingleImage } from '../utils/imageStorage';
 import { compressImageFile, PRODUCT_MAX_DIM, LOGO_MAX_DIM } from '../utils/imageCompress';
 import { subcategoriesForType, ICON_EMOJIS, defaultIcon } from '../utils/businessCategories';
 import { suggestProductDetails }                     from '../utils/productAi';
@@ -2539,10 +2541,8 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
     e.preventDefault();
     if (deletePin.length !== 4) { setDeleteErr('Enter your 4-digit PIN'); return; }
     setDeleting(true); setDeleteErr('');
-    const ok = await verifyPin(config.slug, deletePin);
-    if (!ok) { setDeleteErr('Incorrect PIN.'); setDeleting(false); return; }
     try {
-      await deleteStore(config.slug);
+      await removeStore(config.slug, deletePin);
       onDelete();   // navigate away
     } catch (err) {
       setDeleteErr(err.message || 'Delete failed. Please try again.');
@@ -2676,7 +2676,7 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
             <div className="min-w-0">
               <p className="text-sm font-bold text-gray-900">✨ Make it 100% your brand</p>
               <p className="text-xs text-gray-500 mt-0.5 leading-snug">
-                Remove the “Powered by PocketLink” badge — from ₹249/mo (about ₹8/day).
+                Remove the “Powered by PocketLink” badge and get every feature, from ₹{FROM_PER_MONTH.toLocaleString('en-IN')} a month.
               </p>
             </div>
             <span className="text-xs font-bold text-white px-3 py-2 rounded-lg flex-shrink-0"
@@ -3195,10 +3195,10 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
           </button>
         ) : (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 space-y-3">
-            <p className="text-sm font-semibold text-red-800">⚠️ This action is permanent</p>
+            <p className="text-sm font-semibold text-red-800">Delete this page?</p>
             <p className="text-xs text-red-600 leading-relaxed">
-              Deleting your page will remove all products, categories, and settings from our database.
-              This cannot be undone. Enter your PIN to confirm.
+              Your page closes at once and stops taking orders. PocketLink keeps it for 30 days: message us
+              if you want it back. Enter your PIN to confirm.
             </p>
             <form onSubmit={handleDelete} className="space-y-2">
               <input
@@ -3295,6 +3295,11 @@ export default function ManageStore() {
   const [saveError,   setSaveError]   = useState('');
   const saveTimerRef = useRef(null);
   const stockBase = useRef([]);   // the products as last read or saved (see readLiveStock)
+  // The private part (buying costs, delivery boys: shared/shop-private.mjs). Not in
+  // the public shop: read with the PIN and put onto the config here. null = not
+  // read; a save then leaves the stored one alone.
+  const priv = useRef(null);
+  const [privateRead, setPrivateRead] = useState(false);   // answered, or given up waiting
 
   // ── New-order alerts (badge · pop-up · chime) ──────────────────────────────
   // A tiny PIN-checked poll (useNewOrders) tells us when an order lands. The
@@ -3413,13 +3418,52 @@ export default function ManageStore() {
     // onFresh: when the background DB refresh returns a newer config than the
     // cached copy (e.g. Razorpay/Delhivery was just connected server-side), apply
     // it — otherwise the owner keeps seeing a stale "not connected" Settings card.
-    const show = (cfg) => { setConfig(cfg); stockBase.current = cfg.products || []; };
+    const show = (cfg) => { setConfig(withPrivate(cfg, priv.current)); stockBase.current = cfg.products || []; };
     loadBusiness(businessSlug, { onFresh: (fresh) => { if (fresh) show(fresh); } }).then(cfg => {
       if (cfg) show(cfg);
       else     setNotFound(true);
       setLoading(false);
     });
   }, [businessSlug]);
+
+  // The private part, once the PIN is in. The screens that change it wait for it
+  // (so a cost can never be saved as empty because it was not there yet), 8
+  // seconds at most; an answer after that is not used.
+  useEffect(() => {
+    if (!pinVerified || !storePin) return undefined;
+    let waiting = true;
+    const done = (c) => {
+      if (!waiting) return;
+      waiting = false;
+      priv.current = c;
+      if (c) setConfig((prev) => withPrivate(prev, c));
+      setPrivateRead(true);
+    };
+    const late = setTimeout(() => done(null), 8000);
+    fetchPrivate(businessSlug, storePin).then(done);
+    return () => { waiting = false; clearTimeout(late); };
+  }, [pinVerified, businessSlug, storePin]);
+
+  // A photo still inside the shop's own data goes to storage (utils/inlinePhotos.js).
+  const photosTried = useRef(false);
+  const inlinePhotos = pinVerified && hasInlinePhotos(config);
+  useEffect(() => {
+    if (!inlinePhotos || photosTried.current) return undefined;
+    photosTried.current = true;
+    let alive = true;
+    moveInlinePhotos(businessSlug, storePin).then(async (moved) => {
+      const fresh = moved ? await fetchStore(businessSlug).catch(() => null) : null;
+      if (!alive || !fresh) return;
+      cacheStore(fresh);
+      // Only the photos: what the owner has typed since stays.
+      const byId = new Map((fresh.products || []).map((p) => [String(p?.id), p]));
+      setConfig((prev) => ({
+        ...prev, logo: isBase64Image(prev.logo) ? fresh.logo : prev.logo, coverImage: isBase64Image(prev.coverImage) ? fresh.coverImage : prev.coverImage,
+        products: (prev.products || []).map((p) => (isBase64Image(p?.image) && byId.get(String(p.id))?.image ? { ...p, image: byId.get(String(p.id)).image } : p)),
+      }));
+    });
+    return () => { alive = false; };
+  }, [inlinePhotos, businessSlug, storePin]);
 
   // The PIN→dashboard hand-off and tab switches happen on the same route, so the
   // global ScrollToTop never fires for them. On mobile the PIN field's autofocus
@@ -3487,10 +3531,11 @@ export default function ManageStore() {
         products: live ? mergeLiveStock(uploadedProducts, stockBase.current, live) : uploadedProducts,
       };
 
-      await updateStore(businessSlug, finalConfig, storePin);
+      await updateStore(businessSlug, finalConfig, storePin, { privateKnown: priv.current !== null });
+      if (priv.current) priv.current = privateOf(finalConfig);
       setConfig(finalConfig);      // update state with Storage URLs
       stockBase.current = finalConfig.products || [];
-      cacheStore(finalConfig);
+      cacheStore(withoutPrivate(finalConfig));
       setSaveStatus('saved');
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => setSaveStatus('idle'), 3000);
@@ -3822,6 +3867,10 @@ export default function ManageStore() {
         ) : tab === 'ads' ? (
           <div className="animate-pl-fade-up">
             <AdsTab config={config} pin={storePin} themeColor={themeColor} onConfig={handleChange} />
+          </div>
+        ) : (tab === 'delivery' || (tab === 'products' && !langsOpen)) && !privateRead ? (
+          <div className="flex justify-center py-24">
+            <div className="w-10 h-10 border-[3px] border-gray-200 border-t-gray-800 rounded-full animate-spin" role="status" aria-label="Loading" />
           </div>
         ) : tab === 'delivery' ? (
           <div className="animate-pl-fade-up">

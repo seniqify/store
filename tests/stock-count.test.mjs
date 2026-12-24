@@ -124,7 +124,7 @@ test('new prices with the page’s own counts (an order waiting to be paid)', ()
 test('Manage reads the live counts before it saves', () => {
   const s = read('src/pages/ManageStore.jsx');
   const at = s.indexOf('const live = await readLiveStock(uploadedProducts);');
-  assert.ok(at > 0 && at < s.indexOf('await updateStore(businessSlug, finalConfig, storePin);'));
+  assert.ok(at > 0 && at < s.indexOf('await updateStore(businessSlug, finalConfig, storePin, { privateKnown: priv.current !== null });'));
   assert.match(s, /products: live \? mergeLiveStock\(uploadedProducts, stockBase\.current, live\) : uploadedProducts/, 'a read that fails never stops the save');
 });
 

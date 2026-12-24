@@ -76,8 +76,14 @@ export async function fetchMyTeamRow(userId) {
 
 /** Every store with the fields the Console needs. Public config read (same as
  *  the marketplace); theme + billingNote come back as whole JSON objects so a
- *  write can patch them without dropping sibling keys. */
+ *  write can patch them without dropping sibling keys. The two office notes
+ *  (billing, mgr) are for team members only (console_store_notes). */
 export async function fetchStoresConsole() {
+  const [rows, notes] = await Promise.all([fetchStoreRows(), supabase.rpc('console_store_notes')]);
+  const bySlug = new Map((notes.error ? [] : notes.data || []).map((n) => [n.slug, n]));
+  return rows.map((s) => ({ ...s, billing: bySlug.get(s.slug)?.billing ?? null, mgr: bySlug.get(s.slug)?.mgr ?? null }));
+}
+function fetchStoreRows() {
   return readAllRowsOrEmpty((withCount) => supabase
     .from('stores')
     .select(`slug, created_at, updated_at,
@@ -85,7 +91,7 @@ export async function fetchStoresConsole() {
              exp:public_config->>planExpiresAt, bt:public_config->>businessType,
              wa:public_config->>whatsappNumber, city:public_config->>city,
              sub:public_config->>razorpaySubscriptionId, logoEmoji:public_config->>logoEmoji,
-             mgr:public_config->>managedBy, theme:public_config->theme, billing:public_config->billingNote`,
+             theme:public_config->theme`,
     withCount ? { count: 'exact' } : undefined), { order: [['created_at', true], ['slug', true]], key: 'slug' });
 }
 
