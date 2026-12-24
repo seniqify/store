@@ -1152,7 +1152,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
             <div className="flex items-center gap-3">
               <div className="flex-1 min-w-0">
                 <p className="text-[14px] font-bold text-gray-900">Track stock</p>
-                <p className="text-[12px] text-gray-500">{tracked ? 'Goes down with every order. At 0 your page shows Sold out.' : 'Off: never runs out on its own.'}</p>
+                <p className="text-[12px] text-gray-500">{tracked ? 'Goes down with every order, and back up if you cancel one. At 0 your page shows Sold out.' : 'Off: never runs out on its own.'}</p>
               </div>
               {sw(tracked, () => setForm(p => ({ ...p, stock: tracked ? '' : 0 })), 'Track stock')}
             </div>

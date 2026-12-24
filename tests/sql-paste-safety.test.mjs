@@ -130,6 +130,9 @@ const CHANGES_THE_DATABASE = [
   'supabase/shop-rules-2-verify.sql',
   'supabase/shop-rules-2-ROLLBACK.sql',
   'supabase/push-alerts-ROLLBACK.sql',
+  'supabase/stock-back-forward.sql',
+  'supabase/stock-back-verify.sql',
+  'supabase/stock-back-ROLLBACK.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {

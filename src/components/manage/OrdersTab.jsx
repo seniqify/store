@@ -28,6 +28,7 @@ import {
 } from '../../utils/orderCard';
 import { orderKind, kindTabs, openTables } from '../../utils/orderKind';
 import { priceFlagged, priceNote } from '../../utils/priceCheck';
+import { stockWentBack } from '../../utils/stockCount';
 import { dineBoard } from '../../utils/dineService';
 import OrderKindTag from './OrderKindTag';
 import TablesNow from './TablesNow';
@@ -1684,6 +1685,11 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
             </a>
           )}
         </div>
+      )}
+      {stockWentBack(o, store.products) && (
+        <p className="mx-4 mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-[12.5px] text-gray-800" role="note">
+          The items you count are back in stock. No need to add them by hand.
+        </p>
       )}
       {(refundable || (o.status === 'cancelled' && Number(o.advance_paid) > 0)) && (
         <div className="mx-4 mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-2" role="note">

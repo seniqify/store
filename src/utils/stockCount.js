@@ -6,7 +6,8 @@
  *                                       product.stock is then their sum, so every
  *                                       screen that reads one number keeps working.
  *
- * The database lowers both when an order is saved (decrement_stock_on_order).
+ * The database lowers both when an order is saved (decrement_stock_on_order),
+ * and puts them back when that order is cancelled (stock_on_cancel).
  * PURE: the shop page, the cart, Manage and the tests all use these.
  */
 import { lineProductId } from './reviewShape.js';
@@ -79,6 +80,17 @@ export function lowStockText(product, optionName = null, low = 5) {
   return optionName != null && countsOptions(product)
     ? `${product.variants?.label || 'Option'} ${optionName}: only ${left} left`
     : `Only ${left} left`;
+}
+
+/** Orders placed from here on give their items back when they are cancelled (supabase/stock-back-forward.sql). */
+export const STOCK_BACK_FROM = '2026-12-24T20:30:00Z';
+
+/** Did cancelling this order put something back into the stock? */
+export function stockWentBack(order, products) {
+  if (order?.status !== 'cancelled' || !(Date.parse(order.created_at) >= Date.parse(STOCK_BACK_FROM))) return false;
+  const lines = Array.isArray(order.items) ? order.items : [];
+  return (products || []).some((p) => p && countOf(p.stock) !== null
+    && lines.some((l) => (l?.productId ? String(l.productId) === String(p.id) : l?.name === p.name)));
 }
 
 /**
