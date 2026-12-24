@@ -122,12 +122,15 @@ export async function createReviewInvite(slug, pin, orderId) {
   return data;
 }
 
+/** What a failed list says: a server time-out in plain words, not database text. */
+const readError = (error, fallback) => (error.code === '57014' ? 'the server was busy. Please try again.' : error.message || fallback);
+
 /** Every review of the store, any status. `{ rows, error }` so the tab can say why it is empty. */
 export async function fetchOwnerReviews(slug, pin) {
   try {
     const hashed = await hashPin(pin);
     const { data, error } = await supabase.rpc('get_owner_reviews', { p_slug: slug, p_hashed_pin: hashed });
-    if (error) return { rows: [], error: error.message || 'Could not load reviews.' };
+    if (error) return { rows: [], error: readError(error, 'Could not load reviews.') };
     return { rows: data || [], error: '' };
   } catch (e) {
     return { rows: [], error: e?.message || 'Could not load reviews.' };
@@ -143,7 +146,7 @@ export async function fetchReviewAsks(slug, pin) {
   try {
     const hashed = await hashPin(pin);
     const { data, error } = await supabase.rpc('get_review_asks', { p_slug: slug, p_hashed_pin: hashed });
-    if (error) return { rows: [], error: error.message || 'Could not load who was asked.' };
+    if (error) return { rows: [], error: readError(error, 'Could not load who was asked.') };
     return { rows: data || [], error: '' };
   } catch (e) {
     return { rows: [], error: e?.message || 'Could not load who was asked.' };
