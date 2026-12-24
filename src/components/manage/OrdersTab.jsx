@@ -27,6 +27,7 @@ import {
   withKitchen, foodPill, foodSteps, isPickup, isTableBill, FOOD_TAB_LABEL,
 } from '../../utils/orderCard';
 import { orderKind, kindTabs, openTables } from '../../utils/orderKind';
+import { priceFlagged, priceNote } from '../../utils/priceCheck';
 import { dineBoard } from '../../utils/dineService';
 import OrderKindTag from './OrderKindTag';
 import TablesNow from './TablesNow';
@@ -350,8 +351,9 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   const pageRows  = filtered.slice(0, visible);
   const remaining = filtered.length - pageRows.length;
 
-  // New orders that are real sales, for "Accept all".
-  const acceptable = leads || shipOnly ? [] : (orders || []).filter((o) => o.status === 'new' && orderStage(o) === 'to_ship');
+  // New orders that are real sales, for "Accept all". One whose total needs a
+  // look is accepted on its own card.
+  const acceptable = leads || shipOnly ? [] : (orders || []).filter((o) => o.status === 'new' && orderStage(o) === 'to_ship' && !priceFlagged(o));
   // The order open on the right (computer): the one picked, else the first shown.
   const selected = wide ? (pageRows.find((o) => o.id === selectedId) || pageRows[0] || null) : null;
   const cardFor = (o) => (leads
@@ -1621,6 +1623,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
       </div>
 
       {/* What is going on, when the shop needs to know */}
+      {priceFlagged(o) && alert('amber', priceNote(o))}
       {highRisk ? (
         <div className="mx-4 mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 space-y-1.5" role="note">
           <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-rose-800"><ShieldAlert size={15} /> High return risk</p>

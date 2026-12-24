@@ -1,26 +1,25 @@
-// order-create — SHADOW MODE ONLY.
+// order-create - the price check on orders.
 //
-// What this does today: takes the same request the real endpoint will take,
-// prices it from the store's own configuration, compares the result against the
-// order the browser has ALREADY written, and records the difference. It creates
-// nothing, changes nothing and returns nothing but { ok: true }.
+// Checkout saves an order itself and then calls this with the order's id. This
+// reads the SAVED row and the shop's own settings, works the bill out again
+// (shared/order-check.mjs) and writes the answer on the row: price_check
+// ('ok' | 'low' | 'unknown' | 'skip') and price_expected. The owner's order card
+// shows a note when the two totals differ; payments-create-order asks the same
+// question before it takes money.
 //
-// What it is for: every mismatch it records is either a drift bug in the new
-// engine or a real forged price on the live site. Both need to be understood
-// before checkout is switched over, and neither can be discovered by reasoning.
+// Nothing from the request is used as a value: only the shop's slug and the
+// order's id are read, to look the order up. The answer to the caller is always
+// { ok: true }, whatever was found.
 //
-// NOT ENABLED HERE, on purpose (each is its own later step):
-//   * checkout still writes orders itself — this is never in that path
-//   * create_order_secure is never called
-//   * the rate limits are measured, not enforced
-//   * price-bearing request bodies are logged, not refused
+// Second way in, once a minute from the database (order_check_kick in
+// supabase/safe-orders-forward.sql): { sweep: true } with the shared secret
+// checks the orders no page asked about.
 //
-// Auth: deployed with --no-verify-jwt, like the storefront's other endpoints.
-// The service role key stays server-side and is never returned in any shape.
+// Deployed with --no-verify-jwt, like the storefront's other endpoints.
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { priceOrder, requestFingerprint, ENGINE_VERSION, MAX_LINES, MAX_QTY_PER_LINE }
-  from '../../../shared/pricing.mjs';
+import { checkSavedOrder, CHECK_COLUMNS } from '../../../shared/order-check.mjs';
+import { ENGINE_VERSION } from '../../../shared/pricing.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -33,172 +32,90 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// The only shapes this endpoint will ever answer with. No totals, no lines, no
-// coupon detail, no catalog: returning a quote would make a public price oracle
-// out of an endpoint whose whole purpose is to stop prices being guessable.
-const OK       = { ok: true };
-const BAD_REQ  = { ok: false, error: 'invalid_request' };
+const OK      = { ok: true };
+const BAD_REQ = { ok: false, error: 'invalid_request' };
+const UUID    = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SWEEP_LIMIT = 60;                       // orders a minute, far above real traffic
+const SWEEP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** Financial fields a browser must never send. Their presence means either a
- *  stale bundle or a forged request; in shadow mode we record which, and once
- *  checkout is switched over the request is refused outright. */
-const PRICE_FIELDS = [
-  'price', 'mrp', 'total', 'subtotal', 'tax', 'shipping', 'packaging',
-  'codFee', 'cod_fee', 'discount', 'gstRate', 'taxInclusive', 'cost', 'stock',
-];
+type Order = Record<string, any>;
+type Client = any;
 
-function priceFieldsPresent(body: Record<string, unknown>): string[] {
-  const found = new Set<string>();
-  const walk = (v: unknown, depth: number) => {
-    if (depth > 4 || v === null || typeof v !== 'object') return;
-    for (const [k, child] of Object.entries(v as Record<string, unknown>)) {
-      if (PRICE_FIELDS.includes(k)) found.add(k);
-      walk(child, depth + 1);
+/** Compare two secrets without leaking how much of them matched. */
+function sameSecret(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Check one order and keep a line in the log (totals only, no names or items). */
+async function check(supabase: Client, order: Order, config?: unknown) {
+  const r = await checkSavedOrder(supabase, order, config);
+  if (!r || r.saved || r.verdict === 'skip') return;
+  const { error } = await supabase.from('order_pricing_shadow').insert({
+    store_slug:   order.store_slug,
+    order_id:     order.id,
+    server_total: r.expected,
+    db_total:     Number(order.total),
+    delta:        r.expected == null ? null : r.expected - Number(order.total),
+    components:   null,
+    reasons:      { verdict: r.verdict, reason: r.reason, engine: ENGINE_VERSION },
+    line_count:   Array.isArray(order.items) ? order.items.length : 0,
+  });
+  if (error) console.error('price check log refused:', error.message);
+}
+
+async function sweep(supabase: Client) {
+  const { data, error } = await supabase.from('orders').select(CHECK_COLUMNS)
+    .is('price_check', null).neq('status', 'abandoned')
+    .gte('created_at', new Date(Date.now() - SWEEP_WINDOW_MS).toISOString())
+    .order('created_at', { ascending: true }).limit(SWEEP_LIMIT);
+  if (error) throw new Error(error.message);
+  const configs = new Map<string, unknown>();
+  for (const order of (data ?? []) as Order[]) {
+    if (!configs.has(order.store_slug)) {
+      const { data: s, error: e } = await supabase.from('stores').select('config').eq('slug', order.store_slug).maybeSingle();
+      if (e) continue;
+      configs.set(order.store_slug, s?.config ?? null);
     }
-  };
-  walk(body, 0);
-  return [...found].sort();
-}
-
-/** The request, reduced to the fields the engine is allowed to see. Anything
- *  else the caller sent is dropped here and never reaches pricing. */
-function allowlist(body: Record<string, any>) {
-  const lines = Array.isArray(body?.lines) ? body.lines.slice(0, MAX_LINES) : [];
-  return {
-    slug:          String(body?.slug ?? ''),
-    mode:          String(body?.mode ?? 'order'),
-    paymentMethod: String(body?.paymentMethod ?? ''),
-    couponCode:    body?.couponCode == null ? null : String(body.couponCode),
-    notes:         String(body?.notes ?? ''),
-    customer: {
-      name:        String(body?.customer?.name ?? ''),
-      phone:       String(body?.customer?.phone ?? ''),
-      destination: String(body?.customer?.destination ?? ''),
-      pincode:     String(body?.customer?.pincode ?? ''),
-    },
-    lines: lines.map((l: any) => ({
-      productId: String(l?.productId ?? ''),
-      variant:   l?.variant == null ? null : String(l.variant),
-      extras:    Array.isArray(l?.extras) ? l.extras.map((e: any) => String(e ?? '')) : [],
-      qty:       Math.min(Math.trunc(Number(l?.qty)) || 0, MAX_QTY_PER_LINE),
-    })),
-  };
-}
-
-/** Rate limits, MEASURED not enforced. Returns the limit that would have fired,
- *  so the thresholds can be set from real traffic instead of guesswork.
- *
- *  Both budgets are measured, because they catch different abuse: one address
- *  hammering many stores, and many addresses hammering one store. The address
- *  is counted by its hash, so the ledger can tell requests apart without ever
- *  holding somebody's IP. */
-async function wouldLimit(
-  supabase: ReturnType<typeof createClient>, slug: string, ipHash: string | null,
-): Promise<string | null> {
-  const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const count = async (column: string, value: string) => {
-    const { count: n } = await supabase
-      .from('order_pricing_shadow')
-      .select('id', { count: 'exact', head: true })
-      .eq(column, value)
-      .gte('created_at', since);
-    return n ?? 0;
-  };
-  try {
-    if (ipHash && await count('ip_hash', ipHash) >= 20) return 'ip_10m';
-    if (await count('store_slug', slug) >= 60) return 'store_10m';
-    return null;
-  } catch {
-    return null;
+    await check(supabase, order, configs.get(order.store_slug));
   }
+  return (data ?? []).length;
 }
 
 serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
   try {
-    const raw = await req.json().catch(() => null);
-    if (!raw || typeof raw !== 'object') return json(BAD_REQ, 400);
-
-    const body = raw as Record<string, any>;
-    const req0 = allowlist(body);
-    if (!req0.slug || req0.lines.length === 0) return json(BAD_REQ, 400);
+    const body = await req.json().catch(() => null) as Record<string, any> | null;
+    if (!body || typeof body !== 'object') return json(BAD_REQ, 400);
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
 
-    // The store's own configuration — the only source of prices, fees, tax
-    // settings and coupons. Nothing from the request is used as a value.
-    const { data: store } = await supabase
-      .from('stores').select('config').eq('slug', req0.slug).maybeSingle();
-    if (!store?.config) return json(BAD_REQ, 400);
-
-    const quote = priceOrder(store.config, req0);
-    const fingerprint = await requestFingerprint(req0);
-    const ip = callerIp(req);
-    const ipHash = ip ? await sha256Short(ip) : null;
-
-    // What the browser actually wrote, read from the SAVED ROW rather than from
-    // the request — so this is a trustworthy record of what the old path
-    // produced. It is NOT an authoritative price: it is the browser's figure,
-    // which is the whole reason this comparison is being made. server_total is
-    // the number under test; db_total is the baseline under suspicion.
-    const observedId = typeof body?.observedOrderId === 'string' ? body.observedOrderId : null;
-    let dbTotal: number | null = null;
-    if (observedId) {
-      const { data: row } = await supabase
-        .from('orders').select('total').eq('id', observedId).eq('store_slug', req0.slug).maybeSingle();
-      dbTotal = row ? Number(row.total) : null;
+    if (body.sweep === true) {
+      const { data: cfg } = await supabase.from('automation_secrets')
+        .select('secret').eq('name', 'order-check').maybeSingle();
+      if (!sameSecret(String(cfg?.secret || ''), req.headers.get('x-sweep-secret') || '')) {
+        return json({ error: 'unauthorized' }, 401);
+      }
+      return json({ checked: await sweep(supabase) });
     }
 
-    const serverTotal = quote.ok ? Number(quote.totals.total) : null;
-    const delta = serverTotal != null && dbTotal != null ? serverTotal - dbTotal : null;
+    const slug = String(body.slug ?? '');
+    const id = String(body.observedOrderId ?? '');
+    if (!slug || !UUID.test(id)) return json(BAD_REQ, 400);
 
-    const reasons: Record<string, unknown> = {
-      quote: quote.ok ? 'ok' : quote.reason,
-      coupon: quote.ok ? quote.coupon.reason : null,
-      priceFieldsSent: priceFieldsPresent(body),
-      fingerprintLen: fingerprint.length,
-      engine: ENGINE_VERSION,
-    };
-
-    // Observation only. No product names, no costs, no margins, no coupon
-    // definitions, no config — see the table comment in the migration.
-    await supabase.from('order_pricing_shadow').insert({
-      store_slug: req0.slug,
-      order_id: observedId,
-      server_total: serverTotal,
-      db_total: dbTotal,
-      delta,
-      components: quote.ok ? quote.totals : null,
-      reasons,
-      line_count: req0.lines.length,
-      idem_key_hash: body?.idempotencyKey ? await sha256Short(String(body.idempotencyKey)) : null,
-      ip_hash: ipHash,
-      would_limit: await wouldLimit(supabase, req0.slug, ipHash),
-    }).then(({ error }) => {
-      if (error) console.error('shadow log refused:', error.message);
-    });
-
+    const { data: order } = await supabase.from('orders').select(CHECK_COLUMNS)
+      .eq('id', id).eq('store_slug', slug).maybeSingle();
+    if (order) await check(supabase, order);
     return json(OK);
   } catch (err) {
     // Never leak an internal message to a public caller.
-    console.error('order-create shadow error:', (err as Error)?.message);
+    console.error('order-create:', (err as Error)?.message);
     return json(BAD_REQ, 400);
   }
 });
-
-function callerIp(req: Request): string | null {
-  const fwd = req.headers.get('x-forwarded-for') ?? '';
-  return fwd.split(',')[0].trim() || null;
-}
-
-/** A short hash: enough to tell two values apart in the log, not enough to
- *  recover the value. Used for the idempotency key and the caller's address. */
-async function sha256Short(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf)).slice(0, 8)
-    .map((b) => b.toString(16).padStart(2, '0')).join('');
-}

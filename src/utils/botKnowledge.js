@@ -1,5 +1,6 @@
 import { formatINR } from './currency';
 import { paragraphsToDocxBlob } from './docxWriter';
+import { finishedOptions } from './stockCount.js';
 
 /**
  * WhatsApp AI Knowledge document generator.
@@ -38,6 +39,8 @@ function availability(p) {
   if (s !== '' && s != null && Number.isFinite(Number(s))) {
     const n = Number(s);
     if (n <= 0) return 'Out of stock';
+    const gone = finishedOptions(p);
+    if (gone.length) return `In stock, except ${clean(p.variants?.label) || 'option'} ${gone.map(clean).join(', ')}`;
     if (n <= 5) return `In stock (only ${n} left)`;
   }
   return 'In stock';

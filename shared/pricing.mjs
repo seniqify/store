@@ -146,6 +146,32 @@ export function resolveSelection(product, selVariantName, selExtraNames = []) {
 }
 
 /**
+ * The option names behind an order line's `variant` text ("8", "8, Red"): one
+ * per option group of the product, or null when they are not in the shop.
+ */
+export function picksFromVariant(product, variant) {
+  const groups = [];
+  const main = product?.variants?.options;
+  if (Array.isArray(main) && main.length) groups.push(main.map((o) => o?.name).filter(Boolean));
+  for (const g of variantExtrasOf(product)) groups.push(g.options.map((o) => o?.name).filter(Boolean));
+  const want = String(variant ?? '');
+  if (!groups.length) return want === '' ? [] : null;
+  // A name may contain ", " itself, so match group by group instead of splitting.
+  const walk = (i, rest) => {
+    if (i === groups.length) return rest === '' ? [] : null;
+    for (const name of groups[i]) {
+      const last = i === groups.length - 1;
+      if (last ? rest === name : rest.startsWith(`${name}, `)) {
+        const more = walk(i + 1, last ? '' : rest.slice(name.length + 2));
+        if (more) return [name, ...more];
+      }
+    }
+    return null;
+  };
+  return walk(0, want);
+}
+
+/**
  * Server resolution. Same maths as resolveSelection, but a NAMED option that
  * does not exist is an error rather than a silent fall back to the first one:
  * charging for a variant the customer did not choose is worse than refusing.

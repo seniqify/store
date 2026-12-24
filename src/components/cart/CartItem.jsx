@@ -22,8 +22,9 @@ import QtyField from './QtyField';
  *   onIncrease  (id) => void
  *   onDecrease  (id) => void   — automatically removes when qty hits 0
  *   onRemove    (id) => void
+ *   max         the most of this the shop has left; null = not counted
  */
-export default function CartItem({ item, onIncrease, onDecrease, onRemove, onSetQty, free = 0 }) {
+export default function CartItem({ item, onIncrease, onDecrease, onRemove, onSetQty, free = 0, max = null }) {
   const [removing, setRemoving] = useState(false);
 
   // Buy X Get Y: `free` of these units cost nothing.
@@ -114,6 +115,10 @@ export default function CartItem({ item, onIncrease, onDecrease, onRemove, onSet
             {item.unit && <span className="text-gray-400"> · {item.unit}</span>}
           </p>
 
+          {max !== null && item.qty >= max && (
+            <p className="text-[11px] font-bold text-amber-700 mt-1">Only {max} left</p>
+          )}
+
           {/* Bottom: stepper + subtotal */}
           <div className="flex items-center justify-between mt-2.5">
             {/* Quantity stepper */}
@@ -131,6 +136,7 @@ export default function CartItem({ item, onIncrease, onDecrease, onRemove, onSet
               <QtyField
                 qty={item.qty}
                 onSetQty={(n) => onSetQty(item.id, n)}
+                max={max}
                 className="w-14 h-7 mx-0.5 text-center text-sm font-bold text-gray-900 tabular-nums
                            bg-white rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-brand/40"
               />
@@ -138,9 +144,10 @@ export default function CartItem({ item, onIncrease, onDecrease, onRemove, onSet
               <button
                 onClick={() => onIncrease(item.id)}
                 aria-label="Increase quantity"
+                disabled={max !== null && item.qty >= max}
                 className="w-8 h-8 flex items-center justify-center
-                           text-gray-600 hover:bg-gray-100 active:bg-gray-200
-                           transition-colors"
+                           text-gray-600 enabled:hover:bg-gray-100 enabled:active:bg-gray-200
+                           transition-colors disabled:text-gray-300"
               >
                 <Plus size={13} strokeWidth={2.5} />
               </button>

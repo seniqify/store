@@ -19,7 +19,7 @@ import { withOff } from '../utils/dineFlow';
 import { dineOff } from '../utils/dineService';
 import { GUEST_FONT, catName, dishAbout, dishName, fontHref, shopLangs } from '../utils/menuText';
 import { useCart } from '../hooks/useCart';
-import { useBusinessConfig } from '../contexts/BusinessContext';
+import { useBusinessConfig, useRefreshShop } from '../contexts/BusinessContext';
 import { whatsappLink } from '../utils/theme';
 import { calcCartTotals, formatINR, discountPercent } from '../utils/currency';
 import { isVerified, effectivePlan, hasFeature } from '../utils/planLimits';
@@ -33,7 +33,8 @@ import { resolveCategory, categoryLinkId } from '../../api/_categoryLink.js';
 import { shopPath } from '../utils/storeUrls';
 import { onlineOnly } from '../utils/codChoice';
 import { shopOffers } from '../../shared/plan-stage.mjs';
-import { takeRestoreIntent, restoreCartLines } from '../utils/cartRestore';
+import { takeRestoreIntent, restoreCartLines, syncCart, syncNote } from '../utils/cartRestore';
+import { isSoldOut, lineLimit, openOption } from '../utils/stockCount';
 
 /**
  * Home — the main storefront page.
@@ -63,10 +64,12 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     setQty,
     removeItem,
     clearCart,
+    replaceCart,
   } = useCart();
 
   // Business config from context — changes when the route changes
   const config = useBusinessConfig();
+  const refreshShop = useRefreshShop();
   const { products: allProducts, categories, features, businessName, tagline, whatsappNumber, promoText, theme, logo, logoEmoji, coverImage } = config;
 
   // Product page: /{slug}/p/{id} keeps this same store page mounted (so the cart
@@ -134,7 +137,45 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   // customer added, so + and − behave as they always have.
   const deal       = applyCartOffers(cart, offers, saleProducts);
   const pricedCart = deal.lines;
-  const addFree    = (id, n) => { const line = cart.find((i) => i.id === id); if (line) setQty(id, line.qty + n); };
+  const addFree    = (id, n) => { const line = cart.find((i) => i.id === id); if (line) setLineQty(id, line.qty + n); };
+
+  // Never more in the cart than the shop has (of the product, or of that size).
+  const [cartNote, setCartNote] = useState('');
+  useEffect(() => {
+    if (!cartNote) return undefined;
+    const t = setTimeout(() => setCartNote(''), 4000);
+    return () => clearTimeout(t);
+  }, [cartNote]);
+  const limitOf = (line) => lineLimit(saleProducts, cart, line);
+  const sayLimit = (line, max) => setCartNote(max > 0 ? `Only ${max} left${line.variant ? ` of ${line.name} (${line.variant})` : ` of ${line.name}`}` : `No more ${line.name} left`);
+  function setLineQty(id, qty) {
+    const line = cart.find((i) => i.id === id);
+    const max = line ? limitOf(line) : null;
+    if (max !== null && qty > max) { sayLimit(line, max); setQty(id, Math.max(max, 1)); return; }
+    setQty(id, qty);
+  }
+  const moreOf = (id) => {
+    const line = cart.find((i) => i.id === id);
+    const max = line ? limitOf(line) : null;
+    if (max !== null && line.qty >= max) { sayLimit(line, max); return; }
+    increaseQty(id);
+  };
+
+  // The shop's settings arrived again (a newer copy on load, or because checkout
+  // opened): the cart takes today's prices, and nothing that is finished stays in it.
+  const syncedConfig = useRef(config);
+  useEffect(() => {
+    if (syncedConfig.current === config) return;
+    syncedConfig.current = config;
+    const r = syncCart(saleProducts, cart);
+    if (!r.changed) return;
+    replaceCart(r.cart);
+    const note = syncNote(r);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (note) setCartNote(note);
+    // Only when the settings change, never on a cart change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config]);
 
   // Arrived from a WhatsApp cart reminder (/cart/<token>): refill the cart with
   // what this customer left behind — rebuilt from today's catalogue and prices,
@@ -188,16 +229,18 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   // "Most loved" bestseller rail — ranked by REAL units sold when we have sales
   // data, so it's true popularity, not just the owner's order. Falls back to the
   // owner's first-8 order until the sales aggregate resolves (or if none exist).
+  // Never one that is sold out: its Add button could not be used.
   const mostLoved = (() => {
+    const toSell = saleProducts.filter((p) => !isSoldOut(p));
     if (salesMap && salesMap.size) {
-      const ranked = saleProducts
+      const ranked = toSell
         .map((p) => ({ p, sold: salesMap.get(p.name)?.sold || 0 }))
         .filter((x) => x.sold > 0)
         .sort((a, b) => b.sold - a.sold)
         .map((x) => x.p);
       if (ranked.length >= 4) return ranked.slice(0, 8);
     }
-    return saleProducts.slice(0, 8);
+    return toSell.slice(0, 8);
   })();
 
   // Primary hero action: send shoppers into the catalog (browse → cart → checkout,
@@ -312,6 +355,13 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // Add to cart + report it to the store's Meta Pixel (no-op without a pixel).
   function handleAddToCart(item, qty = 1) {
+    const max = limitOf(item);
+    const have = cart.find((i) => i.id === item.id)?.qty || 0;
+    if (max !== null && have + qty > max) {
+      sayLimit(item, max);
+      if (have >= max) return;
+      qty = max - have;
+    }
     addToCart(item, qty);
     pixelTrack('AddToCart', {
       content_name: item?.name,
@@ -332,6 +382,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
       return;
     }
     pixelTrack('InitiateCheckout', { value: total, currency: 'INR', num_items: itemCount });
+    // Prices and stock may have changed since this page was opened. Not awaited:
+    // the form opens at once and the cart updates under it if anything did.
+    void refreshShop();
     setCartOpen(false);
     setCheckoutOpen(true);
   }
@@ -446,6 +499,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
             waLink={waLink}
             aiEnabled={aiAskEnabled}
             referrals={config.localReferrals !== false}
+            onOpenProduct={(id) => navigate(shopPath(config, { productId: id }))}
           />
         </div>
       )}
@@ -506,7 +560,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                     // price-variant option + first of each extra). Reading p.price
                     // directly showed the base price here while the grid showed the
                     // default variant's price — same product, two prices.
-                    const sel    = resolveSelection(p, null, []);
+                    // A finished size is never the one shown here.
+                    const pick   = openOption(p);
+                    const sel    = resolveSelection(p, pick, []);
                     const img    = sel.image || (Array.isArray(p.images) ? p.images[0] : null);
                     const hasMrp = Number(sel.mrp) > Number(sel.price);
                     const rp     = salesMap ? proofFor(salesMap.get(p.name)) : null;
@@ -540,7 +596,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                           </div>
                         </button>
                         <div className="px-2.5 pb-2.5">
-                          <button type="button" onClick={() => handleAddToCart(buildCartItem(p, null, []))}
+                          <button type="button" onClick={() => handleAddToCart(buildCartItem(p, pick, []))}
                             className="mt-2 w-full py-1.5 rounded-lg border border-brand text-brand bg-brand/5
                                        text-[11px] font-extrabold active:scale-95 transition hover:bg-brand/10">
                             ＋ Add
@@ -564,7 +620,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                 activeCategory={activeCategory}
                 cart={cart}
                 onAdd={handleAddToCart}
-                onIncrease={increaseQty}
+                onIncrease={moreOf}
                 onDecrease={decreaseQty}
                 onOpenDetail={(id) => navigate(shopPath(config, { productId: id }))}
                 readOnly={dineIn}
@@ -584,9 +640,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               categories={categories}
               cart={cart}
               onAddToCart={handleAddToCart}
-              onIncrease={increaseQty}
+              onIncrease={moreOf}
               onDecrease={decreaseQty}
-              onSetQty={setQty}
+              onSetQty={setLineQty}
               onOpenDetail={(id) => navigate(shopPath(config, { productId: id }))}
               activeCategory={activeCategory}
               onCategoryChange={selectCategory}
@@ -694,6 +750,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               waLink={waLink}
               aiEnabled={aiAskEnabled}
               referrals={config.localReferrals !== false}
+              onOpenProduct={(id) => { setAskOpen(false); navigate(shopPath(config, { productId: id })); }}
             />
           </div>
         </div>
@@ -741,10 +798,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
         onAddFree={addFree}
         isOpen={cartOpen}
         onClose={() => setCartOpen(false)}
-        onIncrease={increaseQty}
+        onIncrease={moreOf}
         onDecrease={decreaseQty}
         onRemove={removeItem}
-        onSetQty={setQty}
+        onSetQty={setLineQty}
+        limitOf={limitOf}
         onCheckout={handleCheckout}
         pickup={takeaway || dineIn}
       />
@@ -757,6 +815,13 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
       >
         <CustomerDetailsForm formData={customerDetails} onChange={setCustomerDetails} cart={pricedCart} onOrderPlaced={clearCart} />
       </CheckoutSheet>
+
+      {/* A short word about the cart: only 2 left, a price changed */}
+      {cartNote && (
+        <div role="status" className="fixed left-1/2 -translate-x-1/2 top-3 z-[90] w-max max-w-[92vw] px-4 py-2.5 rounded-xl bg-gray-900 text-white text-[13px] font-semibold text-center shadow-xl">
+          {cartNote}
+        </div>
+      )}
 
       {/* ── Mobile bottom bar ───────────────────────────────────────────── */}
       <StoreTabBar

@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { Sparkles, Search, X, MessageCircle, ArrowRight, Store } from 'lucide-react';
 import { formatINR } from '../../utils/currency';
 import { similarProducts } from '../../utils/similar';
+import { hasAnyOptions } from '../../utils/variants';
+import { isSoldOut } from '../../utils/stockCount';
 import { hostMode } from '../../utils/hostMode';
 
 /**
@@ -18,7 +20,7 @@ import { hostMode } from '../../utils/hostMode';
  */
 export default function StoreSearchBar({
   products = [], primary = '#0d9488', onAddToCart, slug, businessName = 'this shop', waLink,
-  aiEnabled = false, referrals = true,
+  aiEnabled = false, referrals = true, onOpenProduct,
 }) {
   const [query,     setQuery]     = useState('');
   const [focused,   setFocused]   = useState(false);
@@ -101,6 +103,13 @@ export default function StoreSearchBar({
   function jumpToProducts() {
     document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setFocused(false);
+  }
+
+  // A tapped result opens that product, where its size or colour is picked.
+  function openProduct(id) {
+    if (!onOpenProduct) { jumpToProducts(); return; }
+    setFocused(false);
+    onOpenProduct(id);
   }
 
   async function ask(text) {
@@ -238,7 +247,7 @@ export default function StoreSearchBar({
                       : `${displayMatches.length} ${displayMatches.length === 1 ? 'match' : 'matches'}`}
                   </p>
                   {displayMatches.map((p) => (
-                    <ProductRow key={p.id} product={p} primary={primary} onAdd={onAddToCart} onJump={jumpToProducts} />
+                    <ProductRow key={p.id} product={p} primary={primary} onAdd={onAddToCart} onJump={openProduct} />
                   ))}
                 </>
               ) : !aiLoading && (
@@ -250,7 +259,7 @@ export default function StoreSearchBar({
                       Not an exact match — you might like
                     </p>
                     {similar.map((p) => (
-                      <ProductRow key={p.id} product={p} primary={primary} onAdd={onAddToCart} onJump={jumpToProducts} />
+                      <ProductRow key={p.id} product={p} primary={primary} onAdd={onAddToCart} onJump={openProduct} />
                     ))}
                     {!hasAi && waLink && <WhatsAppRow waLink={waLink} />}
                   </>
@@ -328,17 +337,17 @@ function WhatsAppRow({ waLink }) {
   );
 }
 
-// One product result row. Tapping the row jumps to the grid; "Add" adds simple
-// products straight to the cart (products with variants send the shopper to the
-// grid to pick an option).
+// One product result row. Tapping the row opens the product; "Add" adds simple
+// products straight to the cart; a product with options opens, so the shopper
+// picks one.
 function ProductRow({ product: p, primary, onAdd, onJump }) {
   const img = p.image || (Array.isArray(p.images) && p.images[0]) || null;
-  const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
-  const soldOut = p.inStock === false || (p.stock != null && p.stock !== '' && Number.isFinite(Number(p.stock)) && Number(p.stock) <= 0);
+  const hasVariants = hasAnyOptions(p);
+  const soldOut = isSoldOut(p);
 
   const price = (() => {
     if (hasVariants) {
-      const prices = p.variants.map((v) => Number(v.price)).filter((n) => !Number.isNaN(n));
+      const prices = (p.variants?.options || []).map((v) => Number(v?.price)).filter((n) => n > 0);
       if (prices.length) return `from ${formatINR(Math.min(...prices))}`;
     }
     if (p.price != null) return formatINR(p.price);
@@ -346,7 +355,7 @@ function ProductRow({ product: p, primary, onAdd, onJump }) {
   })();
 
   return (
-    <div onClick={onJump}
+    <div onClick={() => onJump(p.id)}
       className="w-full flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
       {img ? (
         <img src={img} alt={p.name} className="w-11 h-11 rounded-lg object-cover bg-gray-100 flex-shrink-0" />

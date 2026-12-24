@@ -225,6 +225,6 @@ test('white text can be read on every shop colour', () => {
 test('the owner screen: names save with the menu, the dish keeps them on edit', () => {
   const manage = read('src/pages/ManageStore.jsx');
   assert.match(manage, /<MenuLanguages slug=\{businessSlug\} pin=\{storePin\}/);
-  assert.match(manage, /\? \{ \.\.\.p, name:form\.name\.trim\(\)/, 'an edited dish keeps its other fields (names, about)');
+  assert.match(manage, /\? mergeLiveStock\(\[\{ \.\.\.p, name:form\.name\.trim\(\)/, 'an edited dish keeps its other fields (names, about)');
   assert.match(manage, /askKitchen: form\.askKitchen \?\? undefined/);
 });

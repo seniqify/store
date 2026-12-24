@@ -1,13 +1,13 @@
 /**
- * orderShadow — observation only.
+ * orderShadow — asks the server to check the order that was just saved.
  *
- * After a checkout has ALREADY saved its order the normal way, this sends the
- * same cart to order-create so the server can price it from the store's own
- * configuration and record how that compares with what the browser computed.
- * Every mismatch it produces is either a drift bug in the new engine or a real
- * forged price on the live site, and neither can be found by reasoning.
+ * After a checkout has ALREADY saved its order the normal way, this calls
+ * order-create with the order's id. The server reads the saved row, works the
+ * bill out from the store's own configuration and notes the answer on the order
+ * (shared/order-check.mjs). The cart below is not used by the server any more;
+ * it is still sent, without prices, for the pages and versions in between.
  *
- * IT MUST NEVER AFFECT THE CHECKOUT IT IS OBSERVING.
+ * IT MUST NEVER AFFECT THE CHECKOUT IT IS CHECKING.
  *
  *   * the caller does not await it
  *   * the promise it returns never rejects — every failure path is swallowed

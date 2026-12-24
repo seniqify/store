@@ -1,5 +1,6 @@
 // Shared SEO helpers for the render function. Pure string/JSON builders — no I/O.
 import { categoryLinkId } from './_categoryLink.js';
+import { isSoldOut } from '../src/utils/stockCount.js';
 // (Underscore prefix tells Vercel this is a helper, not a routable function.)
 
 export function esc(s = '') {
@@ -161,7 +162,7 @@ export function storeSeo(config, slug, origin, rating = null, section = null, it
   // (a Product without offers/review/rating is rejected). Variant products use an
   // AggregateOffer (low→high). Products with no determinable price are skipped
   // rather than emitted as invalid (price-less Products can't be a rich result).
-  const avail = (p) => (p.inStock === false ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock');
+  const avail = (p) => (isSoldOut(p) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock');
   // Shipping is a store-level flat charge (free when 0). Attaching it to every
   // Offer is what lets these pages qualify as Google "merchant listings".
   const shipCharge = Number(config.cart && config.cart.shippingCharge) || 0;

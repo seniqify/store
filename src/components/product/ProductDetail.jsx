@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, Share2, Plus, Check, Star, ChevronDown, Truck, ShieldCheck, Wallet, MessageCircle, BadgeCheck } from 'lucide-react';
 import { formatINR, discountPercent } from '../../utils/currency';
 import { variantExtrasOf, resolveSelection, buildCartItem } from '../../utils/variants';
+import { isSoldOut, lowStockText, openOption, optionSoldOut } from '../../utils/stockCount';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { pixelTrack } from '../../utils/metaPixel';
 import { fetchProductReviews, reviewStats } from '../../utils/reviewService';
@@ -62,7 +63,9 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
   const extras      = variantExtrasOf(product);
   const hasOptions  = hasVariants || extras.length > 0;
 
-  const [selVariant, setSelVariant] = useState(hasVariants ? variants.options[0].name : null);
+  // The size the customer tapped, while it can be bought; else the first that can.
+  const [tapped, setSelVariant] = useState(null);
+  const selVariant = openOption(product, tapped);
   const [selExtras,  setSelExtras]  = useState(extras.map((g) => g.options.find((o) => o.name)?.name));
   const [added,  setAdded]  = useState(false);
   const [shared, setShared] = useState(false);
@@ -81,10 +84,8 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
 
   const off        = discountPercent(price, mrp);
   const saving     = mrp && mrp > price ? mrp - price : 0;
-  const stockNum    = Number(product.stock);
-  const tracksStock = product.stock != null && product.stock !== '' && Number.isFinite(stockNum);
-  const outOfStock  = product.inStock === false || (tracksStock && stockNum <= 0);
-  const lowStock    = tracksStock && stockNum > 0 && stockNum <= 5;
+  const outOfStock = isSoldOut(product);
+  const lowText    = outOfStock ? '' : lowStockText(product, selVariant);
   const attrs      = Array.isArray(product.attributes) ? product.attributes.filter((a) => a && a.value) : [];
   const descOpen   = useDisclosure(true);
 
@@ -201,7 +202,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
               {off > 0 && <span className="text-[12px] font-extrabold text-brand bg-brand/10 rounded-md px-2 py-0.5">{off}% OFF</span>}
               {saving > 0 && <span className="w-full text-[13px] font-bold text-green-600">You save {formatINR(saving)}</span>}
               {product._bxgy && <span className="w-full text-[13px] font-bold text-orange-700">🎁 {product._bxgy.label}: {product._bxgy.text}</span>}
-              {lowStock && !outOfStock && <span className="w-full text-[13px] font-bold text-amber-600">🔥 Hurry — only {stockNum} left in stock!</span>}
+              {lowText && <span className="w-full text-[13px] font-bold text-amber-600">🔥 {lowText}!</span>}
             </div>
 
             {/* Trust badges — real storefront facts, shown on every store */}
@@ -220,7 +221,12 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
               <div className="flex flex-col gap-1.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{variants.label}</p>
                 <div className="flex flex-wrap gap-2">
-                  {variants.options.map((o) => (
+                  {variants.options.map((o) => optionSoldOut(product, o.name) ? (
+                    <span key={o.name} role="img" aria-label={`${o.name}: sold out`}
+                      className="px-3 py-2 rounded-xl text-[13px] font-bold border border-dashed border-gray-200 bg-gray-50 text-gray-400 leading-tight">
+                      <s>{o.name}</s> <span className="text-[11px] font-semibold">Sold out</span>
+                    </span>
+                  ) : (
                     <button key={o.name} type="button" onClick={() => setSelVariant(o.name)} className={chipBtn(selVariant === o.name)}>
                       {o.name}
                     </button>

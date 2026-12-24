@@ -1,4 +1,4 @@
-import { BUSINESS_CONFIG } from '../config/businessConfig';
+import { BUSINESS_CONFIG } from '../config/businessConfig.js';
 import { calcCartTotals as sharedCalcCartTotals } from '../../shared/pricing.mjs';
 
 /**

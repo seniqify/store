@@ -40,6 +40,7 @@ export default function CartSidebar({
   onDecrease,
   onRemove,
   onSetQty,
+  limitOf,
   onCheckout,
   pickup = false,       // restaurant takeaway: no delivery charge in the summary
   ctaLabel,             // e.g. 'Send to kitchen' for dine-in (2026-12-11)
@@ -135,6 +136,7 @@ export default function CartSidebar({
                 key={item.id}
                 item={item}
                 free={deal?.freeByLine?.[item.id] || 0}
+                max={limitOf ? limitOf(item) : null}
                 onIncrease={onIncrease}
                 onDecrease={onDecrease}
                 onRemove={onRemove}

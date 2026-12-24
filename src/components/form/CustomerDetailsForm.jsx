@@ -18,7 +18,7 @@ import { isVerified, effectivePlan } from '../../utils/planLimits';
 import { payOnline } from '../../utils/onlinePayment';
 import { onlinePayOffered } from '../../utils/domainPayments';
 import { codTurnedOff, onlineOnly } from '../../utils/codChoice';
-import { useBusinessConfig } from '../../contexts/BusinessContext';
+import { useBusinessConfig, useRefreshShop } from '../../contexts/BusinessContext';
 import { buildUpiLink, hasUpi } from '../../utils/upiLink';
 import { restaurantDeliveryMode } from '../../utils/dine';
 import { shopCoupons } from '../../../shared/plan-stage.mjs';
@@ -142,6 +142,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   const [couponError,   setCouponError]   = useState('');
 
   const config = useBusinessConfig();
+  const refreshShop = useRefreshShop();
 
   // WhatsApp marketing consent (cart reminders, offers). UNTICKED unless this
   // customer ticked it for THIS shop before, on this device. Each change is
@@ -423,15 +424,16 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
     }
     const orderRowId = orderId;
 
-    // -- Shadow observation - nothing below depends on it --------------------
-    // The order above is already written and is the only authoritative one. This
-    // asks the server to price the same cart from the store's own configuration
-    // so the two can be compared later; it sends no prices and no totals.
+    // -- Price check - nothing below depends on it ---------------------------
+    // The order above is already written. This asks the server to work its bill
+    // out again from the shop's own settings and note the answer on the order
+    // (order-create); it sends no prices and no totals.
     //
     // Deliberately NOT awaited, so it adds no checkout latency, and it returns a
     // promise that never rejects. Whatever happens to it - timeout, 400, 500,
-    // endpoint down, unknown product - this function carries on to the payment
-    // and the notifications exactly as it did before. Its response is never read.
+    // endpoint down - this function carries on to the payment and the
+    // notifications exactly as it did before. Its response is never read, and an
+    // order this misses is checked by the server's own sweep.
     //
     // It runs only when an order is actually on the record: `saved` is the id
     // this checkout just wrote (or, on a Pay-again retry, the one the first
@@ -473,6 +475,7 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
         });
         if (!result?.paid) {
           pendingPay.current = { key: buyKey, orderId, confirmToken };
+          void refreshShop({ unpaid: true });
           setPlacing(false);
           setPayError(payMethod === 'advance'
             ? `The advance wasn’t paid, so your order isn’t booked yet. Tap Pay again to finish${orCod}.`
@@ -499,6 +502,17 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
           advanceSkipped = true;
         } else {
         pendingPay.current = { key: buyKey, orderId, confirmToken };
+        // The shop changed a price while this page was open: load today's prices
+        // into the cart, so the next tap pays the right total.
+        if (e?.code === 'price_changed') {
+          const fresh = await Promise.race([refreshShop({ unpaid: true }), new Promise((r) => setTimeout(r, 8000))]);
+          // That order keeps its old total, so the next tap places a new one.
+          if (fresh) pendingPay.current = null;
+          setPlacing(false);
+          setPayError(`The shop changed a price or a product after you opened this page. Your order now shows today’s prices: check the total and tap Pay again${orCod}. No money was taken.`);
+          return;
+        }
+        void refreshShop({ unpaid: true });
         setPlacing(false);
         setPayError(e?.message || (mustPayOnline
           ? 'Couldn’t start the payment. Try again, or message the shop on WhatsApp.'

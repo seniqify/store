@@ -24,7 +24,7 @@ import { openStorePoster } from '../utils/storePoster';
 import { isValidUpiVpa } from '../utils/upiLink';
 import { normaliseHours, defaultHours, getStoreStatus, DAY_ORDER, DAY_FULL } from '../utils/storeHours';
 import { loadBusiness }                               from '../utils/BusinessLoader';
-import { updateStore, verifyPin, deleteStore }        from '../utils/storeService';
+import { fetchStore, updateStore, verifyPin, deleteStore }        from '../utils/storeService';
 import { categoryLinkId }                                from '../../api/_categoryLink.js';
 import { cacheStore, clearCachedStore }               from '../utils/businessStorage';
 import { fetchPlatformFlags, DEFAULT_FLAGS }          from '../utils/platformFlags';
@@ -85,6 +85,7 @@ import { useStoreDomain }                                  from '../hooks/useSto
 import { publicStoreUrl }                                  from '../utils/storeUrls';
 import { codTurnedOff }                                    from '../utils/codChoice';
 import { fetchProductSales }                               from '../utils/salesService';
+import { countOf, countsOptions, finishedOptions, mergeLiveStock, sumOptions } from '../utils/stockCount';
 import { pinColors }                                       from '../utils/pinGate';
 import { orderSoundOn, setOrderSoundOn, playOrderChime, buzz, alertNewOrder } from '../utils/notifySound';
 import ManageSidebar                                       from '../components/manage/shell/ManageSidebar';
@@ -123,7 +124,7 @@ const THEME_OPTIONS  = [
   { hex: '#9333ea', label: 'Purple' },
   { hex: '#e11d48', label: 'Rose'   },
 ];
-const EMPTY_PROD  = { name:'', category:'', price:'', mrp:'', cost:'', stock:'', inStock:true, weight:'', badge:'', foodType:'', askKitchen:null, unit:'per piece', unitCustom:'', description:'', image:'', images:[], gstRate:'', taxMode:'', variantLabel:'', variantOptions:[], variantExtras:[], attributes:[] };
+const EMPTY_PROD  = { name:'', category:'', price:'', mrp:'', cost:'', stock:'', sizeStock:false, inStock:true, weight:'', badge:'', foodType:'', askKitchen:null, unit:'per piece', unitCustom:'', description:'', image:'', images:[], gstRate:'', taxMode:'', variantLabel:'', variantOptions:[], variantExtras:[], attributes:[] };
 const LOW_STOCK   = 5;   // ≤ this many units left → "low stock" (still in stock)
 
 // Clean the form's extra option-types into the stored shape:
@@ -507,7 +508,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
       ...p,
       category: match ? match.id : p.category,
       ...(res.variant
-        ? { variantLabel: res.variant.label, variantOptions: res.variant.options.map((n) => ({ name: n, price: '', mrp: '', cost: '', weight: '', image: '' })) }
+        ? { variantLabel: res.variant.label, variantOptions: res.variant.options.map((n) => ({ name: n, price: '', mrp: '', cost: '', weight: '', stock: '', image: '' })) }
         : {}),
       attributes,
     }));
@@ -541,6 +542,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
       mrp:         product.mrp         || '',
       cost:        product.cost        ?? '',
       stock:       product.stock       ?? '',
+      sizeStock:   countsOptions(product),   // counted for each size / colour
       inStock:     product.inStock !== false,
       weight:      product.weight      ?? '',
       badge:       product.badge       || '',
@@ -554,7 +556,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
       gstRate:     product.gstRate != null ? product.gstRate : '',
       taxMode:     product.taxInclusive === true ? 'inclusive' : product.taxInclusive === false ? 'exclusive' : '',
       variantLabel:   product.variants?.label || '',
-      variantOptions: product.variants?.options ? product.variants.options.map(o => ({ name: o.name, price: o.price ?? '', mrp: o.mrp ?? '', cost: o.cost ?? '', weight: o.weight ?? '', image: o.image || '' })) : [],
+      variantOptions: product.variants?.options ? product.variants.options.map(o => ({ name: o.name, price: o.price ?? '', mrp: o.mrp ?? '', cost: o.cost ?? '', weight: o.weight ?? '', stock: countOf(o.stock) ?? '', image: o.image || '' })) : [],
       variantExtras:  Array.isArray(product.variantExtras) ? product.variantExtras.map(g => ({ label: g.label || '', options: (g.options || []).map(o => ({ name: o.name || '', addPrice: o.addPrice ?? '' })) })) : [],
       attributes:     Array.isArray(product.attributes) ? product.attributes.map(a => ({ key: a.key, label: a.label, options: a.options || [], value: a.value ?? '' })) : [],
     };
@@ -568,6 +570,13 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
     setShowVariants(!!(product.variants?.label && product.variants?.options?.length > 0));
     setDrawerOpen(true);
   }
+
+  // Stock counted for each option: only with options, and not for a kitchen
+  // (its dishes share one count, which the tables also use).
+  const namedOpts = showVariants && form.variantLabel.trim() ? (form.variantOptions || []).filter(o => String(o.name || '').trim()) : [];
+  const canPerSize = namedOpts.length > 0 && config.businessType !== 'restaurant';
+  const perSize = canPerSize && form.sizeStock && form.stock !== '' && form.stock != null;
+  const optWord = form.variantLabel.trim().toLowerCase() || 'option';
 
   function validate() {
     const e = {};
@@ -586,7 +595,12 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
       else if (opts.some(o => !String(o.name || '').trim())) e.variants = 'Give every option a name.';
       else if (opts.some(o => o.price === '' || o.price == null || !(Number(o.price) > 0)))
         e.variants = 'Set a price for every option — otherwise they all show the main price.';
+      else if (opts.some((o, i) => opts.findIndex(x => String(x.name).trim() === String(o.name).trim()) !== i))
+        e.variants = 'Two options have the same name. Give each its own name.';
     }
+    // Counted for each size: every size needs its number, so none sells by mistake.
+    if (perSize && namedOpts.some(o => countOf(o.stock) === null))
+      e.stock = `Type how many you have of every ${optWord}. 0 means sold out.`;
 
     // Extra option types (Colour, Pack…): once a group is started it needs a name
     // + at least one named option; the +₹ add-on is optional but must be ≥ 0.
@@ -620,6 +634,8 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
         cost:  (o.cost === '' || o.cost == null) ? undefined : Number(o.cost),
         // Packed weight of this size, in grams: courier booking adds these up.
         weight: (o.weight === '' || o.weight == null || !(Number(o.weight) > 0)) ? undefined : Math.round(Number(o.weight)),
+        // How many of this option are left, when stock is counted for each one.
+        stock:  perSize ? (countOf(o.stock) ?? 0) : undefined,
         image: (o.image && String(o.image).trim()) ? o.image : null,
       }))
       .filter(o => o.name);
@@ -645,16 +661,20 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
     const cost = form.cost === '' || form.cost == null ? undefined : Number(form.cost);
     // Stock count. '' → undefined = untracked/unlimited (never sold out from count).
     // A number ≥ 0 turns on Stock Sense: auto "Sold out" at 0, auto-decrement on order.
-    const stock = form.stock === '' || form.stock == null ? undefined : Math.max(0, Math.floor(Number(form.stock)) || 0);
+    // Counted for each size: the product's number is their sum.
+    const stock = perSize ? sumOptions(cleanOpts) : countOf(form.stock) ?? undefined;
     // Packed weight in grams (pouch or box included). Courier booking adds up
     // each item's weight, so the courier charge is right. '' → not set.
     const weight = form.weight === '' || form.weight == null || !(Number(form.weight) > 0) ? undefined : Math.round(Number(form.weight));
 
     let newProducts;
     if (editingId !== null) {
+      // Orders may have lowered the stock since this form was opened: a number
+      // the owner did not touch keeps the product's own count, not the form's.
+      const opened = baseline ? [{ id: editingId, stock: baseline.stock, variants: { options: baseline.sizeStock ? baseline.variantOptions : [] } }] : [];
       newProducts = products.map(p =>
         p.id === editingId
-          ? { ...p, name:form.name.trim(), category:form.category,
+          ? mergeLiveStock([{ ...p, name:form.name.trim(), category:form.category,
               price:Number(form.price),
               mrp:form.mrp && Number(form.mrp) > Number(form.price) ? Number(form.mrp) : undefined,
               cost,
@@ -664,7 +684,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
               badge: form.badge?.trim() || null,
               foodType: form.foodType || undefined,
               askKitchen: form.askKitchen ?? undefined,
-              unit:finalUnit, description:form.description.trim(), image:finalImage || p.image, images:cleanImages, gstRate, taxInclusive, variants, variantExtras, attributes }
+              unit:finalUnit, description:form.description.trim(), image:finalImage || p.image, images:cleanImages, gstRate, taxInclusive, variants, variantExtras, attributes }], opened, [p])[0]
           : p
       );
     } else {
@@ -841,6 +861,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
           const left = tracked ? Number(p.stock) : null;
           const out = p.inStock === false || (tracked && left <= 0);
           const low = !out && tracked && left <= LOW_STOCK;
+          const sizesGone = finishedOptions(p);
           const sold = sales?.get(p.name)?.sold || 0;
           const off = Number(p.mrp) > Number(p.price) && Number(p.price) > 0
             ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) : 0;
@@ -895,6 +916,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
                 </p>
                 <p className={['text-[12px] font-bold', out ? 'text-red-700' : low ? 'text-amber-700' : 'text-gray-500'].join(' ')}>
                   {out ? 'Out of stock' : tracked ? (low ? `Only ${left} left` : `${left} in stock`) : 'In stock'}
+                  {!out && sizesGone.length > 0 && <span className="text-red-700"> · {p.variants?.label || 'Option'} {sizesGone.join(', ')} sold out</span>}
                   {sold > 0 && <span className="font-semibold text-gray-500"> · {sold} sold</span>}
                 </p>
                 <div className="flex items-center gap-1.5 mt-auto pt-2">
@@ -946,7 +968,8 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
         const earn = priceN - (Number(form.cost) || 0);
         const margin = priceN > 0 ? Math.round((earn / priceN) * 100) : 0;
         const tracked = form.stock !== '' && form.stock != null;
-        const left = tracked ? Math.max(0, Number(form.stock) || 0) : null;
+        const left = !tracked ? null : perSize ? sumOptions(namedOpts) : Math.max(0, Number(form.stock) || 0);
+        const setOptStock = (name, v) => { setForm(p => ({ ...p, variantOptions: p.variantOptions.map(o => o.name === name ? { ...o, stock: v } : o) })); setErrors(p => ({ ...p, stock: '' })); };
         const soldInfo = sales?.get(baseline?.name || form.name);
         const productLink = !isNew ? `${publicStoreUrl(config.slug, {}, null, window.location.origin)}/p/${editingId}` : '';
         const statusPill = form.inStock === false || (tracked && left <= 0)
@@ -1131,7 +1154,45 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
               </div>
               {sw(tracked, () => setForm(p => ({ ...p, stock: tracked ? '' : 0 })), 'Track stock')}
             </div>
-            {tracked && (
+            {tracked && canPerSize && (
+              <div className="flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[14px] font-bold text-gray-900">Count each {optWord} on its own</p>
+                  <p className="text-[12px] text-gray-500">{perSize ? `A finished ${optWord} can’t be ordered; the others still can.` : `Off: one count for all ${namedOpts.length} together.`}</p>
+                </div>
+                {sw(perSize, () => { setForm(p => ({ ...p, sizeStock: !perSize })); setErrors(p => ({ ...p, stock: '' })); }, `Count each ${optWord} on its own`)}
+              </div>
+            )}
+            {perSize && (
+              <>
+                <div className="rounded-xl border border-gray-200 divide-y divide-gray-100">
+                  {namedOpts.map(o => {
+                    const n = countOf(o.stock);
+                    return (
+                      <div key={o.name} className="flex items-center gap-2 px-3 py-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[14px] font-bold text-gray-900 truncate">{o.name}</p>
+                          {n === 0 && <p className="text-[12px] font-bold text-red-700">Sold out</p>}
+                          {n > 0 && n <= LOW_STOCK && <p className="text-[12px] font-bold text-amber-700">Only {n} left</p>}
+                        </div>
+                        <button type="button" aria-label={`One less of ${o.name}`} onClick={() => setOptStock(o.name, Math.max(0, (n || 0) - 1))}
+                                className="w-10 h-10 rounded-xl border border-gray-200 grid place-items-center text-gray-700 hover:bg-gray-50"><Minus size={15} /></button>
+                        <input type="number" inputMode="numeric" min="0" step="1" aria-label={`Stock of ${o.name}`} placeholder="0"
+                               value={o.stock ?? ''}
+                               onChange={e => setOptStock(o.name, e.target.value)}
+                               className={`${iCls(Boolean(errors.stock) && n === null)} !w-[72px] !px-2 text-center font-extrabold`} />
+                        <button type="button" aria-label={`One more of ${o.name}`} onClick={() => setOptStock(o.name, (n || 0) + 1)}
+                                className="w-10 h-10 rounded-xl border border-gray-200 grid place-items-center text-gray-700 hover:bg-gray-50"><Plus size={15} /></button>
+                      </div>
+                    );
+                  })}
+                </div>
+                {errors.stock
+                  ? <p className="text-xs text-red-500 font-medium">{errors.stock}</p>
+                  : <p className="text-[12px] text-gray-500">{left} in all. Buyers see “Sold out” on a {optWord} at 0.</p>}
+              </>
+            )}
+            {tracked && !perSize && (
               <>
                 <div className="flex items-center gap-2 flex-wrap">
                   <button type="button" aria-label="One less" onClick={() => setForm(p => ({ ...p, stock: Math.max(0, (Number(p.stock) || 0) - 1) }))}
@@ -1265,7 +1326,7 @@ function ManageProducts({ config, onChange, onSave, onSaveWith = null, saveStatu
                   </div>
                   <div className="flex items-center justify-between pt-0.5">
                     <button type="button"
-                      onClick={() => setForm(p => ({ ...p, variantOptions: [...(p.variantOptions || []), { name: '', price: '', mrp: '', cost: '', weight: '', image: '' }] }))}
+                      onClick={() => setForm(p => ({ ...p, variantOptions: [...(p.variantOptions || []), { name: '', price: '', mrp: '', cost: '', weight: '', stock: '', image: '' }] }))}
                       className="inline-flex items-center gap-1 text-xs font-bold transition-colors hover:opacity-80"
                       style={{ color: themeColor }}>
                       <Plus size={13} /> Add option
@@ -3233,6 +3294,7 @@ export default function ManageStore() {
   const [saveStatus,  setSaveStatus]  = useState('idle');  // idle | saving | saved | error
   const [saveError,   setSaveError]   = useState('');
   const saveTimerRef = useRef(null);
+  const stockBase = useRef([]);   // the products as last read or saved (see readLiveStock)
 
   // ── New-order alerts (badge · pop-up · chime) ──────────────────────────────
   // A tiny PIN-checked poll (useNewOrders) tells us when an order lands. The
@@ -3351,8 +3413,9 @@ export default function ManageStore() {
     // onFresh: when the background DB refresh returns a newer config than the
     // cached copy (e.g. Razorpay/Delhivery was just connected server-side), apply
     // it — otherwise the owner keeps seeing a stale "not connected" Settings card.
-    loadBusiness(businessSlug, { onFresh: (fresh) => { if (fresh) setConfig(fresh); } }).then(cfg => {
-      if (cfg) setConfig(cfg);
+    const show = (cfg) => { setConfig(cfg); stockBase.current = cfg.products || []; };
+    loadBusiness(businessSlug, { onFresh: (fresh) => { if (fresh) show(fresh); } }).then(cfg => {
+      if (cfg) show(cfg);
       else     setNotFound(true);
       setLoading(false);
     });
@@ -3386,6 +3449,28 @@ export default function ManageStore() {
     setConfig((prev) => ({ ...prev, ...partial }));
     return persist({ ...config, ...partial });
   }
+  // The products as this page last read or saved them. Orders lower the stock in
+  // the database while the page is open, so before saving (and when Products
+  // opens) the live counts are read again; only a number the owner changed here
+  // is written (mergeLiveStock).
+  const readLiveStock = useCallback(async (products) => {
+    if (!(products || []).some((p) => countOf(p?.stock) !== null)) return null;
+    const live = await fetchStore(businessSlug).catch(() => null);
+    return Array.isArray(live?.products) ? live.products : null;
+  }, [businessSlug]);
+  const productsRef = useRef(null);
+  useEffect(() => { productsRef.current = config?.products || null; }, [config?.products]);
+  useEffect(() => {
+    if (!pinVerified || tab !== 'products') return undefined;
+    let alive = true;
+    readLiveStock(productsRef.current).then((live) => {
+      if (!alive || !live) return;
+      setConfig((prev) => ({ ...prev, products: mergeLiveStock(prev.products, stockBase.current, live) }));
+      stockBase.current = live;
+    });
+    return () => { alive = false; };
+  }, [pinVerified, tab, readLiveStock]);
+
   async function persist(source) {
     setSaveStatus('saving');
     setSaveError('');
@@ -3396,10 +3481,15 @@ export default function ManageStore() {
         uploadSingleImage(source.logo, businessSlug, 'logo'),
         uploadSingleImage(source.coverImage, businessSlug, 'cover'),
       ]);
-      const finalConfig = { ...source, products: uploadedProducts, logo: uploadedLogo, coverImage: uploadedCover };
+      const live = await readLiveStock(uploadedProducts);
+      const finalConfig = {
+        ...source, logo: uploadedLogo, coverImage: uploadedCover,
+        products: live ? mergeLiveStock(uploadedProducts, stockBase.current, live) : uploadedProducts,
+      };
 
       await updateStore(businessSlug, finalConfig, storePin);
       setConfig(finalConfig);      // update state with Storage URLs
+      stockBase.current = finalConfig.products || [];
       cacheStore(finalConfig);
       setSaveStatus('saved');
       clearTimeout(saveTimerRef.current);

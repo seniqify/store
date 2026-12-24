@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { checkSavedOrder, holdsPayment, CHECK_COLUMNS, PRICE_CHANGED } from '../../../shared/order-check.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -47,7 +48,7 @@ serve(async (req) => {
 
     const { data: order } = await supabase
       .from('orders')
-      .select('id, store_slug, total, paid, status, payment_method, advance_due, advance_paid, awb')
+      .select(`${CHECK_COLUMNS}, paid, advance_paid, awb`)
       .eq(orderRowId ? 'id' : 'confirm_token', orderRowId || confirmToken)
       .eq('store_slug', slug)
       .maybeSingle();
@@ -74,6 +75,17 @@ serve(async (req) => {
     const amount = toPaise(isAdvance ? order.advance_due : order.total);
     if (!Number.isInteger(amount) || amount < 100) {   // Razorpay's minimum is ₹1
       return json({ error: 'This order has no amount to pay.' });
+    }
+
+    // A price may have changed while the customer had the shop open: check the
+    // total against the shop's settings before the payment starts
+    // (shared/order-check.mjs). Once the shop has accepted the order, its total
+    // stands. If the check itself cannot run just now, the payment goes on and
+    // the sweep looks at it later. An advance paid from the order's own page is
+    // not held: the shop already has that order, with its note, in front of it.
+    if (order.status === 'new') {
+      const check = await checkSavedOrder(supabase, order).catch(() => null);
+      if (orderRowId && holdsPayment(check, order.total)) return json({ error: PRICE_CHANGED, code: 'price_changed' });
     }
 
     const { data: acct } = await supabase
