@@ -6,6 +6,7 @@ import { buildPaymentsLists, buildMoneyLists, KIND_LABEL, isPartialList } from '
 import { buildMoneyHome, periodKeys } from '../../utils/paymentsMetrics';
 import { returnsInsights } from '../../utils/returnsInsights';
 import { isPaymentUnconfirmed } from '../../utils/orderState';
+import { stockWentBack } from '../../utils/stockCount';
 import { hasSales } from '../../utils/hisaabMetrics';
 import { createPaymentLink, checkPaymentLinks, reconcileOnlinePayments, findPaymentOrphans, paymentLinkMessage } from '../../utils/paymentLinks';
 import { syncDeliveryStatuses } from '../../utils/shippingConnect';
@@ -181,7 +182,8 @@ export default function PaymentsTab({
     if (!window.confirm(msg)) return;
     setBusy(list.length > 1 ? 'bulk' : list[0].id); setNote('');
     for (const o of list) await setOrderStatus(slug, pin, o.id, 'cancelled');
-    setNote(list.length > 1 ? `${list.length} orders cancelled.` : 'Order cancelled.');
+    setNote((list.length > 1 ? `${list.length} orders cancelled.` : 'Order cancelled.')
+      + (list.some((o) => stockWentBack({ ...o, status: 'cancelled' }, products)) ? ' The items you count are back in stock.' : ''));
     setBusy('');
     await load();
   }
