@@ -183,9 +183,10 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   // Restaurants: the tables that ordered and have not paid yet (they are no
   // order until the bill is paid). A failed look keeps what is on screen.
   const [tablesNow, setTablesNow] = useState({ list: [], at: 0 });
+  const tablesRefused = useRef(false);
   const lookAtTables = useCallback(() => {
-    if (!food || shipOnly) return;
-    dineBoard(slug, pin).then((board) => setTablesNow({ list: openTables(board), at: Date.now() })).catch(() => { /* next look */ });
+    if (!food || shipOnly || tablesRefused.current) return;
+    dineBoard(slug, pin).then((board) => setTablesNow({ list: openTables(board), at: Date.now() })).catch((e) => { if (e.code === '42501') tablesRefused.current = true; /* else: next look */ });
   }, [food, shipOnly, slug, pin]);
 
   // A big shop's history takes several requests: show the newest orders the

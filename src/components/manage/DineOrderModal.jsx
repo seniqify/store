@@ -1,15 +1,16 @@
-// Manage › Tables › Take an order: a waiter (or the owner) orders for a table,
-// for guests who would rather not use their phone. The order goes straight to
+// Take an order: a waiter (on /<shop>/waiter) or the owner (Manage › Tables)
+// orders for a table, for guests who would rather not use their phone. The order goes straight to
 // the kitchen screen. Prices come from the menu on the server (dine_staff_order).
 import { useMemo, useState } from 'react';
 import { X, Search, Plus, Minus, ChefHat } from 'lucide-react';
 import FoodMark from '../product/FoodMark';
+import { OptionRow } from '../dine/DishPick';
 import { pinColors } from '../../utils/pinGate';
-import { resolveSelection, variantExtrasOf, hasAnyOptions } from '../../utils/variants';
+import { resolveSelection, hasAnyOptions } from '../../utils/variants';
 import { menuSections, dishAvailable, lineKey, cartTotals, orderPayload, inr, cleanPhone } from '../../utils/dine';
-import { dineStaffOrder } from '../../utils/dineService';
 
-export default function DineOrderModal({ slug, pin, themeColor, config, tables, tableId, onClose, onSent }) {
+/** onSend(tableId, items, note, name, phone) resolves to the new floor, or throws words to show. */
+export default function DineOrderModal({ themeColor, config, tables, tableId, onClose, onSend, onSent }) {
   const colors = pinColors(themeColor);
   const [table, setTable] = useState(tableId || '');
   const [cart, setCart] = useState([]);
@@ -44,7 +45,7 @@ export default function DineOrderModal({ slug, pin, themeColor, config, tables, 
     if (phone.trim() && !cleanPhone(phone)) { setErr('That WhatsApp number does not look right (10 digits).'); return; }
     setBusy(true);
     try {
-      const b = await dineStaffOrder(slug, pin, table, orderPayload(cart), note.trim(), name.trim(), cleanPhone(phone));
+      const b = await onSend(table, orderPayload(cart), note.trim(), name.trim(), cleanPhone(phone));
       onSent(b, t?.label || '');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -74,7 +75,7 @@ export default function DineOrderModal({ slug, pin, themeColor, config, tables, 
           <div className="space-y-2">
             <label className="flex items-center gap-2 h-11 px-3 rounded-xl bg-gray-100">
               <Search size={17} className="text-gray-500" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a dish" aria-label="Find a dish" className="flex-1 min-w-0 bg-transparent outline-none text-[15px]" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a dish" aria-label="Find a dish" className="flex-1 min-w-0 bg-transparent outline-none text-base" />
             </label>
             {cats.length > 2 && (
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -168,38 +169,6 @@ export default function DineOrderModal({ slug, pin, themeColor, config, tables, 
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-function OptionRow({ product, colors, onAdd }) {
-  const opts = product.variants?.options || [];
-  const groups = variantExtrasOf(product);
-  const [variant, setVariant] = useState(opts[0]?.name || '');
-  const [extras, setExtras] = useState(() => groups.map((g) => g.options.find((o) => o && o.name)?.name || ''));
-  const { price } = resolveSelection(product, variant || undefined, extras);
-  return (
-    <div className="mt-2 ml-6 rounded-xl bg-gray-50 border border-gray-200 p-2.5 flex flex-wrap items-end gap-2">
-      {opts.length > 0 && (
-        <label className="text-xs font-bold text-gray-700">
-          {product.variants.label || 'Option'}
-          <select value={variant} onChange={(e) => setVariant(e.target.value)} className="block mt-1 h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm font-semibold">
-            {opts.map((o) => <option key={o.name} value={o.name}>{o.name}{o.price != null ? ` · ${inr(o.price)}` : ''}</option>)}
-          </select>
-        </label>
-      )}
-      {groups.map((g, gi) => (
-        <label key={g.label} className="text-xs font-bold text-gray-700">
-          {g.label}
-          <select value={extras[gi]} onChange={(e) => setExtras((x) => x.map((v, i) => (i === gi ? e.target.value : v)))}
-            className="block mt-1 h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm font-semibold">
-            {g.options.filter((o) => o && o.name).map((o) => <option key={o.name} value={o.name}>{o.name}{Number(o.addPrice) > 0 ? ` +${inr(o.addPrice)}` : ''}</option>)}
-          </select>
-        </label>
-      ))}
-      <button type="button" onClick={() => onAdd(variant, groups.length ? extras : [])} className="h-10 px-3.5 rounded-lg text-white text-sm font-extrabold" style={{ backgroundColor: colors.button }}>
-        Add · {inr(price)}
-      </button>
     </div>
   );
 }

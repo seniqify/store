@@ -196,7 +196,7 @@ test('manifest: a customer installs the shop itself: its name, colour and icon',
 test('api: the dashboard manifest is never served on a merchant\'s domain; both endpoints use the store guard', () => {
   const mf = read('api/manifest.js');
   assert.match(mf, /const \{ refused, merchantHost \} = await guard\(req, slug\);/);
-  assert.match(mf, /if \(merchantHost && app === 'manage'\) return noStore\(notFound\(\)\);/);
+  assert.match(mf, /if \(merchantHost && app !== 'shop'\) return noStore\(notFound\(\)\);/);
   assert.match(mf, /'Content-Type': 'application\/manifest\+json; charset=utf-8'/);
   const icon = read('api/app-icon.js');
   assert.match(icon, /const \{ refused, merchantHost \} = await guard\(req, slug\);/);

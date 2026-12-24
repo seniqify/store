@@ -15,6 +15,8 @@ import HeroBanner from '../components/store/HeroBanner';
 import StoreSaleBanner from '../components/store/StoreSaleBanner';
 import RestaurantMenu, { OrderModes, ModeNote } from '../components/store/RestaurantMenu';
 import { restaurantModes, defaultMode } from '../utils/dine';
+import { withOff } from '../utils/dineFlow';
+import { dineOff } from '../utils/dineService';
 import { GUEST_FONT, catName, dishAbout, dishName, fontHref, shopLangs } from '../utils/menuText';
 import { useCart } from '../hooks/useCart';
 import { useBusinessConfig } from '../contexts/BusinessContext';
@@ -65,7 +67,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // Business config from context — changes when the route changes
   const config = useBusinessConfig();
-  const { products, categories, features, businessName, tagline, whatsappNumber, promoText, theme, logo, logoEmoji, coverImage } = config;
+  const { products: allProducts, categories, features, businessName, tagline, whatsappNumber, promoText, theme, logo, logoEmoji, coverImage } = config;
 
   // Product page: /{slug}/p/{id} keeps this same store page mounted (so the cart
   // survives) and opens the product as a full-screen view over the grid.
@@ -81,6 +83,15 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // Food stores read better with menu vocabulary ("Browse menu", "7 dishes").
   const isRestaurant = config.businessType === 'restaurant';
+  // What the kitchen marked sold out for today cannot be ordered here either.
+  const [offToday, setOffToday] = useState([]);
+  useEffect(() => {
+    if (!isRestaurant || !config.slug) return undefined;
+    let alive = true;
+    dineOff(config.slug).then((ids) => { if (alive) setOffToday(ids); });
+    return () => { alive = false; };
+  }, [isRestaurant, config.slug]);
+  const products = withOff(allProducts, offToday);
   // Restaurants: dine-in (order from the table card), takeaway (no address) or
   // delivery. The choice sets the checkout's pickup / delivery.
   const modes = isRestaurant ? restaurantModes(config) : [];

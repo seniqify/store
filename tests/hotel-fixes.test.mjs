@@ -7,7 +7,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { alertKeys, alertWords, cleanAlerts, freshAlerts, ringAgain, waitedFor, EMPTY } from '../src/utils/tableAlerts.js';
-import { kitchenButton, kitchenTickets, sendsParcels, waiterButton, waiterState } from '../src/utils/dine.js';
+import { sendsParcels, waiterButton, waiterState } from '../src/utils/dine.js';
+import { kitchenButton, kitchenCards } from '../src/utils/dineFlow.js';
 import { foodPill, foodSteps, isPickup, isTableBill, nextStep, withKitchen } from '../src/utils/orderCard.js';
 import { setupSteps } from '../src/utils/shopSetup.js';
 import { buildTimeline } from '../src/utils/orderTimeline.js';
@@ -73,25 +74,26 @@ test('"Only 2 left" reaches the guest in their language', () => {
 
 test('a bill that is not this phone\'s: the guest is told before ordering on it', () => {
   const page = read('src/pages/TablePage.jsx');
-  assert.match(page, /const othersBill = liveSession && !mine\.includes\(liveSession\.id\) \? liveSession : null;/);
+  assert.match(page, /const othersBill = liveSession && !edit && !mine\.includes\(liveSession\.id\) \? liveSession : null;/);
   assert.match(page, /t\.openBillSub/);
 });
 
 // ── The kitchen ──────────────────────────────────────────────────────────────
 test('the kitchen button says who takes the food', () => {
-  const tickets = kitchenTickets({ rounds: [{ id: 'r', status: 'ready', items: [], table: '4', kind: 'table', createdAt: '2026-12-24T10:00:00Z' }],
+  const items = [{ name: 'Dal', qty: 1 }];
+  const { cards } = kitchenCards({ rounds: [{ id: 'r', items: [{ ...items[0], lid: 'x', st: 'ready' }], table: '4', kind: 'table', sentAt: '2026-12-24T10:00:00Z' }],
     orders: [
-      { id: 'a', kitchen: 'ready', items: [], destination: 'Takeaway (pickup)', createdAt: '2026-12-24T10:00:00Z' },
-      { id: 'b', kitchen: 'ready', items: [], destination: 'Hotgi Road, Solapur', createdAt: '2026-12-24T10:00:00Z' },
-      { id: 'c', kitchen: 'new', items: [], destination: 'Hotgi Road, Solapur', createdAt: '2026-12-24T10:00:00Z' }] });
-  const words = Object.fromEntries(tickets.map((t) => [t.id, kitchenButton(t)]));
-  assert.deepEqual(words, { r: 'Served', a: 'Given to the counter', b: 'Given to the delivery boy', c: 'Start cooking' });
+      { id: 'a', kitchen: 'ready', items, destination: 'Takeaway (pickup)', createdAt: '2026-12-24T10:00:00Z' },
+      { id: 'b', kitchen: 'ready', items, destination: 'Hotgi Road, Solapur', createdAt: '2026-12-24T10:00:00Z' },
+      { id: 'c', kitchen: 'new', items, destination: 'Hotgi Road, Solapur', createdAt: '2026-12-24T10:00:00Z' }] });
+  const words = Object.fromEntries(cards.map((c) => [c.id, kitchenButton(c)]));
+  assert.deepEqual(words, { r: 'Waiter took it', a: 'Given to the counter', b: 'Given to the delivery boy', c: 'Start' });
 });
 
 test('the kitchen screen: red bar without internet, a tap that failed comes back, sound asked for', () => {
   const k = read('src/pages/KitchenPage.jsx');
   assert.match(k, /No internet\. New orders are not coming in\./);
-  assert.match(k, /setData\(before\);\n\s+setUnsaved\(/);
+  assert.match(k, /setUnsaved\([\s\S]*?\}\n\s+turn\.current \+= 1;\n\s+load\(hash\);/, 'the real state is asked for again');
   assert.match(k, /Tap here to turn on the sound/);
 });
 

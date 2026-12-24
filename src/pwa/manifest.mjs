@@ -3,6 +3,7 @@
 //
 //   manage   the shop owner's dashboard: "PocketLink", PocketLink's icon,
 //            opening /{slug}/manage, with shortcuts on a long press
+//   waiter   a restaurant waiter's phone: "Waiter", opening /{slug}/waiter
 //   shop     a customer's copy of one shop: its name, its colour, its own icon
 //            (api/app-icon), opening the shop. On a merchant's own domain the
 //            shop is the whole site, so its base is '' (the root).
@@ -45,6 +46,23 @@ export function manageManifest(slug, cfg = {}) {
     theme_color: '#065f46',
     icons: PL_ICONS,
     shortcuts: [sc('New orders', 'orders'), sc('Add a product', 'products'), sc('Payments', 'payments'), sc('Delivery', 'delivery')],
+  };
+}
+
+export function waiterManifest(slug, cfg = {}) {
+  const shop = clean(cfg?.businessName, 40) || slug;
+  const base = `/${slug}/waiter`;
+  return {
+    id: base,
+    name: `Waiter · ${shop}`,
+    short_name: 'Waiter',
+    description: `${shop}: orders to check, dishes to serve and tables.`,
+    start_url: `${base}?source=app`,
+    scope: base,
+    display: 'standalone',
+    background_color: '#ffffff',
+    theme_color: '#065f46',
+    icons: PL_ICONS,
   };
 }
 

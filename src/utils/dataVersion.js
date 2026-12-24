@@ -29,6 +29,8 @@ const READ_RPCS = new Set([
   'offer_audience',
   'push_owner_devices',
   'store_primary_host',
+  'dine_off',
+  'dine_log_list',
 ]);
 
 export function isReadRpc(name) {

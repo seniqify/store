@@ -20,12 +20,19 @@ export function useTableAlerts({ slug, pin, enabled = true, onFresh }) {
   const [state, setState] = useState(EMPTY);
   const seen = useRef(null);
   const lastRing = useRef(0);
+  const refused = useRef(false);
   const onFreshRef = useRef(onFresh);
   useEffect(() => { onFreshRef.current = onFresh; });
 
   const look = useCallback(async (quiet = false) => {
+    if (refused.current) return;
     let d;
-    try { d = cleanAlerts(await dineAlerts(slug, pin)); } catch { return; }   // no internet: try again in 10 s
+    try { d = cleanAlerts(await dineAlerts(slug, pin)); } catch (e) {
+      // The PIN was changed on another device: stop. Each try counts as a wrong
+      // PIN, and ten of them would lock the shop's address out for 15 minutes.
+      if (e.code === '42501') refused.current = true;
+      return;   // no internet: try again in 10 s
+    }
     const fresh = freshAlerts(seen.current, d);
     seen.current = new Set([...(seen.current || []), ...alertKeys(d)]);
     setState(d);
@@ -36,6 +43,7 @@ export function useTableAlerts({ slug, pin, enabled = true, onFresh }) {
 
   useEffect(() => {
     if (!enabled || !slug || !pin) return undefined;
+    refused.current = false;
     let alive = true;
     const tick = () => { if (alive) look(); };
     tick();

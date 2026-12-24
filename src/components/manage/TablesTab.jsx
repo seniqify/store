@@ -1,30 +1,35 @@
 // Manage › Tables (restaurants): the floor. Every table's state at a glance,
-// alerts (calling a waiter, wants the bill, an order waiting for OK), the
-// selected table's orders and bill, and taking payment at the counter.
+// what waits for somebody (an order to check, a guest who wants to change a
+// dish, a call, a bill, a ready dish), the selected table's orders dish by dish,
+// its bill, and taking payment at the counter.
 // From the approved mockup (design canvas 5yw2Es7tPSeB4goUchbGTB). Data comes
 // from dine_board every 8 seconds; see supabase/restaurant-forward.sql.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Plus, ChefHat, Settings2, Nfc, BellRing, Receipt, Check, X, Printer, MessageCircle, ArrowRightLeft,
+  Plus, ChefHat, Settings2, Nfc, History, Receipt, Check, X, Printer, MessageCircle, ArrowRightLeft,
   Users, Clock, ExternalLink, Utensils, Volume2, VolumeX,
 } from 'lucide-react';
 import { pinColors } from '../../utils/pinGate';
 import {
-  tableState, TABLE_LOOK, ROUND_LOOK, boardAlerts, boardSummary, areasOf, inr, agoLabel, clock, gstHalves,
+  tableState, TABLE_LOOK, boardSummary, areasOf, inr, agoLabel, clock, gstHalves,
   billMessage, waLink, mergedLines, placeName,
 } from '../../utils/dine';
-import { askWords } from '../../utils/menuText';
+import { floorAlerts, readyTables, takenOver, withOff } from '../../utils/dineFlow';
 import {
-  dineBoard, dinePaid, dinePrint, dineClear, dineAlertDone, dineMove, dineRoundSetOwner, dineBillFix,
+  dineBoard, dinePaid, dinePrint, dineClear, dineMove, dineRoundSetOwner, dineBillFix, floorApi,
 } from '../../utils/dineService';
+import { hashPin } from '../../utils/pinHash';
 import { tableSoundOn, setTableSoundOn, playTableBell } from '../../utils/notifySound';
+import { useServerNow } from '../../hooks/useServerNow';
+import CheckOrder from '../dine/CheckOrder';
+import { AskCard, CallCard, CantCard, HeldCard, ReadyCard, RoundCard } from '../dine/FloorCards';
 import DineOrderModal from './DineOrderModal';
 import DineSetup from './DineSetup';
 import DineSettings from './DineSettings';
+import DineChanges from './DineChanges';
 
 const PAID_WORD = { online: 'Paid online', cash: 'Cash', upi: 'UPI', card: 'Card' };
 const COUNTER = ['cash', 'upi', 'card'];
-const BIG_ORDER = 30;   // plates; dine_add_round holds a bigger one for an OK
 
 export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswered, onSaveWith, saveStatus }) {
   const colors = pinColors(themeColor);
@@ -34,13 +39,19 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
   const [selId, setSelId] = useState(null);
   const [area, setArea] = useState('all');
   const [orderFor, setOrderFor] = useState(null);   // { tableId } | { tableId: null }
+  const [checkId, setCheckId] = useState(null);     // the order being checked
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [sound, setSound] = useState(tableSoundOn);
   const toggleSound = () => { const v = !sound; setSound(v); setTableSoundOn(v); if (v) playTableBell(); };
 
+  const refused = useRef(false);
   const load = useCallback(async () => {
-    try { setBoard(await dineBoard(slug, pin)); setErr(''); } catch (e) { setErr(e.message); }
+    if (refused.current) return;
+    try { setBoard(await dineBoard(slug, pin)); setErr(''); } catch (e) {
+      if (e.code === '42501') refused.current = true;   // the PIN was changed elsewhere: asking again would lock it
+      setErr(e.message);
+    }
   }, [slug, pin]);
 
   useEffect(() => {
@@ -53,7 +64,12 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
   }, [view, load]);
 
   const tables = useMemo(() => board?.tables || [], [board]);
-  const alerts = useMemo(() => boardAlerts(tables), [tables]);
+  const alerts = useMemo(() => floorAlerts(tables), [tables]);
+  const ready = useMemo(() => readyTables(tables), [tables]);
+  const now = useServerNow(board?.now);
+  const api = useMemo(() => floorApi(slug, () => hashPin(pin)), [slug, pin]);
+  const products = useMemo(() => withOff(config.products || [], board?.settings?.off), [config.products, board]);
+  const checking = tables.flatMap((t) => (t.session?.status === 'open' ? t.session.rounds.filter((r) => r.id === checkId && r.status === 'held').map((round) => ({ table: t, round })) : []))[0];
   const sum = boardSummary(tables, board?.today);
   const areas = areasOf(tables);
   const shown = tables.filter((t) => area === 'all' || (t.area || '') === area);
@@ -66,6 +82,7 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
       if (b && b.tables) setBoard(b); else await load();
       if (okNote) setNote(okNote);
       onAnswered?.();   // the badge and the bell on every screen
+      return true;
     } catch (e) { setErr(e.message); } finally { setBusy(''); }
   };
 
@@ -78,7 +95,20 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
       onBack={() => { setView('floor'); load(); }} />;
   }
 
+  if (view === 'changes') return <DineChanges slug={slug} pin={pin} onBack={() => { setView('floor'); load(); }} />;
+
   const kitchenHref = `/${slug}/kitchen`;
+  const openCheck = (r) => { setErr(''); setCheckId(r.id); };
+  // Answered here: close it, so only a waiter's answer is told.
+  const mineNow = async (p) => { const b = await p; setCheckId(null); return b; };
+  const gone = checking ? '' : takenOver(tables, checkId);
+  const card = (a) => {
+    const on = busy === a.key;
+    if (a.kind === 'held') return <HeldCard key={a.key} a={a} now={now} owner callMin={board.settings?.callMin} onOpen={() => openCheck(a.round)} />;
+    if (a.kind === 'ask') return <AskCard key={a.key} a={a} owner busy={on} onAnswer={(yes, why) => act(a.key, () => api.answer(a.round.id, a.line.lid, yes, why))} />;
+    if (a.kind === 'cant') return <CantCard key={a.key} a={a} busy={on} onTold={() => act(a.key, () => api.told(a.round.id, a.line.lid))} />;
+    return <CallCard key={a.key} a={a} now={now} busy={on} onComing={() => act(a.key, () => api.done(a.table.id, 'waiter'))} onBill={() => setSelId(a.table.id)} />;
+  };
 
   return (
     <div className="space-y-4">
@@ -98,6 +128,9 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
         <button type="button" onClick={() => setView('settings')} className="h-11 px-4 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm font-bold flex items-center gap-2">
           <Settings2 size={17} /> Settings
         </button>
+        <button type="button" onClick={() => setView('changes')} className="h-11 px-4 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm font-bold flex items-center gap-2">
+          <History size={17} /> Changes
+        </button>
         <button type="button" onClick={toggleSound} aria-pressed={sound}
           title="Rings on this device when a table orders, calls a waiter or asks for the bill"
           className={`h-11 px-4 rounded-xl border text-sm font-bold flex items-center gap-2 ${sound ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-300 bg-white text-gray-900'}`}>
@@ -106,6 +139,11 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
       </div>
 
       {err && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800">{err}</p>}
+      {gone && (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 pl-3.5 pr-1.5 py-1.5 flex items-center gap-2 text-sm font-semibold text-amber-950">
+          <span className="flex-1 min-w-0">{gone}</span><button type="button" onClick={() => setCheckId(null)} className="min-h-[44px] px-3 font-bold underline underline-offset-2">OK</button>
+        </div>
+      )}
       {note && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900">{note}</p>}
 
       {board === null && !err && <div className="h-40 rounded-2xl bg-white border border-gray-100 animate-pulse" />}
@@ -125,16 +163,15 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
 
       {board && tables.length > 0 && (
         <>
-          {alerts.length > 0 && (
-            <div className="space-y-2">
-              {alerts.map((a) => (
-                <AlertRow key={a.key} a={a} busy={busy === a.key}
-                  onOpen={() => setSelId(a.table.id)}
-                  onWaiter={() => act(a.key, () => dineAlertDone(slug, pin, a.table.id, 'waiter'))}
-                  onAccept={() => act(a.key, () => dineRoundSetOwner(slug, pin, a.round.id, 'new'), `${placeName(a.table)}'s order went to the kitchen.`)}
-                  onReject={() => { if (window.confirm(`Cancel ${placeName(a.table)}'s order?`)) act(a.key, () => dineRoundSetOwner(slug, pin, a.round.id, 'cancelled')); }} />
-              ))}
-            </div>
+          {alerts.length > 0 && <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 items-start">{alerts.map(card)}</div>}
+
+          {ready.length > 0 && (
+            <section aria-label="Ready to serve" className="space-y-2">
+              <h2 className="text-sm font-extrabold text-gray-900">Ready to serve</h2>
+              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 items-start">
+                {ready.map((x) => <ReadyCard key={x.table.id} x={x} busy={busy} onServed={(r, l) => act(`s-${r.id}-${l.lid}`, () => api.serve(r.id, l.lid))} />)}
+              </div>
+            </section>
           )}
 
           <Unsettled bills={board.unsettled || []} slug={slug} pin={pin} config={config} colors={colors} busy={busy} act={act} />
@@ -167,8 +204,8 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
             {wide && (
               <aside className="w-[400px] flex-shrink-0 sticky top-20">
                 {sel ? (
-                  <TableDetail t={sel} tables={tables} slug={slug} pin={pin} colors={colors} config={config} busy={busy} act={act}
-                    onOrder={() => setOrderFor({ tableId: sel.id })} />
+                  <TableDetail t={sel} tables={tables} slug={slug} pin={pin} colors={colors} config={config} busy={busy} act={act} api={api}
+                    onCheck={openCheck} onOrder={() => setOrderFor({ tableId: sel.id })} />
                 ) : (
                   <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 text-center text-sm text-gray-600">Click a table to see its orders and bill.</div>
                 )}
@@ -184,16 +221,23 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
             <div className="flex justify-end mb-1">
               <button type="button" onClick={() => setSelId(null)} aria-label="Close" className="w-11 h-11 rounded-xl bg-white border border-gray-200 grid place-items-center"><X size={18} /></button>
             </div>
-            <TableDetail t={sel} tables={tables} slug={slug} pin={pin} colors={colors} config={config} busy={busy} act={act}
-              onOrder={() => setOrderFor({ tableId: sel.id })} />
+            <TableDetail t={sel} tables={tables} slug={slug} pin={pin} colors={colors} config={config} busy={busy} act={act} api={api}
+              onCheck={openCheck} onOrder={() => setOrderFor({ tableId: sel.id })} />
           </div>
         </div>
       )}
 
       {orderFor && (
-        <DineOrderModal slug={slug} pin={pin} themeColor={themeColor} config={config} tables={tables} tableId={orderFor.tableId}
-          onClose={() => setOrderFor(null)}
+        <DineOrderModal themeColor={themeColor} config={{ ...config, products }} tables={tables} tableId={orderFor.tableId}
+          onSend={api.order} onClose={() => setOrderFor(null)}
           onSent={(b, label) => { setBoard(b); setOrderFor(null); setNote(`Order sent to the kitchen for ${placeName(tables.find((x) => x.id === orderFor.tableId) || { label })}.`); }} />
+      )}
+
+      {checking && (
+        <CheckOrder key={checking.round.id} table={checking.table} round={checking.round} now={now} products={products} categories={config.categories} colors={colors}
+          busy={busy === 'check'} err={err} onBack={() => { setCheckId(null); setErr(''); }}
+          onSend={(lines, text) => act('check', () => mineNow(api.check(checking.round.id, checking.round.rev, lines, text)), `${placeName(checking.table)}'s order went to the kitchen.`)}
+          onCancel={(why) => act('check', () => mineNow(api.cancel(checking.round.id, why)), `${placeName(checking.table)}'s order is cancelled.`)} />
       )}
     </div>
   );
@@ -267,33 +311,6 @@ function Stat({ label, value }) {
   );
 }
 
-function AlertRow({ a, busy, onOpen, onWaiter, onAccept, onReject }) {
-  const t = a.table;
-  const look = a.kind === 'waiter'
-    ? { box: 'bg-red-50 border-red-300', icon: 'text-red-800', Icon: BellRing, title: `${placeName(t)} is calling a waiter` }
-    : a.kind === 'bill'
-      ? { box: 'bg-orange-50 border-orange-300', icon: 'text-orange-800', Icon: Receipt, title: `${placeName(t)} asked for the bill${t.session ? ` · ${inr(t.session.total)}` : ''}` }
-      : { box: 'bg-sky-50 border-sky-300', icon: 'text-sky-800', Icon: Utensils, title: `${placeName(t)} sent an order: ${a.round.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}`,
-          warn: a.round.items.reduce((n, i) => n + (Number(i.qty) || 0), 0) > BIG_ORDER ? 'Very big order. Check that these guests are at the table before you OK it.' : '' };
-  const { Icon } = look;
-  return (
-    <div className={`flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border ${look.box}`}>
-      <span className={`w-9 h-9 rounded-xl bg-white grid place-items-center flex-shrink-0 ${look.icon}`}><Icon size={18} /></span>
-      <p className="flex-1 min-w-[180px] text-sm text-gray-900"><b>{look.title}</b> <span className="text-gray-600">· {agoLabel(a.at)}</span>{look.warn && <span className="block text-[13px] font-semibold text-red-800">{look.warn}</span>}</p>
-      <div className="flex gap-2">
-        {a.kind === 'waiter' && <button type="button" disabled={busy} onClick={onWaiter} className="h-10 px-3.5 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">On my way</button>}
-        {a.kind === 'bill' && <button type="button" onClick={onOpen} className="h-10 px-3.5 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">Open bill</button>}
-        {a.kind === 'held' && (
-          <>
-            <button type="button" disabled={busy} onClick={onAccept} className="h-10 px-3.5 rounded-xl bg-gray-900 text-white text-[13px] font-bold">OK, to the kitchen</button>
-            <button type="button" disabled={busy} onClick={onReject} className="h-10 px-3 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">Cancel</button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function Tile({ t, on, onPick }) {
   const st = tableState(t);
   const look = TABLE_LOOK[st];
@@ -320,12 +337,12 @@ function Tile({ t, on, onPick }) {
 function Legend() {
   return (
     <p className="text-xs text-gray-600 leading-relaxed">
-      Tables turn amber while food cooks, green once served, red when they ask for the bill, violet when paid. Clear a paid table when it is cleaned; one nobody clears is free again after 8 hours.
+      Tables turn blue while an order waits for a check, amber while food cooks, green once served, red when they ask for the bill, violet when paid. Clear a paid table when it is cleaned; one nobody clears is free again after 8 hours.
     </p>
   );
 }
 
-function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder }) {
+function TableDetail({ t, tables, slug, pin, colors, config, busy, act, api, onCheck, onOrder }) {
   const [moving, setMoving] = useState(false);
   const [fixing, setFixing] = useState(false);
   const room = t.kind === 'room';
@@ -384,35 +401,15 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
       {s && (
         <>
           <div className="space-y-2.5">
-            {s.rounds.map((r) => {
-              const rl = ROUND_LOOK[r.status] || ROUND_LOOK.new;
-              const live = ['new', 'cooking', 'ready'].includes(r.status);
-              return (
-                <div key={r.id} className={`rounded-xl border border-gray-100 px-3 py-2.5 space-y-1.5 ${r.status === 'cancelled' ? 'opacity-60' : ''}`}>
-                  <div className="flex items-center gap-2">
-                    <p className="flex-1 text-[12.5px] font-extrabold text-gray-600">Order {r.no} · {clock(r.createdAt)}{r.byStaff ? ' · waiter' : ''}</p>
-                    <span className={`px-2 py-0.5 rounded-full border text-[11px] font-extrabold ${rl.chip}`}>{rl.label}</span>
-                  </div>
-                  {r.items.map((i, n) => (
-                    <div key={n} className="flex justify-between gap-2 text-[13.5px] text-gray-900">
-                      <span className="min-w-0">
-                        {i.qty} × {i.name}{i.variant ? <span className="text-gray-600"> ({i.variant})</span> : null}
-                        {i.asks?.length > 0 && <span className="block text-xs font-bold text-red-700">{askWords(i.asks)}</span>}
-                      </span>
-                      <span className="font-semibold">{inr(i.qty * i.price)}</span>
-                    </div>
-                  ))}
-                  {r.note && <p className="text-xs text-amber-800">Note: {r.note}</p>}
-                  {(live || r.status === 'held') && s.status === 'open' && (
-                    <div className="flex gap-3 pt-0.5">
-                      {r.status === 'held' && <button type="button" disabled={!!busy} onClick={() => act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'new'))} className="text-[12.5px] font-bold underline underline-offset-2" style={{ color: colors.button }}>OK, to the kitchen</button>}
-                      {live && r.status !== 'held' && <button type="button" disabled={!!busy} onClick={() => act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'served'))} className="text-[12.5px] font-bold underline underline-offset-2" style={{ color: colors.button }}>Mark served</button>}
-                      <button type="button" disabled={!!busy} onClick={() => { if (window.confirm(`Cancel order ${r.no} of ${placeName(t)}?`)) act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'cancelled')); }} className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">Cancel</button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {s.rounds.map((r) => (
+              <RoundCard key={r.id} round={r} open={s.status === 'open'} owner busy={busy} onCheck={() => onCheck(r)}
+                onStop={(l, why) => act(`x-${r.id}-${l.lid}`, () => api.stop(r.id, l.lid, why))}>
+                {['new', 'cooking', 'ready'].includes(r.status) && (
+                  <button type="button" disabled={!!busy} onClick={() => act(`r-${r.id}`, () => dineRoundSetOwner(slug, pin, r.id, 'served'))}
+                    className="min-h-[36px] text-[12.5px] font-bold underline underline-offset-2" style={{ color: colors.button }}>Mark all served</button>
+                )}
+              </RoundCard>
+            ))}
           </div>
 
           <div className="space-y-1 text-[13.5px] text-gray-700">

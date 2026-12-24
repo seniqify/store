@@ -5,18 +5,22 @@ date: 2026-12-16
 ---
 Many restaurants put a QR code on the table after 2020. Most of them open a PDF of the menu. The guest pinches, zooms, gives up and calls the waiter.
 
-Table ordering is different. The guest orders from the phone, and the kitchen gets it straight away.
+Table ordering is different. The guest orders from the phone, a waiter confirms it, and the kitchen starts cooking.
 
 ## What the guest does
 
 1. Taps the card or scans the QR on the table. Nothing to download.
 2. Sees your menu, with veg and non-veg marks, and half or full portions.
-3. Sends the order. The page already knows it is Table 5.
+3. Sends the order. The page already knows it is Table 5. A wrong tap can still be changed until the restaurant confirms.
 4. Orders more later, calls a waiter, or looks at the bill, from the same page.
+
+## What the waiter does
+
+The waiter's phone rings with the new order. They read it back at the table, correct a number or add a dish, and send it to the kitchen. A small place without a waiter can skip this step: the guest then gets a minute to undo.
 
 ## What the kitchen sees
 
-A screen, which can be any old tablet or phone, shows "Table 5: 2 × Paneer Tikka, 1 × Veg Biryani (Full), less spicy". No handwriting, no slip lost on the way, no "which table was this?".
+A screen, which can be any old tablet or phone, shows every dish as its own card: "Table 5: 2 × Paneer Tikka, less spicy", then "Table 5: 1 × Veg Biryani (Full)". No handwriting, no slip lost on the way, no "which table was this?".
 
 ## QR code or NFC card?
 

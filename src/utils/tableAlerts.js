@@ -1,7 +1,9 @@
 // What rings for a restaurant while the owner is on any screen of Manage:
-// a table calling a waiter, asking for the bill, an order waiting for an OK,
-// and a new order from a table. PURE helpers; the data is dine_alerts
-// (supabase/hotel-fixes-forward.sql), read by src/hooks/useTableAlerts.js.
+// a table calling a waiter, asking for the bill, an order to check, a guest who
+// wants to change a dish, a dish the kitchen can't make, and a new order from a
+// table. While a waiter is signed in, the first four come here only when nobody
+// answered for a few minutes. PURE helpers; the data is dine_alerts
+// (supabase/waiter-check-forward.sql), read by src/hooks/useTableAlerts.js.
 import { inr, placeName } from './dine.js';
 
 /** Ring again this often while somebody is still waiting… */
@@ -28,7 +30,9 @@ const place = (a) => placeName({ label: a.label, kind: a.place });
 export function alertWords(a) {
   if (a.kind === 'waiter') return { title: `${place(a)} is calling a waiter`, detail: waitedFor(a.sec) };
   if (a.kind === 'bill') return { title: `${place(a)} wants the bill`, detail: [a.total ? inr(a.total) : '', waitedFor(a.sec)].filter(Boolean).join(' · ') };
-  if (a.kind === 'held') return { title: `${place(a)} ordered: your OK is needed`, detail: a.items || '' };
+  if (a.kind === 'held') return { title: `${place(a)}: check the order`, detail: [a.items, waitedFor(a.sec)].filter(Boolean).join(' · ') };
+  if (a.kind === 'ask') return { title: `${place(a)} wants to change a dish`, detail: a.items || '' };
+  if (a.kind === 'cant') return { title: `${place(a)}: the kitchen can’t make a dish`, detail: a.items ? `${a.items}. Tell the guest.` : '' };
   return { title: `${place(a)} ordered${a.total ? ` · ${inr(a.total)}` : ''}`, detail: a.items || '' };
 }
 

@@ -9,7 +9,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { placeName, placeWord, kitchenTickets, billMessage } from '../src/utils/dine.js';
+import { placeName, placeWord, billMessage } from '../src/utils/dine.js';
+import { kitchenCards } from '../src/utils/dineFlow.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -22,11 +23,10 @@ test('tables and rooms in words', () => {
   assert.equal(placeName('G1', 'table'), 'Table G1');
 });
 
-test('kitchen tickets and the WhatsApp bill say Room', () => {
-  const t = kitchenTickets({ rounds: [{ id: 'a', no: 1, status: 'new', items: [], createdAt: new Date().toISOString(), table: '101', kind: 'room' }] });
-  assert.equal(t[0].title, 'Room 101');
-  assert.match(t[0].sub, /^Room service · order 1/);
-  assert.equal(kitchenTickets({ rounds: [{ id: 'b', no: 2, status: 'new', items: [], createdAt: new Date().toISOString(), table: '5' }] })[0].title, 'Table 5');
+test('kitchen cards and the WhatsApp bill say Room', () => {
+  const card = (over) => kitchenCards({ rounds: [{ id: 'a', kot: 1, items: [{ lid: 'x', st: 'new', name: 'Chai', qty: 1 }], sentAt: new Date().toISOString(), ...over }] }).cards[0];
+  assert.equal(card({ table: '101', kind: 'room' }).place, 'Room 101');
+  assert.equal(card({ table: '5' }).place, 'Table 5');
   const m = billMessage({ shop: 'Swad', guest: 'Asha Rao', table: '101', kind: 'room', total: 1240, paid: false, link: 'https://x' });
   assert.match(m, /thank you for staying with Swad/);
   assert.match(m, /Your bill for Room 101: ₹1,240\./);

@@ -43,6 +43,7 @@ const OfferLink = lazy(() => import('./pages/OfferLink'));
 // Restaurants: the table page an NFC card opens, the kitchen screen, the bill.
 const TablePage   = lazy(() => import('./pages/TablePage'));
 const KitchenPage = lazy(() => import('./pages/KitchenPage'));
+const WaiterPage  = lazy(() => import('./pages/WaiterPage'));
 const DineBill    = lazy(() => import('./pages/DineBill'));
 const NotFound   = lazy(() => import('./pages/NotFound'));
 const StoreNotFound = lazy(() => import('./pages/StoreNotFound'));
@@ -434,9 +435,11 @@ export default function App() {
             <Route path="/demo/:demoSlug"        element={<ErrorBoundary><DemoShell /></ErrorBoundary>} />
             <Route path="/:businessSlug/manage"  element={<ErrorBoundary><ManageStore /></ErrorBoundary>} />
             {/* Restaurants: the NFC card / QR on a table opens /{slug}/t/{table}-{code};
-                the kitchen tablet opens /{slug}/kitchen (kitchen PIN). */}
+                the kitchen tablet opens /{slug}/kitchen (kitchen PIN); each waiter's
+                phone opens /{slug}/waiter (their own PIN). */}
             <Route path="/:businessSlug/t/:tableKey" element={<ErrorBoundary><TablePage /></ErrorBoundary>} />
             <Route path="/:businessSlug/kitchen" element={<ErrorBoundary><KitchenPage /></ErrorBoundary>} />
+            <Route path="/:businessSlug/waiter" element={<ErrorBoundary><WaiterPage /></ErrorBoundary>} />
             {/* Product page — same BusinessShell element so the store + cart stay
                 mounted (the detail opens as a view inside it, driven by :productId). */}
             <Route path="/:businessSlug/p/:productId" element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />
