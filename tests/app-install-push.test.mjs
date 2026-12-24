@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { encryptPayload, vapidHeader, sendPush, b64urlToBytes, bytesToB64url } from '../shared/webpush.mjs';
 import { manageManifest, shopManifest, shortName } from '../src/pwa/manifest.mjs';
 import { devicePlatform, deviceLabel } from '../src/pwa/pwa.js';
-import { ALERT_KINDS, alertSettings } from '../src/pwa/alertSettings.js';
+import { ALERT_KINDS, alertKindsFor, alertSettings } from '../src/pwa/alertSettings.js';
 import { isPassThrough } from '../src/utils/customDomainRoutes.js';
 import { VAPID_PUBLIC_KEY } from '../src/pwa/pushConfig.js';
 
@@ -128,7 +128,10 @@ test('SQL: an alert can never stop an order or a review being saved', () => {
 test('SQL: what rings by default, as decided', () => {
   assert.match(FWD, /when p_kind in \('order', 'paid', 'confirm', 'back', 'summary'\)\s+then coalesce\(p_cfg -> 'alerts' -> p_kind, 'true'::jsonb\) <> 'false'::jsonb/);
   assert.match(FWD, /when p_kind in \('delivered', 'review', 'stock'\)\s+then coalesce\(p_cfg -> 'alerts' -> p_kind, 'false'::jsonb\) = 'true'::jsonb/);
-  for (const k of ALERT_KINDS) assert.match(FWD, new RegExp(`'${k.key}'`), k.key);
+  // 'call' and 'table' (restaurants) came with hotel-fixes-forward.sql, 24 December 2026.
+  const FIX = read('supabase/hotel-fixes-forward.sql');
+  for (const k of ALERT_KINDS) assert.match(k.food ? FIX : FWD, new RegExp(`'${k.key}'`), k.key);
+  assert.match(FIX, /when p_kind in \('order', 'paid', 'confirm', 'back', 'summary', 'table', 'call'\)/);
 });
 
 test('SQL: the browser reaches only the PIN-checked and token-checked functions', () => {
@@ -227,7 +230,9 @@ test('device names in Settings › Notifications', () => {
 
 test('alert settings: every switch filled in, quiet hours checked', () => {
   const d = alertSettings({});
-  assert.deepEqual(ALERT_KINDS.filter((k) => d[k.key]).map((k) => k.key), ['order', 'paid', 'confirm', 'back', 'summary']);
+  assert.deepEqual(ALERT_KINDS.filter((k) => d[k.key]).map((k) => k.key), ['call', 'table', 'order', 'paid', 'confirm', 'back', 'summary']);
+  assert.ok(!alertKindsFor({ businessType: 'product' }).some((k) => k.food), 'table alerts are for restaurants only');
+  assert.equal(alertKindsFor({ businessType: 'restaurant' }).length, ALERT_KINDS.length);
   assert.deepEqual(d.quiet, { on: false, from: '22:00', to: '07:00' });
   const c = alertSettings({ alerts: { order: false, review: true, quiet: { on: true, from: '23:00', to: 'x' } } });
   assert.equal(c.order, false);
@@ -252,7 +257,7 @@ test('Manage: the app is the dashboard; Home has the two cards; Settings has Not
 test('the customer: the shop is its own app, the sheet after an order, updates on the order page', () => {
   assert.match(read('src/App.jsx'), /manifest: `\/api\/manifest\?slug=\$\{encodeURIComponent\(businessSlug\)\}&app=shop`/);
   assert.match(read('src/components/form/CustomerDetailsForm.jsx'), /<ShopAppSheet config=\{config\} token=\{s\.track \? s\.track\.split\('\/'\)\.pop\(\) : null\} \/>/);
-  assert.match(read('src/pages/OrderTracking.jsx'), /\{!delivered && !cancelled && <OrderAlertsRow token=\{token\} brand=\{brand\} \/>\}/);
+  assert.match(read('src/pages/OrderTracking.jsx'), /\{!delivered && !cancelled && <OrderAlertsRow token=\{token\} brand=\{brand\}/);
   const sheet = read('src/components/store/ShopAppSheet.jsx');
   assert.match(sheet, /if \(!slug \|\| config\?\.demo\) return undefined;/, 'never in a sample shop');
   assert.match(sheet, /localStorage\.setItem\(SEEN_KEY\(slug\)/, 'once a shop per device');

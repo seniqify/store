@@ -20,6 +20,8 @@ const CHANGES_THE_DATABASE = [
   'supabase/manage-queue-ROLLBACK.sql',
   'supabase/hotel-asks-forward.sql',
   'supabase/hotel-asks-ROLLBACK.sql',
+  'supabase/hotel-fixes-forward.sql',
+  'supabase/hotel-fixes-ROLLBACK.sql',
   'supabase/pin-bypass-closure-forward.sql',
   'supabase/pin-bypass-closure-ROLLBACK-EMERGENCY.sql',
   'supabase/pin-whatsapp-mask-fix.sql',

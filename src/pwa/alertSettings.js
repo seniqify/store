@@ -3,6 +3,9 @@
 
 /** The shop's alert choices, every field filled (Settings › Notifications). */
 export const ALERT_KINDS = Object.freeze([
+  // Restaurants only: a guest is sitting there waiting (dine_push).
+  { key: 'call', name: 'Waiter call or bill', sub: 'A table or room calls you, or asks for the bill', on: true, food: true },
+  { key: 'table', name: 'Order from a table', sub: 'The table or room and the dishes', on: true, food: true },
   { key: 'order', name: 'New order', sub: 'The amount and where it’s going', on: true },
   { key: 'paid', name: 'Payment received', sub: 'Advance, online or payment link', on: true },
   { key: 'confirm', name: 'COD order confirmed', sub: 'The customer tapped Confirm on WhatsApp', on: true },
@@ -12,6 +15,9 @@ export const ALERT_KINDS = Object.freeze([
   { key: 'review', name: 'New review', sub: 'A customer rated an order', on: false },
   { key: 'stock', name: 'Running out', sub: 'A product has 3 or fewer left', on: false },
 ]);
+
+/** The alerts this shop can choose from (table alerts only for a restaurant). */
+export const alertKindsFor = (config) => ALERT_KINDS.filter((k) => !k.food || config?.businessType === 'restaurant');
 
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 

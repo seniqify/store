@@ -65,4 +65,4 @@ export async function addCustomerDevice(token, sub) {
   }
 }
 
-export { ALERT_KINDS, alertSettings } from './alertSettings.js';
+export { ALERT_KINDS, alertKindsFor, alertSettings } from './alertSettings.js';

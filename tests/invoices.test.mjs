@@ -274,7 +274,7 @@ test('setup: the Home card shows until finished, and can be hidden for a few day
 test('setup: wired into the dashboard, reusing the cards that already exist', () => {
   const manage = read('src/pages/ManageStore.jsx');
   assert.match(manage, /\{ key: 'setup',      label: 'Shop setup',  icon: ListChecks \},/);
-  assert.match(manage, /<SetupCard slug=\{businessSlug\} pin=\{storePin\} config=\{config\} themeColor=\{themeColor\}\n\s+isService=\{isService\} onOpen=\{\(\) => goTab\('setup'\)\} \/>/);
+  assert.match(manage, /<SetupCard slug=\{businessSlug\} pin=\{storePin\} config=\{config\} themeColor=\{themeColor\}\n\s+isService=\{isService\} isRestaurant=\{isRestaurant\} onOpen=\{\(\) => goTab\('setup'\)\} \/>/);
   assert.match(manage, /\) : tab === 'setup' \? \(/);
   assert.match(read('src/utils/dashboardShell.js'), /\{ title: 'Set up',     keys: \['setup', 'settings'\] \},/);
   const tab = read('src/components/manage/SetupTab.jsx');

@@ -346,6 +346,21 @@ export default function OrderTracking() {
     return () => { alive = false; };
   }, [token, isConfirmRoute, load]);
 
+  // Food is minutes, not days: an order still on its way refreshes by itself.
+  const order = data?.order;
+  const watchFood = Boolean(order?.food) && !order.awb && !['delivered', 'cancelled'].includes(order.status);
+  useEffect(() => {
+    if (!watchFood) return undefined;
+    let alive = true;
+    const look = async () => {
+      if (document.visibilityState === 'hidden') return;
+      try { const d = await load(); if (alive && d.ok) setData(d); } catch { /* the next look */ }
+    };
+    const id = setInterval(look, 20000);
+    document.addEventListener('visibilitychange', look);
+    return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', look); };
+  }, [watchFood, load]);
+
   async function confirmNow() {
     setConfirming(true);
     try {
@@ -419,7 +434,7 @@ export default function OrderTracking() {
   // ── Ready ──────────────────────────────────────────────────────────────────
   const store = data.store || {};
   const o     = data.order || {};
-  const { hero, steps, note, cod, delivered, cancelled, shipped } = buildTimeline(o);
+  const { hero, steps, note, cod, delivered, cancelled, shipped, pickup, started, unpaid } = buildTimeline(o);
   const Icon  = HERO_ICON[hero.icon] || CheckCircle2;
   const brand = store.color || '#0d9488';
   const items = Array.isArray(o.items) ? o.items : [];
@@ -458,7 +473,7 @@ export default function OrderTracking() {
                 {justConfirmed === 'now' ? 'Thank you! Your order is confirmed.' : 'Your order is already confirmed.'}
               </p>
               <p className="text-[12px] text-emerald-800 mt-1 leading-snug">
-                {store.name} will pack it now. To follow your order any time, tap <b>Track order</b> in the WhatsApp message.
+                {store.name} {o.food ? 'has your order' : 'will pack it now'}. To follow your order any time, tap <b>Track order</b> in the WhatsApp message.
               </p>
             </div>
           </div>
@@ -471,7 +486,7 @@ export default function OrderTracking() {
           </div>
           <p className="text-lg font-extrabold leading-tight">{hero.title}</p>
           <p className="text-[12px] opacity-90 mt-1">{hero.sub}</p>
-          {o.city && !cancelled && (
+          {o.city && !cancelled && !pickup && (
             <p className="text-[11px] opacity-75 mt-2 flex items-center justify-center gap-1">
               <MapPin size={11} /> Delivering to {o.city}
             </p>
@@ -479,7 +494,8 @@ export default function OrderTracking() {
         </div>
 
         {/* This order's updates on this phone (app install + order alerts). */}
-        {!delivered && !cancelled && <OrderAlertsRow token={token} brand={brand} />}
+        {!delivered && !cancelled && <OrderAlertsRow token={token} brand={brand}
+          when={o.food && !shipped ? (pickup ? 'When your food is ready to collect.' : 'When your food is on the way.') : undefined} />}
 
         {/* Missed delivery: deliver tomorrow / change address / cancel */}
         {dc && (dc.can_choose || dc.choice) && !delivered && !cancelled && (
@@ -491,7 +507,7 @@ export default function OrderTracking() {
           <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-2.5">
             <p className="text-[15px] font-extrabold text-gray-900 leading-tight">Pay {formatINR(o.advanceDue)} to book your order</p>
             <p className="text-[12px] text-gray-600 leading-snug">
-              The rest, {formatINR(Math.max(0, Number(o.total) - Number(o.advanceDue)))}, is paid at delivery in cash or UPI. If the shop cancels, you get it all back.
+              The rest, {formatINR(Math.max(0, Number(o.total) - Number(o.advanceDue)))}, is paid {pickup ? 'at the counter' : 'at delivery'} in cash or UPI. If the shop cancels, you get it all back.
             </p>
             <button type="button" onClick={payAdvance} disabled={paying}
               className="w-full py-3.5 rounded-2xl text-white text-sm font-bold active:scale-[0.98] transition disabled:opacity-60"
@@ -504,7 +520,7 @@ export default function OrderTracking() {
         {o.advancePaid && !cancelled && (
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 flex items-center justify-between gap-3" role="status">
             <span className="text-[13px] font-bold text-emerald-900 inline-flex items-center gap-1.5"><Check size={15} strokeWidth={3} /> Advance {formatINR(o.advancePaid)} paid</span>
-            <span className="text-[12px] text-emerald-800">{formatINR(Math.max(0, Number(o.total) - Number(o.advancePaid)))} at delivery</span>
+            <span className="text-[12px] text-emerald-800">{formatINR(Math.max(0, Number(o.total) - Number(o.advancePaid)))} {pickup ? 'at the counter' : 'at delivery'}</span>
           </div>
         )}
         {o.advanceRefunded && cancelled && (
@@ -513,7 +529,7 @@ export default function OrderTracking() {
 
         {/* Buyer hasn't confirmed yet — the whole point of the flow. An advance
             order is confirmed by paying it, so it never asks this. */}
-        {!o.confirmedAt && !o.advanceDue && !cancelled && !delivered && (
+        {!o.confirmedAt && !o.advanceDue && !cancelled && !delivered && !started && !unpaid && (
           <button type="button" onClick={confirmNow} disabled={confirming}
             className="w-full py-3.5 rounded-2xl text-white text-sm font-bold active:scale-[0.98]
                        transition disabled:opacity-60"
@@ -528,7 +544,7 @@ export default function OrderTracking() {
             <span className="text-base leading-none">💵</span>
             <div>
               <p className="text-[12px] font-bold text-amber-900">Keep {formatINR(Math.max(0, Number(o.total) - Number(o.advancePaid || 0)))} ready</p>
-              <p className="text-[11px] text-amber-700 mt-0.5">This is a Cash on Delivery order.</p>
+              <p className="text-[11px] text-amber-700 mt-0.5">{pickup ? 'You pay when you collect it.' : 'This is a Cash on Delivery order.'}</p>
             </div>
           </div>
         )}
@@ -594,7 +610,7 @@ export default function OrderTracking() {
             {o.paid
               ? <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-100 text-emerald-700">✓ PAID</span>
               : cod
-                ? <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full bg-amber-100 text-amber-700">CASH ON DELIVERY</span>
+                ? <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full bg-amber-100 text-amber-700">{pickup ? 'PAY AT THE COUNTER' : 'CASH ON DELIVERY'}</span>
                 : null}
           </div>
         </div>

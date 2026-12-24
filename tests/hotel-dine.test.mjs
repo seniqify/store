@@ -62,9 +62,9 @@ test('screens: dine-in shows how to order from the card / QR, never the delivery
   const home = read('src/pages/Home.jsx');
   assert.match(home, /if \(dineIn\) \{\n\s+\/\/ Dine-in never uses the delivery checkout: dine-in orders come from the table \/ room link\./);
   assert.match(home, /readOnly=\{dineIn\}/);
-  assert.match(home, /<ModeNote mode=\{mode\} primary=\{menuColor\} hint=\{dineIn && dineHint\} \/>/);
+  assert.match(home, /<ModeNote mode=\{mode\} primary=\{menuColor\} hint=\{dineIn && dineHint\} lang=\{lang\} \/>/);
   assert.doesNotMatch(home, /DinePlaces|DineSendSheet|useDineIn/, 'no table picker for customers');
-  assert.match(read('src/components/store/RestaurantMenu.jsx'), /Tap your phone on the card on your table or in your room, or scan its QR code\./);
+  assert.match(read('src/utils/menuText.js'), /Tap your phone on the card on your table or in your room, or scan its QR code\./);
   assert.doesNotMatch(read('src/utils/dineService.js'), /dine_places|dine_order_pick|dine_pick_status/);
   const setup = read('src/components/manage/DineSetup.jsx');
   assert.match(setup, /\['room', 'Rooms \(hotel\)'\]/);

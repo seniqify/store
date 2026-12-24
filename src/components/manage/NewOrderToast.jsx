@@ -10,8 +10,11 @@ import { formatINR } from '../../utils/currency';
  * arrived while you weren't on the Orders tab) and auto-dismisses it. Tapping the
  * card jumps to Orders. It drops in from the top with a mount transition (no
  * global keyframes needed), and honours prefers-reduced-motion.
+ *
+ * `words` ({ title, detail }) replaces the order wording: a restaurant's table
+ * calling a waiter, asking for the bill or ordering (src/utils/tableAlerts.js).
  */
-export default function NewOrderToast({ order, count = 1, themeColor = '#0d9488', onView, onClose }) {
+export default function NewOrderToast({ order, count = 1, words = null, themeColor = '#0d9488', onView, onClose }) {
   const [shown, setShown] = useState(false);
 
   // Flip to the visible state one frame after mount so the transition plays.
@@ -26,7 +29,7 @@ export default function NewOrderToast({ order, count = 1, themeColor = '#0d9488'
   const amount = Number(order?.total) || 0;
   const many  = count > 1;
 
-  const detail = [
+  const detail = words ? words.detail : [
     name || 'A customer',
     amount > 0 ? formatINR(amount) : null,
     'just now',
@@ -59,7 +62,7 @@ export default function NewOrderToast({ order, count = 1, themeColor = '#0d9488'
 
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-extrabold text-gray-900 leading-tight">
-            {many ? `${count} new orders` : 'New order'} 🎉
+            {words ? words.title : <>{many ? `${count} new orders` : 'New order'} 🎉</>}
           </span>
           <span className="block text-xs text-gray-500 truncate mt-0.5">{detail}</span>
         </span>

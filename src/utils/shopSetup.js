@@ -8,6 +8,7 @@
 //   msgs  where invoices go; setup finished           store_billing.setup_done_at
 //
 // A service business has no payments or delivery tabs, so it gets three steps.
+// A restaurant sends food with its own rider, never a courier: no delivery step.
 
 const ALL = Object.freeze([
   Object.freeze({ key: 'you',  title: 'Your email',             sub: 'For invoices and receipts' }),
@@ -18,8 +19,9 @@ const ALL = Object.freeze([
 ]);
 
 /** The steps this shop gets. */
-export function setupSteps({ isService = false } = {}) {
-  return isService ? ALL.filter((s) => s.key !== 'pay' && s.key !== 'ship') : [...ALL];
+export function setupSteps({ isService = false, isRestaurant = false } = {}) {
+  if (isService) return ALL.filter((s) => s.key !== 'pay' && s.key !== 'ship');
+  return isRestaurant ? ALL.filter((s) => s.key !== 'ship') : [...ALL];
 }
 
 /** Which steps are done, from the shop's config and its billing row (get_store_billing). */

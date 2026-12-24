@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus, ChefHat, Settings2, Nfc, BellRing, Receipt, Check, X, Printer, MessageCircle, ArrowRightLeft,
-  Users, Clock, ExternalLink, Utensils,
+  Users, Clock, ExternalLink, Utensils, Volume2, VolumeX,
 } from 'lucide-react';
 import { pinColors } from '../../utils/pinGate';
 import {
@@ -15,15 +15,18 @@ import {
 } from '../../utils/dine';
 import { askWords } from '../../utils/menuText';
 import {
-  dineBoard, dinePaid, dinePrint, dineClear, dineAlertDone, dineMove, dineRoundSetOwner,
+  dineBoard, dinePaid, dinePrint, dineClear, dineAlertDone, dineMove, dineRoundSetOwner, dineBillFix,
 } from '../../utils/dineService';
+import { tableSoundOn, setTableSoundOn, playTableBell } from '../../utils/notifySound';
 import DineOrderModal from './DineOrderModal';
 import DineSetup from './DineSetup';
 import DineSettings from './DineSettings';
 
 const PAID_WORD = { online: 'Paid online', cash: 'Cash', upi: 'UPI', card: 'Card' };
+const COUNTER = ['cash', 'upi', 'card'];
+const BIG_ORDER = 30;   // plates; dine_add_round holds a bigger one for an OK
 
-export default function TablesTab({ slug, pin, themeColor, config, wide }) {
+export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswered, onSaveWith, saveStatus }) {
   const colors = pinColors(themeColor);
   const [board, setBoard] = useState(null);
   const [err, setErr] = useState('');
@@ -33,6 +36,8 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
   const [orderFor, setOrderFor] = useState(null);   // { tableId } | { tableId: null }
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
+  const [sound, setSound] = useState(tableSoundOn);
+  const toggleSound = () => { const v = !sound; setSound(v); setTableSoundOn(v); if (v) playTableBell(); };
 
   const load = useCallback(async () => {
     try { setBoard(await dineBoard(slug, pin)); setErr(''); } catch (e) { setErr(e.message); }
@@ -60,6 +65,7 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
       const b = await fn();
       if (b && b.tables) setBoard(b); else await load();
       if (okNote) setNote(okNote);
+      onAnswered?.();   // the badge and the bell on every screen
     } catch (e) { setErr(e.message); } finally { setBusy(''); }
   };
 
@@ -68,7 +74,8 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
       onBoard={setBoard} onBack={() => { setView('floor'); load(); }} />;
   }
   if (view === 'settings') {
-    return <DineSettings slug={slug} pin={pin} themeColor={themeColor} board={board} onBack={() => { setView('floor'); load(); }} />;
+    return <DineSettings slug={slug} pin={pin} themeColor={themeColor} board={board} config={config} onSaveWith={onSaveWith} saveStatus={saveStatus}
+      onBack={() => { setView('floor'); load(); }} />;
   }
 
   const kitchenHref = `/${slug}/kitchen`;
@@ -90,6 +97,11 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
         </button>
         <button type="button" onClick={() => setView('settings')} className="h-11 px-4 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm font-bold flex items-center gap-2">
           <Settings2 size={17} /> Settings
+        </button>
+        <button type="button" onClick={toggleSound} aria-pressed={sound}
+          title="Rings on this device when a table orders, calls a waiter or asks for the bill"
+          className={`h-11 px-4 rounded-xl border text-sm font-bold flex items-center gap-2 ${sound ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-300 bg-white text-gray-900'}`}>
+          {sound ? <Volume2 size={17} /> : <VolumeX size={17} />} {sound ? 'Sound on' : 'Sound off'}
         </button>
       </div>
 
@@ -124,6 +136,8 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
               ))}
             </div>
           )}
+
+          <Unsettled bills={board.unsettled || []} slug={slug} pin={pin} config={config} colors={colors} busy={busy} act={act} />
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Stat label="Busy tables" value={<>{sum.busy} <span className="text-sm font-semibold text-gray-600">of {tables.length}</span></>} />
@@ -185,6 +199,65 @@ export default function TablesTab({ slug, pin, themeColor, config, wide }) {
   );
 }
 
+/**
+ * Bills of guests who are gone: a table with no order for 8 hours and an unpaid
+ * bill (dine_sync_paid). The next guest never gets this bill; the owner takes
+ * the money late, or writes it off.
+ */
+function Unsettled({ bills, slug, pin, config, colors, busy, act }) {
+  const [open, setOpen] = useState(false);
+  if (!bills.length) return null;
+  const total = bills.reduce((a, b) => a + (Number(b.total) || 0), 0);
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const view = async (b, send) => {
+    const win = window.open('', '_blank');
+    try {
+      const r = await dinePrint(slug, pin, b.id);
+      const link = `${origin}/bill/${r.token}`;
+      const text = billMessage({ shop: config.businessName, guest: b.guestName, table: b.label, kind: b.kind, total: b.total, paid: false, link });
+      if (win) win.location.href = send ? waLink(b.guestPhone, text) : link;
+    } catch { if (win) win.close(); }
+  };
+  return (
+    <section aria-label="Unsettled bills" className="bg-white rounded-2xl border border-amber-300 shadow-sm overflow-hidden">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full px-4 py-3 flex items-center gap-3 text-left bg-amber-50">
+        <span className="w-9 h-9 rounded-xl bg-white grid place-items-center flex-shrink-0 text-amber-800"><Receipt size={18} /></span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-extrabold text-gray-900">{bills.length} unsettled {bills.length === 1 ? 'bill' : 'bills'} · {inr(total)}</span>
+          <span className="block text-[12.5px] text-gray-700">These guests left and the bill was never marked paid.</span>
+        </span>
+        <span className="text-[13px] font-bold text-amber-900">{open ? 'Hide' : 'Check'}</span>
+      </button>
+      {open && (
+        <ul className="list-none m-0 p-0 divide-y divide-gray-100">
+          {bills.map((b) => (
+            <li key={b.id} className="px-4 py-3 space-y-2">
+              <div className="flex justify-between gap-3">
+                <p className="text-sm text-gray-900 min-w-0"><b>{placeName(b)}</b> · {b.guestName || 'Walk-in'}{b.guestPhone ? <> · <a href={`tel:+91${b.guestPhone}`} className="underline underline-offset-2">+91 {b.guestPhone}</a></> : null}
+                  <span className="block text-[12.5px] text-gray-600">{new Date(b.openedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}, {clock(b.openedAt)} · {(b.lines || []).map((l) => `${l.qty} × ${l.name}`).join(', ')}</span>
+                </p>
+                <b className="text-base text-gray-900 flex-shrink-0">{inr(b.total)}</b>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {COUNTER.map((m) => (
+                  <button key={m} type="button" disabled={!!busy}
+                    onClick={() => { if (window.confirm(`${placeName(b)}: mark ${inr(b.total)} paid by ${m === 'upi' ? 'UPI' : m}?`)) act(`left-${b.id}`, () => dinePaid(slug, pin, b.id, m, null), `${inr(b.total)} marked paid.`); }}
+                    className="h-10 px-3.5 rounded-xl text-white text-[13px] font-extrabold disabled:opacity-50" style={{ backgroundColor: colors.button }}>{PAID_WORD[m]}</button>
+                ))}
+                <button type="button" onClick={() => view(b, false)} className="h-10 px-3 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">See bill</button>
+                {b.guestPhone && <button type="button" onClick={() => view(b, true)} className="h-10 px-3 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">Send on WhatsApp</button>}
+                <button type="button" disabled={!!busy}
+                  onClick={() => { if (window.confirm(`Remove this ${inr(b.total)} bill? It will not count as a sale.`)) act(`left-${b.id}`, () => dineBillFix(slug, pin, b.id, 'cancel'), 'Bill removed.'); }}
+                  className="h-10 px-2 text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">Not coming: remove</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Stat({ label, value }) {
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-3">
@@ -200,12 +273,13 @@ function AlertRow({ a, busy, onOpen, onWaiter, onAccept, onReject }) {
     ? { box: 'bg-red-50 border-red-300', icon: 'text-red-800', Icon: BellRing, title: `${placeName(t)} is calling a waiter` }
     : a.kind === 'bill'
       ? { box: 'bg-orange-50 border-orange-300', icon: 'text-orange-800', Icon: Receipt, title: `${placeName(t)} asked for the bill${t.session ? ` · ${inr(t.session.total)}` : ''}` }
-      : { box: 'bg-sky-50 border-sky-300', icon: 'text-sky-800', Icon: Utensils, title: `${placeName(t)} sent an order: ${a.round.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}` };
+      : { box: 'bg-sky-50 border-sky-300', icon: 'text-sky-800', Icon: Utensils, title: `${placeName(t)} sent an order: ${a.round.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}`,
+          warn: a.round.items.reduce((n, i) => n + (Number(i.qty) || 0), 0) > BIG_ORDER ? 'Very big order. Check that these guests are at the table before you OK it.' : '' };
   const { Icon } = look;
   return (
     <div className={`flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border ${look.box}`}>
       <span className={`w-9 h-9 rounded-xl bg-white grid place-items-center flex-shrink-0 ${look.icon}`}><Icon size={18} /></span>
-      <p className="flex-1 min-w-[180px] text-sm text-gray-900"><b>{look.title}</b> <span className="text-gray-600">· {agoLabel(a.at)}</span></p>
+      <p className="flex-1 min-w-[180px] text-sm text-gray-900"><b>{look.title}</b> <span className="text-gray-600">· {agoLabel(a.at)}</span>{look.warn && <span className="block text-[13px] font-semibold text-red-800">{look.warn}</span>}</p>
       <div className="flex gap-2">
         {a.kind === 'waiter' && <button type="button" disabled={busy} onClick={onWaiter} className="h-10 px-3.5 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">On my way</button>}
         {a.kind === 'bill' && <button type="button" onClick={onOpen} className="h-10 px-3.5 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">Open bill</button>}
@@ -231,7 +305,7 @@ function Tile({ t, on, onPick }) {
         <span className="text-[22px] font-extrabold leading-none text-gray-900">{t.label}</span>
         {t.waiterCalledAt && <span className="h-6 px-2 rounded-full bg-red-600 text-white text-[10.5px] font-extrabold inline-flex items-center">Calling</span>}
       </span>
-      {t.area && <span className="text-xs text-gray-600 truncate">{t.area}</span>}
+      {(t.area || t.seats) && <span className="text-xs text-gray-600 truncate">{[t.area, t.seats ? `${t.seats} ${Number(t.seats) === 1 ? 'seat' : 'seats'}` : ''].filter(Boolean).join(' · ')}</span>}
       <span className={`self-start px-2 py-0.5 rounded-full text-[11.5px] font-extrabold ${look.pill}`}>{look.label}</span>
       {s && (
         <span className="mt-auto flex justify-between items-baseline gap-1 text-xs text-gray-700">
@@ -246,13 +320,15 @@ function Tile({ t, on, onPick }) {
 function Legend() {
   return (
     <p className="text-xs text-gray-600 leading-relaxed">
-      Tables turn amber while food cooks, green once served, red when they ask for the bill, violet when paid. Clear a paid table when it is cleaned.
+      Tables turn amber while food cooks, green once served, red when they ask for the bill, violet when paid. Clear a paid table when it is cleaned; one nobody clears is free again after 8 hours.
     </p>
   );
 }
 
 function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder }) {
   const [moving, setMoving] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const room = t.kind === 'room';
   const st = tableState(t);
   const look = TABLE_LOOK[st];
   const s = t.session;
@@ -276,7 +352,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
   };
   const markPaid = (method) => {
     if (!window.confirm(`${placeName(t)}: mark ${inr(s.total)} paid by ${method === 'upi' ? 'UPI' : method}?`)) return;
-    act(`pay-${t.id}`, () => dinePaid(slug, pin, s.id, method, null), `${placeName(t)} paid. Clear it when it is cleaned.`);
+    act(`pay-${t.id}`, () => dinePaid(slug, pin, s.id, method, null), `${placeName(t)} paid. ${room ? 'Free it when it is ready' : 'Clear it when it is cleaned'}.`);
   };
   const [cgst, sgst] = gstHalves(s?.gst);
 
@@ -298,7 +374,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
 
       {!s && (
         <div className="space-y-2.5">
-          <p className="text-[13.5px] text-gray-700 leading-relaxed">Guests tap the NFC card on the table to order, or take their order here.</p>
+          <p className="text-[13.5px] text-gray-700 leading-relaxed">Guests tap the NFC card {room ? 'in the room' : 'on the table'} to order, or take their order here.</p>
           <button type="button" onClick={onOrder} className="w-full h-12 rounded-xl text-white text-sm font-extrabold" style={{ backgroundColor: colors.button }}>
             Take an order for {placeName(t)}
           </button>
@@ -352,7 +428,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
                 <button type="button" onClick={onOrder} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5"><Plus size={15} /> Add dishes</button>
                 <button type="button" onClick={openBill} disabled={Number(s.subtotal) <= 0} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><Printer size={15} /> Print bill</button>
                 <button type="button" onClick={sendBill} disabled={!s.guestPhone || Number(s.subtotal) <= 0} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><MessageCircle size={15} /> Bill on WhatsApp</button>
-                <button type="button" onClick={() => setMoving((m) => !m)} disabled={!free.length} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><ArrowRightLeft size={15} /> Move table</button>
+                <button type="button" onClick={() => setMoving((m) => !m)} disabled={!free.length} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><ArrowRightLeft size={15} /> {room ? 'Change room' : 'Move table'}</button>
               </div>
               {moving && (
                 <div className="rounded-xl border border-gray-200 p-2.5 space-y-2">
@@ -375,8 +451,8 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
                 ))}
               </div>
               <p className="text-xs text-gray-600">Guests who pay from their phone turn paid by themselves.</p>
-              <button type="button" onClick={() => { if (window.confirm(`Guests at ${placeName(t)} left without paying, or opened it by mistake? This cancels the table's orders.`)) act(`cx-${t.id}`, () => dineClear(slug, pin, t.id, true), `${placeName(t)} cancelled and free.`); }}
-                className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">Cancel this table</button>
+              <button type="button" onClick={() => { if (window.confirm(`Guests at ${placeName(t)} left without paying, or opened it by mistake? This cancels the orders.`)) act(`cx-${t.id}`, () => dineClear(slug, pin, t.id, true), `${placeName(t)} cancelled and free.`); }}
+                className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">{room ? 'Cancel this room’s bill' : 'Cancel this table'}</button>
             </div>
           )}
 
@@ -391,8 +467,25 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, onOrder 
               </div>
               <button type="button" disabled={!!busy} onClick={() => act(`clr-${t.id}`, () => dineClear(slug, pin, t.id, false), `${placeName(t)} is free.`)}
                 className="w-full h-12 rounded-xl bg-gray-900 text-white text-sm font-extrabold flex items-center justify-center gap-2">
-                <Check size={17} /> Table cleaned: make it free
+                <Check size={17} /> {room ? 'Room ready: make it free' : 'Table cleaned: make it free'}
               </button>
+              {COUNTER.includes(s.paidBy) && (fixing ? (
+                <div className="rounded-xl border border-gray-200 p-2.5 space-y-2">
+                  <p className="text-[12.5px] font-bold text-gray-700">How was it really paid?</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {COUNTER.map((m) => (
+                      <button key={m} type="button" disabled={!!busy || m === s.paidBy} aria-pressed={m === s.paidBy}
+                        onClick={() => { setFixing(false); act(`fx-${t.id}`, () => dineBillFix(slug, pin, s.id, m), `${placeName(t)}: changed to ${PAID_WORD[m]}.`); }}
+                        className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold aria-pressed:bg-gray-100 aria-pressed:text-gray-500">{PAID_WORD[m]}</button>
+                    ))}
+                  </div>
+                  <button type="button" disabled={!!busy}
+                    onClick={() => { if (window.confirm(`${placeName(t)} has not paid yet? The bill opens again.`)) { setFixing(false); act(`fx-${t.id}`, () => dineBillFix(slug, pin, s.id, 'unpaid'), `${placeName(t)} is open again.`); } }}
+                    className="w-full h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">Not paid yet: open the bill again</button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setFixing(true)} className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">Marked by mistake? Correct it</button>
+              ))}
             </div>
           )}
         </>

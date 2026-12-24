@@ -15,6 +15,7 @@ import HeroBanner from '../components/store/HeroBanner';
 import StoreSaleBanner from '../components/store/StoreSaleBanner';
 import RestaurantMenu, { OrderModes, ModeNote } from '../components/store/RestaurantMenu';
 import { restaurantModes, defaultMode } from '../utils/dine';
+import { GUEST_FONT, catName, dishAbout, dishName, fontHref, shopLangs } from '../utils/menuText';
 import { useCart } from '../hooks/useCart';
 import { useBusinessConfig } from '../contexts/BusinessContext';
 import { whatsappLink } from '../utils/theme';
@@ -96,6 +97,18 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   // the delivery checkout.
   const dineIn = isRestaurant && mode === 'dinein';
   const [dineHint, setDineHint] = useState(false);
+  // The menu in the guest's language: the same choice as on the table page, kept
+  // on this phone. English until the guest picks one.
+  const langs = isRestaurant ? shopLangs(config) : ['en'];
+  const [pickedLang, setPickedLang] = useState(() => { try { return JSON.parse(localStorage.getItem('pl_dine_lang')); } catch { return null; } });
+  const lang = langs.includes(pickedLang) ? pickedLang : langs.includes('en') ? 'en' : langs[0];
+  const pickLang = (c) => { setPickedLang(c); try { localStorage.setItem('pl_dine_lang', JSON.stringify(c)); } catch { /* private mode */ } };
+  useEffect(() => {
+    const id = `pl-font-${lang}`;
+    if (lang === 'en' || document.getElementById(id)) return;
+    document.head.appendChild(Object.assign(document.createElement('link'), { id, rel: 'stylesheet', href: fontHref(lang) }));
+  }, [lang]);
+  const menuFont = lang === 'en' ? undefined : { fontFamily: GUEST_FONT };
   const catalogWord  = isRestaurant ? 'menu'   : 'products';
   const itemsWord    = isRestaurant ? 'dishes' : 'products';
   const itemsEmoji   = isRestaurant ? '🍽️'    : '🛍️';
@@ -376,7 +389,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                     on ? 'bg-brand text-white border-brand shadow-sm' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300',
                   ].join(' ')}>
                   {c.id !== 'all' && c.emoji ? <span className="text-sm leading-none">{c.emoji}</span> : null}
-                  {c.id === 'all' ? 'All' : c.label}
+                  {c.id === 'all' ? 'All' : catName(c, lang)}
                 </button>
               );
             })}
@@ -465,9 +478,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                    path to popular items, above the full grid. ────────────────── */}
             {/* ── Restaurants: dine-in / takeaway / delivery, then the menu list ── */}
             {isRestaurant && (
-              <div className="space-y-2.5">
-                <OrderModes modes={modes} mode={mode} onMode={setMode} primary={menuColor} />
-                <ModeNote mode={mode} primary={menuColor} hint={dineIn && dineHint} />
+              <div className="space-y-2.5" lang={lang} style={menuFont}>
+                <OrderModes modes={modes} mode={mode} onMode={setMode} primary={menuColor} lang={lang} />
+                <ModeNote mode={mode} primary={menuColor} hint={dineIn && dineHint} lang={lang} />
               </div>
             )}
 
@@ -530,7 +543,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
             )}
 
             {isRestaurant ? (
+              <div lang={lang} style={menuFont}>
               <RestaurantMenu
+                lang={lang}
+                langs={langs}
+                onLang={pickLang}
                 products={saleProducts}
                 categories={categories}
                 activeCategory={activeCategory}
@@ -542,6 +559,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
                 readOnly={dineIn}
                 primary={menuColor}
               />
+              </div>
             ) : (<>
             {/* Shop all heading */}
             {products.length > 0 && (
@@ -694,6 +712,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
       {detailProduct && (
         <ProductDetail
           product={detailProduct}
+          shown={isRestaurant && lang !== 'en' ? { name: dishName(detailProduct, lang), about: dishAbout(detailProduct, lang) } : null}
           rating={heroRating}
           itemCount={itemCount}
           onClose={() => navigate(shopPath(config))}

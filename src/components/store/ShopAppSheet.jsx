@@ -134,7 +134,7 @@ export default function ShopAppSheet({ config, token }) {
  * who opens the order from WhatsApp, on any device. Hidden where alerts can't
  * work, once this device has them, and once the order is over.
  */
-export function OrderAlertsRow({ token, brand = '#0d9488' }) {
+export function OrderAlertsRow({ token, brand = '#0d9488', when = 'When it ships, and when it’s out for delivery.' }) {
   const [state, setState] = useState(() => {
     if (!token || !pushSupported() || pushPermission() === 'denied') return 'hidden';
     try { if (localStorage.getItem(ORDER_ALERTS_KEY(token))) return 'hidden'; } catch { return 'hidden'; }
@@ -158,7 +158,7 @@ export function OrderAlertsRow({ token, brand = '#0d9488' }) {
         <p className="text-[13px] font-bold text-gray-900 leading-tight">{state === 'on' ? 'Updates are on' : 'Get updates on this phone'}</p>
         <p className="text-[11px] text-gray-500 mt-0.5 leading-snug">
           {state === 'on' ? 'We’ll tell you when it ships and when it’s out for delivery.'
-            : state === 'failed' ? 'Could not turn them on. Try again.' : 'When it ships, and when it’s out for delivery. Free.'}
+            : state === 'failed' ? 'Could not turn them on. Try again.' : `${when} Free.`}
         </p>
       </div>
       {state !== 'on' && (

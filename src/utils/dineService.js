@@ -37,11 +37,15 @@ export const dineBill    = (token) => call('dine_bill', { p_token: token });
 const owner = async (fn, slug, pin, args = {}) => call(fn, { p_slug: slug, p_hashed_pin: await hashPin(pin), ...args });
 
 export const dineBoard       = (slug, pin) => owner('dine_board', slug, pin);
+/** Calls, bills, orders to OK, the kitchen's progress: small, for every screen of Manage. */
+export const dineAlerts      = (slug, pin) => owner('dine_alerts', slug, pin);
 export const dineTablesSave  = (slug, pin, tables) => owner('dine_tables_save', slug, pin, { p_tables: tables });
 export const dineTableCard   = (slug, pin, tableId, action) => owner('dine_table_card', slug, pin, { p_table_id: tableId, p_action: action });
 export const dineStaffOrder  = (slug, pin, tableId, items, note, name, phone) =>
   owner('dine_staff_order', slug, pin, { p_table_id: tableId, p_items: items, p_note: note || null, p_name: name || null, p_phone: phone || null });
 export const dinePaid        = (slug, pin, sessionId, method, tip) => owner('dine_paid', slug, pin, { p_session_id: sessionId, p_method: method, p_tip: tip ?? null });
+/** Correct a counter payment: 'cash' | 'upi' | 'card' | 'unpaid'; or 'cancel' an unsettled bill. */
+export const dineBillFix     = (slug, pin, sessionId, action) => owner('dine_bill_fix', slug, pin, { p_session_id: sessionId, p_action: action });
 export const dinePrint       = (slug, pin, sessionId) => owner('dine_print', slug, pin, { p_session_id: sessionId });
 export const dineClear       = (slug, pin, tableId, cancel = false) => owner('dine_clear', slug, pin, { p_table_id: tableId, p_cancel: cancel });
 export const dineAlertDone   = (slug, pin, tableId, kind) => owner('dine_alert_done', slug, pin, { p_table_id: tableId, p_kind: kind });

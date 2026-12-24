@@ -4,12 +4,12 @@
 // in three columns: New → Cooking → Ready. A chime when a new ticket lands.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ChefHat, Volume2, VolumeX, Lock } from 'lucide-react';
+import { ChefHat, Volume2, VolumeX, Lock, WifiOff } from 'lucide-react';
 import FoodMark from '../components/product/FoodMark';
 import { loadBusiness } from '../utils/BusinessLoader';
 import { pinColors } from '../utils/pinGate';
-import { playOrderChime } from '../utils/notifySound';
-import { kitchenTickets, KITCHEN_NEXT, KITCHEN_BUTTON, clock } from '../utils/dine';
+import { playOrderChime, playTableBell, soundReady } from '../utils/notifySound';
+import { kitchenTickets, kitchenButton, KITCHEN_NEXT, clock } from '../utils/dine';
 import { askWords } from '../utils/menuText';
 import { kitchenHash, dineKitchen, dineRoundSet, dineKitchenOrder } from '../utils/dineService';
 
@@ -17,6 +17,9 @@ const hashKey = (slug) => `pl_kitchen_${slug}`;
 const SOUND_KEY = 'pl_kitchen_sound';
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
+
+/** No answer for this long: say so, in red. Cooks must never trust an old screen. */
+const LOST_MS = 14000;
 
 const COLUMNS = [
   { key: 'new',     title: 'New',            dot: 'bg-blue-600' },
@@ -41,6 +44,9 @@ export default function KitchenPage() {
   const [sound, setSound] = useState(() => read(SOUND_KEY) !== '0');
   const [col, setCol] = useState('new');
   const [now, setNow] = useState(() => Date.now());
+  const [lastOk, setLastOk] = useState(0);        // when the orders last arrived
+  const [unsaved, setUnsaved] = useState('');
+  const [muted, setMuted] = useState(false);      // the browser blocks sound until a tap
   const seen = useRef(null);
 
   useEffect(() => {
@@ -54,6 +60,7 @@ export default function KitchenPage() {
       const d = await dineKitchen(slug, h);
       setData(d);
       setNow(Date.now());
+      setLastOk(Date.now());
       return true;
     } catch (e) {
       if (e.code === '42501') { write(hashKey(slug), null); setHash(null); setData(null); }
@@ -65,11 +72,27 @@ export default function KitchenPage() {
   useEffect(() => {
     if (!hash) return undefined;
     let alive = true;
-    const tick = () => { if (alive) load(hash); };
+    const tick = () => { if (alive) { setNow(Date.now()); load(hash); } };
     tick();
     const id = setInterval(tick, 5000);
     return () => { alive = false; clearInterval(id); };
   }, [hash, load]);
+
+  // Without internet the last orders stay on screen; the red bar says how old
+  // they are, and it rings once so somebody looks.
+  const lost = Boolean(data) && lastOk > 0 && now - lastOk > LOST_MS;
+  useEffect(() => { if (lost && sound) playTableBell(); }, [lost, sound]);
+
+  // A tablet that restarted by itself: the browser keeps it silent until one tap.
+  const signedIn = Boolean(hash && data);
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const check = () => setMuted(!soundReady());
+    const id = setTimeout(check, 800);
+    const tap = () => { soundReady(); setTimeout(check, 300); };
+    document.addEventListener('pointerdown', tap);
+    return () => { clearTimeout(id); document.removeEventListener('pointerdown', tap); };
+  }, [signedIn]);
 
   // Keep the screen awake on tablets that support it.
   useEffect(() => {
@@ -116,6 +139,8 @@ export default function KitchenPage() {
 
   const move = async (t) => {
     const next = KITCHEN_NEXT[t.stage];
+    const before = data;
+    setUnsaved('');
     setData((d) => {
       if (!d) return d;
       if (t.kind === 'table') return { ...d, rounds: d.rounds.map((r) => (r.id === t.id ? { ...r, status: next } : r)) };
@@ -124,7 +149,11 @@ export default function KitchenPage() {
     try {
       if (t.kind === 'table') await dineRoundSet(slug, hash, t.id, next);
       else await dineKitchenOrder(slug, hash, t.id, next);
-    } catch { /* the next refresh shows the truth */ }
+    } catch {
+      // Not saved: put the ticket back, never show it as done.
+      setData(before);
+      setUnsaved(`${t.title} was not saved. Press the button again when the internet is back.`);
+    }
     load(hash);
   };
 
@@ -186,6 +215,21 @@ export default function KitchenPage() {
         </div>
       </header>
 
+      {lost && (
+        <p role="alert" className="px-4 py-3 bg-red-700 text-white text-[17px] font-extrabold flex items-center gap-3">
+          <WifiOff size={22} className="flex-shrink-0" />
+          <span>No internet. New orders are not coming in. Last updated {clock(new Date(lastOk).toISOString())}.</span>
+        </p>
+      )}
+      {unsaved && !lost && (
+        <button type="button" onClick={() => setUnsaved('')} className="w-full px-4 py-3 bg-amber-100 text-amber-950 text-[15px] font-bold text-left">{unsaved}</button>
+      )}
+      {sound && muted && !lost && (
+        <button type="button" onClick={() => { playOrderChime(); }} className="w-full px-4 py-3 bg-amber-300 text-amber-950 text-[17px] font-extrabold flex items-center justify-center gap-2.5">
+          <Volume2 size={21} /> Tap here to turn on the sound
+        </button>
+      )}
+
       <div className="lg:hidden flex gap-2 p-3 pb-0">
         {COLUMNS.map((c) => (
           <button key={c.key} type="button" aria-pressed={col === c.key} onClick={() => setCol(c.key)}
@@ -231,7 +275,7 @@ export default function KitchenPage() {
                   </div>
                   {t.note && <p className="px-2.5 py-2 rounded-[10px] bg-amber-100 border border-amber-300 text-[15px] font-bold text-amber-950">{t.note}</p>}
                   <button type="button" onClick={() => move(t)} className={`w-full h-[52px] rounded-xl text-[17px] font-extrabold ${BUTTON_CLASS[t.stage]}`}>
-                    {KITCHEN_BUTTON[t.stage]}
+                    {kitchenButton(t)}
                   </button>
                   {t.kind === 'table' && t.stage !== 'ready' && (
                     <button type="button" onClick={() => cantMake(t)} className="w-full min-h-[40px] text-[13px] font-semibold text-gray-600 underline underline-offset-2">

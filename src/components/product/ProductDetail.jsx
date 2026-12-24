@@ -16,7 +16,11 @@ import { onlineOnly } from '../../utils/codChoice';
  * view: big image, full description, highlight tiles (from attributes), the
  * pack/variant pickers, the store rating, a share action, and a sticky buy bar.
  */
-export default function ProductDetail({ product, onClose, onAddToCart, onViewCart, rating, itemCount = 0, premium = false, config = {} }) {
+export default function ProductDetail({ product, onClose, onAddToCart, onViewCart, rating, itemCount = 0, premium = false, config = {}, shown = null }) {
+  // A restaurant's guest reading another language: what the page shows. The cart
+  // and the order keep the dish's own name, the one the kitchen knows.
+  const title = shown?.name || product.name;
+  const about = shown?.about || product.description;
   useScrollLock(true);   // freeze the store page behind the full-screen product view
 
   // Premium Dark: a trust-badge row of REAL storefront facts (not invented product
@@ -114,7 +118,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
                 className="w-9 h-9 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors">
           <ArrowLeft size={20} />
         </button>
-        <p className="text-sm font-semibold text-gray-800 truncate px-2">{product.name}</p>
+        <p className="text-sm font-semibold text-gray-800 truncate px-2">{title}</p>
         <button type="button" onClick={handleShare} aria-label="Share product"
                 className="w-9 h-9 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors relative">
           {shared ? <Check size={18} className="text-green-500" /> : <Share2 size={17} />}
@@ -185,7 +189,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
             </div>
 
             <div>
-              <h1 className="text-xl font-extrabold text-gray-900 leading-tight">{product.name}</h1>
+              <h1 className="text-xl font-extrabold text-gray-900 leading-tight">{title}</h1>
               {product.unit && !hasVariants && <p className="text-xs text-gray-400 mt-0.5">{product.unit}</p>}
             </div>
 
@@ -246,15 +250,15 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
             })}
 
             {/* Description */}
-            {product.description && (
+            {about && (
               <div className="border border-gray-100 rounded-2xl overflow-hidden">
                 <button type="button" onClick={descOpen.toggle} aria-expanded={descOpen.open}
                         className="w-full flex items-center justify-between px-4 py-3 text-[13.5px] font-bold text-gray-800">
-                  About this product
+                  {config?.businessType === 'restaurant' ? 'About this dish' : 'About this product'}
                   <ChevronDown size={16} className={`text-gray-400 transition-transform ${descOpen.open ? 'rotate-180' : ''}`} />
                 </button>
                 {descOpen.open && (
-                  <p className="px-4 pb-4 -mt-1 text-sm text-gray-500 leading-relaxed">{product.description}</p>
+                  <p className="px-4 pb-4 -mt-1 text-sm text-gray-500 leading-relaxed">{about}</p>
                 )}
               </div>
             )}
