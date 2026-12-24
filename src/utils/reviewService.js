@@ -111,6 +111,9 @@ export async function submitInviteReview(token, { itemIndex, rating, body, displ
 
 // ── Seller ─────────────────────────────────────────────────────────────────
 
+/** These functions answer true or false once saved; no answer is a refused PIN. */
+const saved = (data) => typeof data === 'boolean';
+
 /** Make (or remake) the review link for a delivered order. Returns the raw token. */
 export async function createReviewInvite(slug, pin, orderId) {
   const hashed = await hashPin(pin);
@@ -156,10 +159,10 @@ export async function fetchReviewAsks(slug, pin) {
 /** "Don't ask this customer" (skip = true), or undo it. Throws with the server's reason. */
 export async function setReviewAskSkip(slug, pin, orderId, skip = true) {
   const hashed = await hashPin(pin);
-  const { error } = await supabase.rpc('set_review_ask_skip', {
+  const { data, error } = await supabase.rpc('set_review_ask_skip', {
     p_slug: slug, p_hashed_pin: hashed, p_order_id: orderId, p_skip: Boolean(skip),
   });
-  if (error) throw fail(error, 'Could not save that.');
+  if (error || !saved(data)) throw fail(error, 'Could not save that.');
 }
 
 /**
@@ -250,17 +253,17 @@ export async function askAllReviews(slug, pin, orderIds, lang, onProgress) {
 /** Public reply under a review. An empty reply removes it. */
 export async function replyToReview(slug, pin, reviewId, reply) {
   const hashed = await hashPin(pin);
-  const { error } = await supabase.rpc('reply_to_review', {
+  const { data, error } = await supabase.rpc('reply_to_review', {
     p_slug: slug, p_hashed_pin: hashed, p_review_id: reviewId, p_reply: String(reply || ''),
   });
-  if (error) throw fail(error, 'Could not save your reply.');
+  if (error || !saved(data)) throw fail(error, 'Could not save your reply.');
 }
 
 /** Ask PocketLink to check a review. It stays visible until they decide. */
 export async function reportReview(slug, pin, reviewId, reason) {
   const hashed = await hashPin(pin);
-  const { error } = await supabase.rpc('report_review', {
+  const { data, error } = await supabase.rpc('report_review', {
     p_slug: slug, p_hashed_pin: hashed, p_review_id: reviewId, p_reason: String(reason || ''),
   });
-  if (error) throw fail(error, 'Could not send the report.');
+  if (error || !saved(data)) throw fail(error, 'Could not send the report.');
 }

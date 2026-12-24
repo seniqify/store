@@ -91,6 +91,11 @@ export function useCart() {
     setCart((prev) => prev.filter((i) => i.id !== id));
   }
 
+  /** Put these lines in place of the cart (syncCart: today's prices and stock). */
+  function replaceCart(lines) {
+    setCart(lines);
+  }
+
   /** Empty the entire cart. */
   function clearCart() {
     setCart([]);
@@ -123,6 +128,7 @@ export function useCart() {
     decreaseQty,
     removeItem,
     clearCart,
+    replaceCart,
     // Read helpers
     isInCart,
     getQty,

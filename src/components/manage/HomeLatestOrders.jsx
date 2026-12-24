@@ -5,6 +5,7 @@ import { paymentChip, withKitchen, foodPill } from '../../utils/orderCard';
 import { orderKind } from '../../utils/orderKind';
 import OrderKindTag from './OrderKindTag';
 import { stageOf, orderRef } from '../../utils/homeOrders';
+import { priceFlagged } from '../../utils/priceCheck';
 import { formatINR } from '../../utils/currency';
 
 /**
@@ -77,7 +78,8 @@ export default function HomeLatestOrders({ slug, pin, products = [], colors, onO
     setBusy(null);
   };
   const action = (o, stage) => {
-    if (stage === 'new') {
+    // A total that needs a look is accepted from the order itself.
+    if (stage === 'new' && !priceFlagged(o)) {
       return (
         <button type="button" disabled={busy === o.id} onClick={(e) => { e.stopPropagation(); accept(o); }}
           className="h-8 px-3 rounded-lg text-white text-[13px] font-bold disabled:opacity-60 active:scale-[0.98] transition"

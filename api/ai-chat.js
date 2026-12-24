@@ -7,6 +7,7 @@
 // Requires the ANTHROPIC_API_KEY environment variable to be set in Vercel.
 import Anthropic from '@anthropic-ai/sdk';
 import { planWorks } from '../shared/plan-stage.mjs';
+import { isSoldOut, optionSoldOut } from '../src/utils/stockCount.js';
 
 const SB   = 'https://uoyqbexemoheipwrtkcz.supabase.co';
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVveXFiZXhlbW9oZWlwd3J0a2N6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk2OTYzMTksImV4cCI6MjA5NTI3MjMxOX0.LWkT6EUVGuUIUE38XYGcfmn8DgAKMz3JC20bxuTCcx0';
@@ -37,10 +38,11 @@ function aiEnabled(config) {
 }
 
 function priceLabel(p) {
-  if (Array.isArray(p.variants) && p.variants.length) {
-    const parts = p.variants
-      .filter((v) => v && (v.price != null))
-      .map((v) => `${v.label || v.name || 'option'} ₹${v.price}`);
+  const options = p.variants?.options;
+  if (Array.isArray(options) && options.length) {
+    const parts = options
+      .filter((v) => v?.name && v.price != null)
+      .map((v) => `${v.name} ₹${v.price}${optionSoldOut(p, v.name) ? ' (sold out)' : ''}`);
     if (parts.length) return parts.join(', ');
   }
   if (p.price != null) return `₹${p.price}${p.unit ? `/${p.unit}` : ''}`;
@@ -62,7 +64,7 @@ function buildSystem(config) {
 
   const products = (config.products || []).slice(0, 200).map((p) => {
     const cat   = p.category ? ` [${p.category}]` : '';
-    const stock = p.inStock === false ? ' (OUT OF STOCK)' : '';
+    const stock = isSoldOut(p) ? ' (OUT OF STOCK)' : '';
     const desc  = p.description ? ` — ${String(p.description).slice(0, 160)}` : '';
     const attrs = Array.isArray(p.attributes) && p.attributes.length
       ? ` {${p.attributes.filter((a) => a && a.label && a.value).map((a) => `${a.label}: ${a.value}`).join('; ')}}`

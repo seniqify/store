@@ -464,7 +464,8 @@ export async function indiaPostMarkShipped(slug, pin, items) {
 export async function indiaPostSetState(slug, pin, orderId, state) {
   const hashed = await hashPin(pin);
   const { data, error } = await supabase.rpc('indiapost_set_state', { p_slug: slug, p_hashed_pin: hashed, p_order_id: orderId, p_state: state });
-  if (error) throw new Error(error.message || 'Could not save it.');
+  // No answer at all is a refused PIN.
+  if (error || !data) throw new Error(error?.message || 'Could not save it.');
   return data;
 }
 

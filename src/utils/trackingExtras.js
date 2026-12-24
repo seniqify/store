@@ -8,6 +8,7 @@
  */
 import { isOfferLive, isCouponLive, describeDiscount, offerEndsAt, applyOffersToProducts } from './offers.js';
 import { hasAnyOptions, resolveSelection, variantExtrasOf } from './variants.js';
+import { isSoldOut, openOption } from './stockCount.js';
 import { shopOffers, shopCoupons } from '../../shared/plan-stage.mjs';
 
 const day = (iso) => {
@@ -51,11 +52,6 @@ export function pickShopOffer(config, now = new Date()) {
   return null;
 }
 
-function stockOf(p) {
-  const n = Number(p?.stock);
-  return p?.stock != null && p.stock !== '' && Number.isFinite(n) ? n : null;
-}
-
 /**
  * Up to `max` products to suggest: in stock, priced, not already in this order,
  * best sellers first (sales: anything with `.get(name)` -> { sold }), today's
@@ -74,11 +70,10 @@ export function suggestProducts(config, orderItems, sales, { max = 4, now = new 
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => {
       if (p.id == null || ids.has(String(p.id)) || names.has(String(p.name || '').trim().toLowerCase())) return false;
-      const stock = stockOf(p);
-      return p.inStock !== false && !(stock !== null && stock <= 0);
+      return !isSoldOut(p);
     })
     .map(({ p, i }) => {
-      const first = p.variants?.options?.length ? p.variants.options[0].name : null;
+      const first = openOption(p);   // never a finished size
       const picks = variantExtrasOf(p).map((g) => g.options.find((o) => o && o.name)?.name);
       const shown = resolveSelection(p, first, picks);
       return { p, i, price: Number(shown.price), mrp: Number(shown.mrp) || null, image: shown.image || '' };

@@ -16,6 +16,7 @@ import { canonicalRequest, requestFingerprint, sha256Hex } from '../shared/prici
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 const FWD    = read('supabase/order-integrity-phase2-forward.sql');
 const SHADOW = read('supabase/functions/order-create/index.ts');
+const CHECK = read('shared/order-check.mjs');
 const ENGINE = read('shared/pricing.mjs');
 
 const BASE = {
@@ -184,13 +185,15 @@ test('a changed config aborts the attempt rather than pricing against a stale re
     'and nothing is written when it moved');
 });
 
-// ── shadow mode does not participate in any of this yet ──────────────────────
+// ── the price check does not participate in any of this ──────────────────────
 
-test('the shadow endpoint computes a request fingerprint but writes no order', () => {
-  assert.match(SHADOW, /requestFingerprint\(req0\)/);
-  // The header explains that the writer is not called yet; check the code.
+test('the price check saves its answer on the order and nothing else', () => {
   const code = SHADOW.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  assert.equal(/create_order_secure/.test(code), false, 'the writer is not called yet');
+  assert.equal(/create_order_secure/.test(code), false, 'the order writer is not called');
   assert.equal(/from\('orders'\)\s*\.\s*(insert|upsert|update)/.test(code), false,
-    'shadow mode never writes to orders');
+    'the endpoint itself never writes to orders');
+  const writes = [...CHECK.matchAll(/from\('orders'\)\s*\.(insert|upsert|update|delete)\(([^)]*)\)/g)];
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][1], 'update');
+  assert.deepEqual([...writes[0][2].matchAll(/(\w+):/g)].map((m) => m[1]), ['price_check', 'price_expected']);
 });

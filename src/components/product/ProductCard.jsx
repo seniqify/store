@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Plus, Minus, Check, Flame, TrendingUp } from 'lucide-react';
 import { formatINR, discountPercent } from '../../utils/currency';
 import { variantExtrasOf, resolveSelection } from '../../utils/variants';
+import { isSoldOut, lowStockText, openOption, optionSoldOut, unitsLeft } from '../../utils/stockCount';
 import QtyField from '../cart/QtyField';
 
 export default function ProductCard({
@@ -22,10 +23,7 @@ export default function ProductCard({
   const [imgLoaded, setImgLoaded] = useState(false);
 
   // Stock Sense — a numeric `stock` (≥0) turns on live counts; absent/blank = untracked.
-  const stockNum    = Number(product.stock);
-  const tracksStock = product.stock != null && product.stock !== '' && Number.isFinite(stockNum);
-  const outOfStock  = product.inStock === false || (tracksStock && stockNum <= 0);
-  const lowStock    = tracksStock && stockNum > 0 && stockNum <= 5;
+  const outOfStock  = isSoldOut(product);
   const inCart      = cartQty > 0;
 
   const variants    = product.variants;
@@ -33,7 +31,10 @@ export default function ProductCard({
   const extras      = variantExtrasOf(product);          // additional choice types (Colour, Pack…)
   const hasOptions  = hasVariants || extras.length > 0;
 
-  const [selVariant, setSelVariant] = useState(hasVariants ? variants.options[0].name : null);
+  // The size the customer tapped, while it can be bought; else the first that can.
+  const [tapped, setSelVariant] = useState(null);
+  const selVariant  = openOption(product, tapped);
+  const lowText     = outOfStock ? '' : lowStockText(product, selVariant);
   // One selected option name per extra group, in order.
   const [selExtras, setSelExtras]   = useState(extras.map((g) => g.options.find((o) => o.name)?.name));
 
@@ -233,9 +234,9 @@ export default function ProductCard({
         )}
 
         {/* Low-stock urgency — nudges the customer while it's honestly true */}
-        {lowStock && !outOfStock && (
-          <span className="text-[10px] font-bold text-amber-600 leading-none">
-            🔥 Only {stockNum} left!
+        {lowText && (
+          <span className="text-[10px] font-bold text-amber-600 leading-tight">
+            🔥 {lowText}!
           </span>
         )}
 
@@ -253,7 +254,12 @@ export default function ProductCard({
               <div className="mb-2">
                 <p className="text-[10px] font-semibold text-gray-400 mb-1">{variants.label}</p>
                 <div className="flex flex-wrap gap-1">
-                  {variants.options.map((o) => (
+                  {variants.options.map((o) => optionSoldOut(product, o.name) ? (
+                    <span key={o.name} role="img" aria-label={`${o.name}: sold out`} title="Sold out"
+                      className="px-2 py-1 rounded-lg text-[11px] font-semibold border border-dashed border-gray-200 bg-gray-50 text-gray-400 line-through">
+                      {o.name}
+                    </span>
+                  ) : (
                     <button key={o.name} type="button" onClick={() => setSelVariant(o.name)}
                       className={[
                         'px-2 py-1 rounded-lg text-[11px] font-semibold border transition active:scale-95',
@@ -337,6 +343,7 @@ export default function ProductCard({
             <QtyField
               qty={cartQty}
               onSetQty={(n) => onSetQty(product.id, n)}
+              max={unitsLeft(product)}
               className="w-14 h-7 text-center text-sm font-bold text-white tabular-nums
                          bg-white/20 rounded-md border border-white/40 focus:outline-none focus:bg-white/30"
             />

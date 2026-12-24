@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useLocation } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import Header           from './components/layout/Header';
@@ -23,6 +23,7 @@ import { asDemo } from './businesses/demo.js';
 import { startSiteTags, tagPageView, tagsAllowed } from './config/siteTags.js';
 import { setPageApp } from './pwa/pwa.js';
 import { shortName } from './pwa/manifest.mjs';
+import { mergeLiveStock } from './utils/stockCount.js';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
 const Start      = lazy(() => import('./pages/Start'));
@@ -225,13 +226,32 @@ function BusinessShell({ slug } = {}) {
     return () => { alive = false; };
   }, [businessSlug]);
 
+  // Checkout asks for the shop's settings again (useRefreshShop). `unpaid`: the
+  // customer's own order is saved but not paid, so it has already lowered the
+  // stock. From then on this page keeps the counts it had, or that order would
+  // empty the very cart it came from.
+  const unpaidHere = useRef(false);
+  const refreshShop = useCallback(async ({ unpaid = false } = {}) => {
+    if (unpaid) unpaidHere.current = true;
+    const cfg = await refreshBusiness(businessSlug).catch(() => null);
+    if (cfg) {
+      const fresh = { ...cfg, plan: cfg.plan ?? 'free' };
+      setConfig((prev) => {
+        const next = unpaidHere.current && Array.isArray(fresh.products)
+          ? { ...fresh, products: mergeLiveStock(fresh.products, fresh.products, prev?.products) } : fresh;
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
+    }
+    return cfg;
+  }, [businessSlug]);
+
   if (loading)  return <LoadingScreen />;
   if (notFound || config?.adminStatus === 'deleted') return slug ? <StoreNotFound /> : <NotFound slug={businessSlug} />;
   // Paused in Admin, or the plan ended more than 30 days ago (shared/plan-stage.mjs).
   if (config?.adminStatus === 'paused' || planPaused(config)) return <ShopClosed config={config} />;
 
   return (
-    <BusinessProvider config={config}>
+    <BusinessProvider config={config} refresh={refreshShop}>
       <ThemeApplier />
       <div className="min-h-screen flex flex-col bg-[#f8fafc] overflow-x-hidden w-full">
         <Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} />

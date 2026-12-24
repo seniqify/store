@@ -46,7 +46,7 @@ export async function payOnline({ slug, amount, orderRowId, confirmToken, custom
   });
   const rowId = orderRowId || order?.order_row_id;
   if (order?.error || !order?.order_id) {
-    throw new Error(order?.error || 'Could not start the payment.');
+    throw Object.assign(new Error(order?.error || 'Could not start the payment.'), { code: order?.code || null });
   }
 
   return await new Promise((resolve, reject) => {

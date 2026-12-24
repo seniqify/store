@@ -12,16 +12,17 @@
  *
  * Pure apart from the storage it is handed, so it is tested directly.
  */
-import { buildCartItem, hasAnyOptions } from './variants.js';
+import { buildCartItem } from './variants.js';
+import { picksFromVariant } from '../../shared/pricing.mjs';
+import { unitsLeft, lineLimit } from './stockCount.js';
+import { lineProductId } from './reviewShape.js';
 
 const KEY = 'pl_cart_restore_v1';
 const TTL_MS = 10 * 60 * 1000;
 const MAX_QTY = 99;
 
-function stockOf(product) {
-  const n = Number(product?.stock);
-  return product?.stock != null && product.stock !== '' && Number.isFinite(n) ? n : null;
-}
+/** The option that sets the price (and may have its own stock): the first pick. */
+const mainOf = (product, picks) => (product?.variants?.options?.length ? picks[0] ?? null : null);
 
 /**
  * @param {Array<object>} products  the shop's products as the grid shows them (offers applied)
@@ -34,21 +35,14 @@ export function restoreCartLines(products, items) {
   let missing = 0;
   for (const item of Array.isArray(items) ? items : []) {
     const product = list.find((p) => p && String(p.id) === String(item?.productId ?? ''));
-    const stock = product ? stockOf(product) : null;
-    if (!product || product.inStock === false || (stock !== null && stock <= 0)) { missing += 1; continue; }
-
-    const picked = String(item?.variant || '').trim();
-    let line;
-    if (picked) {
-      const names = picked.split(', ');
-      line = buildCartItem(product, names[0], names.slice(1));
-      // resolveSelection falls back to the first option when a name is gone;
-      // a different option than the customer chose is not "their" cart.
-      if (line.variant !== picked) { missing += 1; continue; }
-    } else {
-      if (hasAnyOptions(product)) { missing += 1; continue; }   // options added since: we can't know their pick
-      line = { ...product };
-    }
+    // null = the option they picked is gone, or options were added since and we
+    // can't know their pick. A different option is not "their" cart.
+    const names = product ? picksFromVariant(product, String(item?.variant || '').trim()) : null;
+    if (!names) { missing += 1; continue; }
+    const main = mainOf(product, names);
+    const stock = unitsLeft(product, main);
+    if (stock === 0) { missing += 1; continue; }
+    const line = names.length ? lineFor(product, names) : { ...product };
 
     let qty = Math.trunc(Number(item?.qty));
     qty = Number.isFinite(qty) && qty > 0 ? Math.min(qty, MAX_QTY) : 1;
@@ -56,6 +50,50 @@ export function restoreCartLines(products, items) {
     lines.push({ line, qty });
   }
   return { lines, missing };
+}
+
+/** The cart line for a product and its picks (one name per option group). */
+function lineFor(product, names) {
+  const main = mainOf(product, names);
+  return buildCartItem(product, main, main === null ? names : names.slice(1));
+}
+
+/**
+ * The cart as the shop has it NOW. The page may have been open for hours, or
+ * shown from this phone's own copy first; when the shop's settings arrive again
+ * (on load, and when checkout opens) every line takes today's price, and a line
+ * never asks for more than is left.
+ *
+ * @returns {{ cart, changed, price, gone: string[], fewer: string[] }}
+ *   price: some price changed; gone: lines no longer sold; fewer: lines cut to what is left
+ */
+export function syncCart(products, cart) {
+  const list = Array.isArray(products) ? products : [];
+  const before = Array.isArray(cart) ? cart : [];
+  const out = { cart: before, changed: false, price: false, gone: [], fewer: [] };
+  if (!list.length || !before.length) return out;
+  const next = [];
+  for (const old of before) {
+    const label = old.variant ? `${old.name} (${old.variant})` : String(old.name || 'An item');
+    const product = list.find((p) => p && String(p.id) === String(lineProductId(old)));
+    // A line added without a pick keeps the product's own price, as it had.
+    const names = product ? (old.variant ? picksFromVariant(product, old.variant) : []) : null;
+    const line = names ? { ...(names.length ? lineFor(product, names) : { ...product }), id: old.id, qty: old.qty } : null;
+    const limit = line && product.inStock !== false ? lineLimit(list, next, line) : 0;
+    if (!line || limit === 0) { out.gone.push(label); continue; }
+    if (limit !== null && line.qty > limit) { line.qty = limit; out.fewer.push(`${label}: only ${limit} left`); }
+    if (Number(line.price) !== Number(old.price)) out.price = true;
+    next.push(line);
+  }
+  if (JSON.stringify(next) === JSON.stringify(before)) return out;
+  return { ...out, cart: next, changed: true };
+}
+
+/** What to tell the customer after syncCart; '' when nothing they need to know changed. */
+export function syncNote({ price, gone = [], fewer = [] } = {}) {
+  if (gone.length) return `No longer available: ${gone.slice(0, 2).join(', ')}${gone.length > 2 ? ` and ${gone.length - 2} more` : ''}`;
+  if (fewer.length) return fewer.slice(0, 2).join(' · ');
+  return price ? 'The shop changed a price. Your total is up to date.' : '';
 }
 
 /** Leave the items for this shop's page to pick up. Never throws. */
