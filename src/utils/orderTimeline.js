@@ -29,10 +29,59 @@ export function heroStyle(tone) {
 }
 
 /**
+ * A restaurant's order: cooked, then handed over. `kitchen` is what the kitchen
+ * screen says (new, cooking, ready, served); a restaurant that does not use it
+ * moves the order from its Orders card, as every shop does.
+ */
+function foodTimeline(o) {
+  const cancelled = o.status === 'cancelled';
+  const done      = o.status === 'delivered';
+  const pickup    = Boolean(o.takeaway);
+  const cod       = String(o.paymentMethod || '').toLowerCase() === 'cod' && !o.paid;
+  const out       = !done && !pickup && (o.status === 'dispatched' || o.kitchen === 'served');
+  const ready     = !done && !out && ['ready', 'served'].includes(o.kitchen);
+  const cooking   = !done && !out && !ready && (o.kitchen === 'cooking' || o.status === 'confirmed');
+  const advPaid   = Number(o.advancePaid) > 0;
+  const advWaits  = Number(o.advanceDue) > 0 && !advPaid && !o.paid;
+  // Left the payment screen: the kitchen does not have this order (dine_kitchen).
+  const unpaid    = String(o.paymentMethod || '').toLowerCase() === 'online' && !o.paid && !advPaid && !cooking && !ready && !out;
+
+  const steps = [{ key: 'placed', label: 'Order placed', at: o.placedAt, state: 'done' }];
+  if (Number(o.advanceDue) > 0) {
+    steps.push({ key: 'confirmed', label: advPaid ? 'Advance paid' : 'Pay the advance', state: advPaid ? 'done' : 'todo' });
+  }
+  if (!cancelled) {
+    const cooked = ready || out || done;
+    steps.push({ key: 'cooking', label: 'Cooking', state: cooked ? 'done' : cooking ? 'now' : 'todo' });
+    if (pickup) {
+      steps.push({ key: 'ready', label: 'Ready at the counter', state: done ? 'done' : ready ? 'now' : 'todo' });
+      steps.push({ key: 'delivered', label: 'Picked up', state: done ? 'done' : 'todo' });
+    } else {
+      steps.push({ key: 'ready', label: 'Ready', state: out || done ? 'done' : ready ? 'now' : 'todo' });
+      steps.push({ key: 'ofd', label: 'Out for delivery', state: done ? 'done' : out ? 'now' : 'todo' });
+      steps.push({ key: 'delivered', label: 'Delivered', state: done ? 'done' : 'todo' });
+    }
+  }
+
+  const hero = cancelled ? { tone: 'gray', icon: 'x', title: 'Order cancelled', sub: 'Please contact the restaurant if this looks wrong.' }
+    : done ? { tone: 'blue', icon: 'check', title: pickup ? 'Picked up' : 'Delivered', sub: 'Enjoy your meal!' }
+    : out ? { tone: 'indigo', icon: 'truck', title: 'Out for delivery', sub: 'Your food is on the way to you.' }
+    : ready ? { tone: 'indigo', icon: 'check', title: pickup ? 'Your food is ready' : 'Ready, leaving soon', sub: pickup ? 'Please collect it at the counter.' : 'It goes out for delivery next.' }
+    : cooking ? { tone: 'amber', icon: 'box', title: 'Being prepared', sub: 'The kitchen is working on your order.' }
+    : advWaits ? { tone: 'emerald', icon: 'check', title: 'Order placed', sub: 'Pay the advance below to book it.' }
+    : unpaid ? { tone: 'amber', icon: 'alert', title: 'Payment not received yet', sub: 'If you have paid, this page updates by itself. If not, please order again.' }
+    : { tone: 'emerald', icon: 'check', title: 'Order placed', sub: 'The restaurant has your order. Cooking starts soon.' };
+
+  const note = cancelled || done ? null : 'This page updates by itself. Keep it open, or come back from the WhatsApp message.';
+  return { hero, steps, note, cod, delivered: done, cancelled, shipped: false, pickup, started: cooking || ready || out || done, unpaid };
+}
+
+/**
  * @param {object} o  the `order` object from get_order_by_token
  * @returns {{hero:{tone,icon,title,sub}, steps:Array, note:string|null, cod:boolean}}
  */
 export function buildTimeline(o = {}) {
+  if (o.food && !o.awb) return foodTimeline(o);
   const shipped   = Boolean(o.awb);
   const bucket    = shipped ? classifyBucket({ shipment_status: o.shipmentStatus }) : null;
   const cancelled = o.status === 'cancelled';

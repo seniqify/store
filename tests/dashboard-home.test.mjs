@@ -58,7 +58,9 @@ test('latest-orders stage and reference', () => {
 });
 
 test('every attention row has its own button and goes where it is fixed', () => {
-  for (const [cta, tab] of [['Book courier', 'delivery'], ['Remind', 'abandoned'], ['Restock', 'products'], ['Reply', 'reviews']]) {
+  // A restaurant opens Orders: food is not booked with a courier (2026-12-24).
+  assert.match(HOME, /cta: isRestaurant \? 'Open orders' : 'Book courier', onClick: \(\) => onGoTab\?\.\(isRestaurant \? 'orders' : 'delivery'\)/);
+  for (const [cta, tab] of [['Remind', 'abandoned'], ['Restock', 'products'], ['Reply', 'reviews']]) {
     const i = HOME.indexOf(`cta: '${cta}'`);
     assert.ok(i !== -1, cta);
     assert.match(HOME.slice(i, i + 120), new RegExp(`onGoTab\\?\\.\\('${tab}'\\)`), `${cta} -> ${tab}`);

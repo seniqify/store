@@ -14,7 +14,7 @@ import { BottomBar, LangButton, Photo, Stepper, TopBar } from '../components/din
 import { loadBusiness } from '../utils/BusinessLoader';
 import { pinColors } from '../utils/pinGate';
 import { payOnline } from '../utils/onlinePayment';
-import { codeFromKey, inr, gstHalves, cleanPhone, clock, cartTotals, orderPayload, mergedLines, dishAvailable } from '../utils/dine';
+import { codeFromKey, inr, gstHalves, cleanPhone, clock, cartTotals, orderPayload, mergedLines, dishAvailable, waiterButton, waiterState } from '../utils/dine';
 import { frontRound, safeBrand } from '../utils/dineCart';
 import { dineTable, dineOrder, dineCall, dinePayStart } from '../utils/dineService';
 import { fetchProductSales } from '../utils/salesService';
@@ -155,7 +155,7 @@ export default function TablePage() {
   const t = TEXT[lang] || TEXT.en;
   const ctx = {
     slug, code, config, data, colors, brand, t, lang, many: langs.length > 1, products, popular, cart, setCart, menu, setMenu,
-    refresh, setData, go, back, openDish, liveSession, paidSession, remember,
+    refresh, setData, go, back, openDish, liveSession, paidSession, remember, mine,
   };
 
   // A tab kept open from an earlier visit has no order or bill to show any more.
@@ -197,7 +197,7 @@ function Empty({ title, text, t, brand, go, back }) {
 const field = 'w-full h-[52px] border-[1.5px] border-gray-300 rounded-[13px] bg-white px-3.5 text-[17px] text-gray-900 placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300';
 
 // ── Check and send ───────────────────────────────────────────────────────────
-function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCart, go, back, liveSession, setData, remember }) {
+function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCart, go, back, liveSession, setData, remember, mine }) {
   const saved = readJson(localStorage, GUEST_KEY, {});
   const [note, setNote] = useState('');
   const [name, setName] = useState(saved.name || '');
@@ -206,6 +206,10 @@ function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCar
   const [err, setErr] = useState('');
   const { count, subtotal } = cartTotals(cart);
   const needGuest = !liveSession;
+  // Somebody else's bill is open at this table: a friend's, or guests who left.
+  const othersBill = liveSession && !mine.includes(liveSession.id) ? liveSession : null;
+  const waiter = waiterButton(waiterState(data), t);
+  const callWaiter = async () => { setBusy(true); try { setData(await dineCall(slug, code, 'waiter')); } catch { /* the button stays */ } finally { setBusy(false); } };
   const step = (k, d) => setCart((c) => c.map((l) => (l.key === k ? { ...l, qty: Math.max(0, Math.min(50, l.qty + d)) } : l)).filter((l) => l.qty > 0));
 
   const send = async () => {
@@ -260,6 +264,18 @@ function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCar
             className="w-full resize-none border-[1.5px] border-gray-300 rounded-[13px] px-3.5 py-2.5 text-[17px] text-gray-900 placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300" />
         </label>
 
+        {othersBill && (
+          <div className="mt-4 rounded-[18px] bg-amber-50 border-[1.5px] border-amber-300 p-4 space-y-2.5">
+            <div>
+              <p className="text-lg font-bold text-gray-900 leading-tight break-words">{fill(t.openBill, { name: othersBill.guestName || placeText(t, data.table) })} · {inr(othersBill.total)}</p>
+              <p className="text-[15px] text-gray-700 leading-snug mt-1">{t.openBillSub}</p>
+            </div>
+            <button type="button" onClick={callWaiter} disabled={busy || waiterState(data) === 'sent'}
+              className="min-h-[46px] px-4 rounded-[14px] border-[1.5px] border-gray-400 bg-white text-base font-semibold text-gray-900 flex items-center gap-2">
+              {waiter.on ? <Check size={18} /> : <BellRing size={18} />} <span aria-live="polite">{waiter.label}</span>
+            </button>
+          </div>
+        )}
         {needGuest && (
           <div className="mt-4 rounded-[18px] bg-gray-100 p-4 space-y-2.5">
             <div>
@@ -302,6 +318,7 @@ function StatusScreen({ slug, code, data, brand, t, lang, many, products, go, li
   const title = { held: t.heldTitle, new: t.sentTitle, cooking: t.cookTitle, ready: t.readyTitle, served: t.servedTitle }[status] || t.st.cancelled;
   const sub = { held: t.heldSub, served: t.servedSub }[status] || (status === 'cancelled' ? t.eAsk : t.selfUpdate);
   const billed = session.rounds.some((r) => r.status !== 'cancelled' && r.status !== 'held');
+  const waiter = waiterButton(waiterState(data), t);
   const callWaiter = async () => { setCalling(true); try { setData(await dineCall(slug, code, 'waiter')); } catch { /* stays */ } finally { setCalling(false); } };
   const outline = 'min-h-[54px] rounded-[18px] border-[1.5px] border-white text-white text-base font-semibold leading-tight px-1.5 py-1 flex items-center justify-center gap-1.5 disabled:opacity-60';
 
@@ -338,8 +355,8 @@ function StatusScreen({ slug, code, data, brand, t, lang, many, products, go, li
           <button type="button" onClick={() => go('menu')} className="w-full min-h-[60px] rounded-[18px] bg-white text-xl font-bold leading-tight px-3" style={{ color: brand }}>{t.orderMore}</button>
         )}
         <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" onClick={callWaiter} disabled={calling} aria-pressed={Boolean(data.waiterCalled)} className={outline}>
-            {data.waiterCalled ? <Check size={19} className="flex-shrink-0" /> : <BellRing size={19} className="flex-shrink-0" />} {data.waiterCalled ? t.waiterOn : t.callWaiter}
+          <button type="button" onClick={callWaiter} disabled={calling || waiterState(data) === 'sent'} aria-pressed={waiter.on} className={outline}>
+            {waiter.on ? <Check size={19} className="flex-shrink-0" /> : <BellRing size={19} className="flex-shrink-0" />} <span aria-live="polite">{waiter.label}</span>
           </button>
           <button type="button" onClick={() => go(session.status === 'paid' ? 'done' : 'pay')} disabled={!billed} className={outline}>
             <Receipt size={19} className="flex-shrink-0" /> {t.bill}

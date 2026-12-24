@@ -150,7 +150,7 @@ test('OrdersTab: orders use the new card, leads keep theirs; nothing advances an
   assert.match(tab, /\? <LeadCard key=\{o\.id\}/);
   assert.ok(!/Accept order|Send confirmation to customer|Out for delivery"/.test(card), 'no manual Accept / Out for delivery / Send confirmation');
   assert.ok(!/<Advance /.test(card));
-  for (const fn of ['nextStep(', 'orderSteps(', 'paymentChip(', 'orderStage(', 'needsCallFirst(']) assert.ok(card.includes(fn), fn);
+  for (const fn of ['nextStep(', '(food ? foodSteps : orderSteps)(', 'paymentChip(', 'orderStage(', 'needsCallFirst(']) assert.ok(card.includes(fn), fn);
   // "Deliver it yourself" (founder, 2026-11-27): marks it delivered with the delivery
   // cost (mark_self_delivered), no WhatsApp. Sending the address on WhatsApp stays a
   // link that moves it to On the way; the database does the rest.

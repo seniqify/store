@@ -25,7 +25,7 @@ function StepHead({ n, total, title, text }) {
   );
 }
 
-export default function SetupTab({ slug, pin, config, themeColor, isService = false, onConfig, onSaveWith, saveStatus, liveHost, onGoTab }) {
+export default function SetupTab({ slug, pin, config, themeColor, isService = false, isRestaurant = false, onConfig, onSaveWith, saveStatus, liveHost, onGoTab }) {
   const [billing, setBilling] = useState(null);
   const [err, setErr] = useState('');
   const [at, setAt] = useState(null);
@@ -44,7 +44,7 @@ export default function SetupTab({ slug, pin, config, themeColor, isService = fa
       setEmail(b.email || '');
       setSendWa(b.send_whatsapp !== false);
       setSendEmail(b.send_email !== false);
-      setAt(setupProgress(config, b, { isService }).next);
+      setAt(setupProgress(config, b, { isService, isRestaurant }).next);
     }).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };
     // Load once; the config's own changes are read live below.
@@ -54,7 +54,7 @@ export default function SetupTab({ slug, pin, config, themeColor, isService = fa
   if (err) return <p role="alert" className="text-sm text-red-700">{err}</p>;
   if (!billing || at === null) return <p className="text-sm text-gray-500">Loading…</p>;
 
-  const prog = setupProgress(config, billing, { isService });
+  const prog = setupProgress(config, billing, { isService, isRestaurant });
   const step = prog.steps[at] || prog.steps[0];
   const total = prog.total;
   const go = (i) => { setMsg(null); setAt(Math.max(0, Math.min(total - 1, i))); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -163,7 +163,7 @@ export default function SetupTab({ slug, pin, config, themeColor, isService = fa
                 <Switch on={sendEmail && Boolean(billing.email)} onClick={() => setSendEmail(!sendEmail)} label="Invoices by email" color={themeColor} disabled={!billing.email} />
               </div>
             </div>
-            {!isService && <ShipUpdates slug={slug} pin={pin} themeColor={themeColor} storeName={config.businessName} />}
+            {!isService && !isRestaurant && <ShipUpdates slug={slug} pin={pin} themeColor={themeColor} storeName={config.businessName} />}
             <div className="flex gap-3 flex-wrap items-center">
               <button type="button" onClick={finish} disabled={busy} className={primary} style={{ backgroundColor: themeColor }}>{busy ? 'Saving…' : prog.finished ? 'Save' : 'Finish setup'}</button>
               {prog.finished && <button type="button" onClick={() => onGoTab('home')} className="h-11 px-4 rounded-xl text-sm font-bold border border-gray-200 text-gray-700">Back to Home</button>}

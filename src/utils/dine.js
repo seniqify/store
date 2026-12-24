@@ -84,6 +84,23 @@ export function clock(iso) {
   return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).toLowerCase();
 }
 
+/**
+ * What "Call a waiter" shows a guest: idle, sent (the restaurant was told),
+ * again (three quiet minutes: call once more) or coming. "A waiter is coming"
+ * only after somebody at the restaurant pressed "On my way".
+ */
+export function waiterState(data) {
+  if (data?.waiterCalled) return (Number(data.waiterCalledSec) || 0) >= 180 ? 'again' : 'sent';
+  return data?.waiterComing ? 'coming' : 'idle';
+}
+/** Words and look of that button, in the guest's language (menuText.js TEXT). */
+export function waiterButton(state, t) {
+  return {
+    on: state === 'sent' || state === 'coming',
+    label: { idle: t.callWaiter, sent: t.waiterSent, again: t.waiterAgain, coming: t.waiterOn }[state],
+  };
+}
+
 // ── Order (round) status ─────────────────────────────────────────────────────
 // What a guest and the staff see for each order a table sends.
 export const ROUND_LOOK = {
@@ -171,6 +188,16 @@ export function restaurantModes(config = {}) {
 /** The delivery setting, where a restaurant with none offers takeaway and delivery. */
 export function restaurantDeliveryMode(config = {}) {
   return config.delivery?.mode || (config.businessType === 'restaurant' ? 'both' : 'delivery');
+}
+
+/**
+ * Does this shop send parcels? Every shop, except a restaurant with no courier:
+ * its own delivery boy takes the food, so weights, couriers, Speed Post and
+ * returns are not its business. A restaurant that did connect one (sweets,
+ * pickles) keeps everything.
+ */
+export function sendsParcels(config = {}) {
+  return config.businessType !== 'restaurant' || Boolean(config.shipping?.delhivery || config.shipping?.shadowfax);
 }
 
 /** The first way of ordering a page opens on: delivery when offered, else takeaway, else dine-in. */
@@ -263,7 +290,7 @@ export function kitchenTickets(data, now = Date.now()) {
     const takeaway = /takeaway|pickup/i.test(String(o.destination || ''));
     const cod = String(o.paymentMethod || '').toLowerCase() === 'cod';
     out.push({
-      key: `o-${o.id}`, kind: 'online', id: o.id, stage,
+      key: `o-${o.id}`, kind: 'online', id: o.id, stage, takeaway,
       title: `${takeaway ? 'Takeaway' : 'Delivery'} #${String(o.id).slice(0, 4).toUpperCase()}`,
       sub: [o.name, cod ? (takeaway ? 'Pay at the counter' : 'Cash on delivery') : ''].filter(Boolean).join(' · '),
       items: (Array.isArray(o.items) ? o.items : []).filter((i) => !i.gift).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', asks: [], foodType: '', productId: i.productId ?? null })),
@@ -279,7 +306,13 @@ export function kitchenTickets(data, now = Date.now()) {
 }
 
 export const KITCHEN_NEXT = { new: 'cooking', cooking: 'ready', ready: 'served' };
-export const KITCHEN_BUTTON = { new: 'Start cooking', cooking: 'Ready to serve', ready: 'Served / handed over' };
+export const KITCHEN_BUTTON = { new: 'Start cooking', cooking: 'Ready', ready: 'Served' };
+/** The kitchen's button in the words of this ticket: a table is served, a parcel is given to somebody. */
+export function kitchenButton(t) {
+  if (t.stage !== 'ready') return KITCHEN_BUTTON[t.stage];
+  if (t.kind === 'table') return KITCHEN_BUTTON.ready;
+  return t.takeaway ? 'Given to the counter' : 'Given to the delivery boy';
+}
 
 // ── Bill on WhatsApp (sent from the shop's own WhatsApp) ─────────────────────
 export function billMessage({ shop, guest, table, kind, total, paid, link }) {

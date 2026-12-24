@@ -121,9 +121,18 @@ const SUBTITLES = {
   settings: 'Shop details, delivery, payments and plan',
 };
 
+// A restaurant's food is cooked and sent, not shipped.
+const FOOD_SUBTITLES = {
+  orders: 'Delivery, takeaway and paid table bills',
+  products: 'What guests see on your page and at the table',
+  delivery: 'Who delivers, where and for how much',
+  reviews: 'What guests say about your restaurant',
+};
+
 /** The grey line under a section's name in the computer's top bar. */
-export function sectionSubtitle(key, { isService = false, now = Date.now() } = {}) {
+export function sectionSubtitle(key, { isService = false, isRestaurant = false, now = Date.now() } = {}) {
   if (key === 'home') return todayLine(now);
+  if (isRestaurant && FOOD_SUBTITLES[key]) return FOOD_SUBTITLES[key];
   if (key === 'orders' && isService) return 'Reply to every enquiry';
   return SUBTITLES[key] || '';
 }

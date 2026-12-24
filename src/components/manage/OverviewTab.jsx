@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  ShoppingBag, ShoppingCart, Package, Star, Wallet, Truck, Coins, Eye, TrendingUp,
+  ShoppingBag, ShoppingCart, Package, Star, Wallet, Truck, Coins, Eye, TrendingUp, BellRing, Receipt, UtensilsCrossed,
   Plus, Share2, Percent, RefreshCw, ChevronRight, Sparkles,
 } from 'lucide-react';
 import { fetchOrderFacts, fetchAbandonedCarts } from '../../utils/orderService';
@@ -17,6 +17,7 @@ import { publicStoreUrl } from '../../utils/storeUrls';
 import { shellColors } from '../../utils/dashboardShell';
 import HomeLatestOrders from './HomeLatestOrders';
 import { orderRef } from '../../utils/homeOrders';
+import { alertWords } from '../../utils/tableAlerts';
 
 // The merchant's clock. Every order-derived day boundary on this screen is
 // theirs, not the browser's.
@@ -32,7 +33,7 @@ const STORE_TZ = 'Asia/Kolkata';
  * Coins and best sellers. `onGoTab(key)` switches the active Manage tab;
  * `onFind(tab, text)` opens a tab with its search box filled in.
  */
-export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9488', businessName = '', onGoTab, onFind, domain = null }) {
+export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9488', businessName = '', onGoTab, onFind, domain = null, tableAlerts = null }) {
   // The facts RESULT, not its rows: { ok, data, reason }. An empty list is a
   // real answer - this store has taken no orders - and a failed read is not an
   // answer at all. Home must never show the two the same way.
@@ -55,6 +56,7 @@ export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9
   const [shared, setShared] = useState(false);
 
   const isService = config.businessType === 'service';
+  const isRestaurant = config.businessType === 'restaurant';
   const noun = isService ? 'lead' : 'order';
   const colors = shellColors(themeColor);
 
@@ -138,6 +140,16 @@ export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9
   // its own button. Accounting rows are omitted entirely when the order feed
   // failed - an absent row is honest, a zero row is a lie.
   const attention = [];
+  // A restaurant's guests are waiting right now: they come before everything.
+  for (const a of (tableAlerts?.waiting || []).slice(0, 4)) {
+    const w = alertWords(a);
+    attention.push({ key: a.key, Icon: a.kind === 'waiter' ? BellRing : a.kind === 'bill' ? Receipt : UtensilsCrossed, color: '#b91c1c', bg: '#fee2e2', primary: true,
+      title: w.title, sub: w.detail || 'Open Tables', cta: 'Open tables', onClick: () => onGoTab?.('tables') });
+  }
+  if (tableAlerts?.unsettled > 0)
+    attention.push({ key: 'unsettled', Icon: Receipt, color: '#b45309', bg: '#fef3c7',
+      title: plural(tableAlerts.unsettled, 'unsettled table bill', 'unsettled table bills'),
+      sub: 'The guests left and the bill was never marked paid', cta: 'Check', onClick: () => onGoTab?.('tables') });
   if (accountingOk && acc.newCount > 0)
     attention.push({ key: 'new', Icon: ShoppingBag, color: '#b45309', bg: '#fef3c7', primary: true,
       title: plural(acc.newCount, `new ${noun}`, `new ${noun}s`),
@@ -145,9 +157,9 @@ export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9
       cta: isService ? 'Open leads' : 'Open orders', onClick: () => onGoTab?.('orders') });
   if (accountingOk && !isService && acc.shipping.readyToShip > 0)
     attention.push({ key: 'ship', Icon: Truck, color: '#047857', bg: '#d1fae5',
-      title: `${acc.shipping.readyToShip} ready to ship`,
-      sub: 'Book a courier or send your own delivery boy',
-      cta: 'Book courier', onClick: () => onGoTab?.('delivery') });
+      title: isRestaurant ? plural(acc.shipping.readyToShip, 'order to send', 'orders to send') : `${acc.shipping.readyToShip} ready to ship`,
+      sub: isRestaurant ? 'Send them with your delivery boy, or hand them over' : 'Book a courier or send your own delivery boy',
+      cta: isRestaurant ? 'Open orders' : 'Book courier', onClick: () => onGoTab?.(isRestaurant ? 'orders' : 'delivery') });
   if (accountingOk && acc.toCollect > 0)
     attention.push({ key: 'collect', Icon: Wallet, color: '#4338ca', bg: '#e0e7ff',
       title: `${formatINR(acc.toCollect)} to collect`,

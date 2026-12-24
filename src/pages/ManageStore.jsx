@@ -77,6 +77,9 @@ import HeroBanner, { BANNER_STYLES }                      from '../components/st
 import NewOrderToast                                       from '../components/manage/NewOrderToast';
 import { fetchOrderFacts, forgetOwnerReads } from '../utils/orderService';
 import { useNewOrders }                                    from '../hooks/useNewOrders';
+import { useTableAlerts }                                  from '../hooks/useTableAlerts';
+import { alertWords }                                      from '../utils/tableAlerts';
+import { restaurantDeliveryMode, sendsParcels }            from '../utils/dine';
 import { fetchReviewAskAuto }                              from '../utils/reviewService';
 import { useStoreDomain }                                  from '../hooks/useStoreDomain';
 import { publicStoreUrl }                                  from '../utils/storeUrls';
@@ -2003,6 +2006,10 @@ const DELIVERY_VIEWS = [
 ];
 function DeliveryTab({ slug, pin, themeColor, storeName, config, onChange, onSave, onSaveWith, saveStatus, saveError, wide = false }) {
   const [view, setView] = useState('ship');
+  const food = config.businessType === 'restaurant';
+  // A restaurant without a courier: only what to send, and the settings.
+  const parcels = sendsParcels(config);
+  const views = parcels ? DELIVERY_VIEWS : [['ship', 'To send'], ['settings', 'Settings']];
   // India Post sheet (Speed Post by uploading India Post's Excel); a change refreshes Ship.
   const [ipOpen, setIpOpen] = useState(false);
   const [shipKey, setShipKey] = useState(0);
@@ -2013,7 +2020,7 @@ function DeliveryTab({ slug, pin, themeColor, storeName, config, onChange, onSav
   const main = (
     <>
       <div className="flex gap-1 p-1 bg-gray-100 rounded-xl mb-4 overflow-x-auto scrollbar-hide" role="tablist" aria-label="Delivery">
-        {DELIVERY_VIEWS.map(([k, label]) => (
+        {views.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
             className={['flex-1 flex-shrink-0 whitespace-nowrap px-2 text-[13px] font-bold h-10 rounded-lg transition active:scale-[0.98]',
               view === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'].join(' ')}>
@@ -2021,8 +2028,9 @@ function DeliveryTab({ slug, pin, themeColor, storeName, config, onChange, onSav
           </button>
         ))}
       </div>
-      {(view === 'ship' || view === 'track') && <CourierWalletBanner slug={slug} />}
-      {view === 'ship' && (
+      {parcels && (view === 'ship' || view === 'track') && <CourierWalletBanner slug={slug} />}
+      {/* Food never goes by post. */}
+      {view === 'ship' && parcels && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 mb-4 flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[200px]">
             <p className="text-[14.5px] font-extrabold text-gray-900">Sending by Speed Post?</p>
@@ -2039,7 +2047,7 @@ function DeliveryTab({ slug, pin, themeColor, storeName, config, onChange, onSav
           onClose={(changed) => { setIpOpen(false); if (changed) setShipKey((k) => k + 1); }} />
       )}
       {view === 'ship' && (
-        <OrdersTab key={shipKey} slug={slug} pin={pin} themeColor={themeColor} storeName={config.businessName} mode="ship"
+        <OrdersTab key={shipKey} slug={slug} pin={pin} themeColor={themeColor} storeName={config.businessName} mode="ship" food={food}
                    riders={config.delivery?.riders || []} payInfo={{ upi: config.upi || '', bank: config.bank || null }}
                    store={orderStore} rto={rto} />
       )}
@@ -2057,9 +2065,9 @@ function DeliveryTab({ slug, pin, themeColor, storeName, config, onChange, onSav
     <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
       <div className="min-w-0">{main}</div>
       <div className="space-y-4 sticky top-[88px] max-h-[calc(100vh-104px)] overflow-y-auto">
-        <CouriersSummary shipping={config.shipping} riders={config.delivery?.riders} themeColor={themeColor}
+        <CouriersSummary shipping={config.shipping} riders={config.delivery?.riders} themeColor={themeColor} parcels={parcels}
                          onSettings={() => setView('settings')} />
-        <ShipUpdates slug={slug} pin={pin} themeColor={themeColor} storeName={storeName} />
+        {parcels && <ShipUpdates slug={slug} pin={pin} themeColor={themeColor} storeName={storeName} />}
       </div>
     </div>
   );
@@ -2069,16 +2077,16 @@ function DeliveryTab({ slug, pin, themeColor, storeName, config, onChange, onSav
 // books by default. A summary only: connecting and switching stay in Settings,
 // the one place couriers are set up.
 const COURIER_NAMES = { shadowfax: 'Shadowfax', delhivery: 'Delhivery' };
-function CouriersSummary({ shipping = {}, riders = [], themeColor, onSettings }) {
+function CouriersSummary({ shipping = {}, riders = [], themeColor, onSettings, parcels = true }) {
   const ship = shipping || {};
   const active = ship.courier || (ship.delhivery ? 'delhivery' : ship.shadowfax ? 'shadowfax' : null);
-  const rows = ['shadowfax', 'delhivery'].map((k) => ({ k, name: COURIER_NAMES[k], on: Boolean(ship[k]), isDefault: active === k }));
+  const rows = (parcels ? ['shadowfax', 'delhivery'] : []).map((k) => ({ k, name: COURIER_NAMES[k], on: Boolean(ship[k]), isDefault: active === k }));
   const riderCount = Array.isArray(riders) ? riders.filter((r) => r && (r.phone || r.name)).length : 0;
   const btn = pinColors(themeColor).button;
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-      <p className="text-[15px] font-extrabold text-gray-900">Your couriers</p>
-      <p className="text-[12px] text-gray-500 mb-3">The default is picked first when you book</p>
+      <p className="text-[15px] font-extrabold text-gray-900">{parcels ? 'Your couriers' : 'Who delivers'}</p>
+      <p className="text-[12px] text-gray-500 mb-3">{parcels ? 'The default is picked first when you book' : 'Send the address on WhatsApp from any order'}</p>
       <div className="space-y-2">
         {rows.map((r) => (
           <div key={r.k} className="flex items-center gap-3 rounded-xl border px-3 py-2.5"
@@ -2100,7 +2108,7 @@ function CouriersSummary({ shipping = {}, riders = [], themeColor, onSettings })
         </div>
       </div>
       <button type="button" onClick={onSettings} className="mt-3 text-[13px] font-bold" style={{ color: btn }}>
-        Connect or change in Settings →
+        {parcels ? 'Connect or change in Settings →' : 'Add or change in Settings →'}
       </button>
     </div>
   );
@@ -2121,6 +2129,12 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
   }
   const lCls = () => 'block text-xs font-semibold text-gray-700 mb-1.5';
   const dlv  = config.delivery || {};
+  // A restaurant that never chose offers takeaway and delivery (restaurantModes):
+  // the choice below must show what its page really does.
+  const food = config.businessType === 'restaurant';
+  const mode = restaurantDeliveryMode(config);
+  const [parcelsOpen, setParcelsOpen] = useState(false);
+  const parcels = sendsParcels(config) || parcelsOpen;
   const rto  = rtoSettings(config);
   const setRto = (patch) => update({ delivery: { ...dlv, rto: { ...rto, ...patch } } });
   const rtoSwitch = (key, title, desc) => {
@@ -2147,6 +2161,7 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
     <div className="space-y-5">
 
       {/* Couriers — moved here from Settings: connect, default, disconnect */}
+      {parcels && (<>
       <ShippingConnect config={config} pin={pin} themeColor={themeColor} onConfig={onChange} />
 
       {/* India Post (Speed Post): the bulk-booking sheet's sender and fixed choices */}
@@ -2173,6 +2188,7 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
           <p className="text-[11px] text-gray-400 mt-1">The empty outer box or cover you ship in. Leave blank if the product weights already include it.</p>
         </div>
       </div>
+      </>)}
 
       {/* How orders reach customers */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
@@ -2182,19 +2198,19 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
         </div>
         <div>
           <label className={lCls()}>Order Fulfilment</label>
-          <select value={dlv.mode || 'delivery'}
+          <select value={mode}
                   onChange={e => update({ delivery: { ...dlv, mode: e.target.value } })}
                   className={iCls(false)}>
             <option value="delivery">Home delivery only</option>
-            <option value="pickup">Pickup from shop only</option>
-            <option value="both">Delivery + Pickup — customer chooses</option>
+            <option value="pickup">{food ? 'Takeaway only' : 'Pickup from shop only'}</option>
+            <option value="both">{food ? 'Delivery + Takeaway — customer chooses' : 'Delivery + Pickup — customer chooses'}</option>
           </select>
         </div>
-        {(dlv.mode || 'delivery') !== 'pickup' && (
+        {mode !== 'pickup' && (
           <>
             <div>
               <label className={lCls()}>Delivery Time <span className="text-gray-400 font-normal">(shown as a badge on your page)</span></label>
-              <input type="text" placeholder="e.g. 60–90 min · same day · 2–3 days"
+              <input type="text" placeholder={food ? 'e.g. 30–45 min' : 'e.g. 60–90 min · same day · 2–3 days'}
                      value={dlv.eta || ''}
                      onChange={e => update({ delivery: { ...dlv, eta: e.target.value } })}
                      className={iCls(false)} />
@@ -2212,11 +2228,11 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
       </div>
 
       {/* Charges */}
-      {(dlv.mode || 'delivery') !== 'pickup' && (
+      {mode !== 'pickup' && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
           <div>
             <h3 className="text-sm font-extrabold text-gray-900">₹ Delivery charges</h3>
-            <p className="text-xs text-gray-400 mt-0.5">Added to the order total automatically. Pickup orders are never charged.</p>
+            <p className="text-xs text-gray-400 mt-0.5">Added to the order total automatically. {food ? 'Takeaway' : 'Pickup'} orders are never charged.</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -2255,9 +2271,9 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
                    value={config.cart?.packagingCharge ?? ''}
                    onChange={e => update({ cart: { ...config.cart, packagingCharge: Number(e.target.value) || 0 } })}
                    className={iCls(false)} />
-            <p className="mt-1 text-[11px] text-gray-400">Added to every order, incl. pickup.</p>
+            <p className="mt-1 text-[11px] text-gray-400">Added to every order, incl. {food ? 'takeaway' : 'pickup'}.</p>
           </div>
-          {(dlv.mode || 'delivery') !== 'pickup' && (
+          {mode !== 'pickup' && (
             <div>
               <label className={lCls()}>COD fee (₹)</label>
               <input type="number" inputMode="numeric" min={0} placeholder="0"
@@ -2289,7 +2305,7 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
                    value={config.cart?.packagingCost ?? ''}
                    onChange={e => update({ cart: { ...config.cart, packagingCost: Number(e.target.value) || 0 } })}
                    className={iCls(false)} />
-            <p className="mt-1 text-[11px] text-gray-400">Box, bag, tape, filler — a rough average is fine.</p>
+            <p className="mt-1 text-[11px] text-gray-400">{food ? 'Containers, bags, cutlery' : 'Box, bag, tape, filler'} — a rough average is fine.</p>
           </div>
           <div>
             <label className={lCls()}>Delivery cost / order (₹)</label>
@@ -2297,7 +2313,7 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
                    value={config.cart?.deliveryCost ?? ''}
                    onChange={e => update({ cart: { ...config.cart, deliveryCost: Number(e.target.value) || 0 } })}
                    className={iCls(false)} />
-            <p className="mt-1 text-[11px] text-gray-400">Your average courier / rider charge. Orders booked through PocketLink use the <b>exact</b> charge automatically.</p>
+            <p className="mt-1 text-[11px] text-gray-400">{parcels ? <>Your average courier / rider charge. Orders booked through PocketLink use the <b>exact</b> charge automatically.</> : 'What one delivery costs you: the rider and petrol.'}</p>
           </div>
         </div>
       </div>
@@ -2337,7 +2353,7 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
       </div>
 
       {/* RTO protection — risky cash-on-delivery orders are flagged on Ship */}
-      {(dlv.mode || 'delivery') !== 'pickup' && (
+      {parcels && mode !== 'pickup' && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2">
           <div>
             <h3 className="text-sm font-extrabold text-gray-900">🛡 RTO protection</h3>
@@ -2361,6 +2377,13 @@ function ManageDelivery({ config, pin, onChange, onSave, saveStatus, saveError }
             </p>
           </div>
         </div>
+      )}
+
+      {!parcels && (
+        <button type="button" onClick={() => { setParcelsOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          className="w-full py-3 text-[13px] font-semibold text-gray-600 underline underline-offset-2">
+          Do you also send parcels, like sweets or pickles? Connect a courier
+        </button>
       )}
 
       <SaveBar status={saveStatus} error={saveError} onSave={handleSave} dirty={dirty} themeColor={themeColor} />
@@ -3171,7 +3194,7 @@ function useIsDesktop() {
 }
 
 // Sections a link may open with ?tab= (alerts, the app icon's shortcuts).
-const LINKABLE_TABS = new Set(['home', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers']);
+const LINKABLE_TABS = new Set(['home', 'tables', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers']);
 function initialTab() {
   try {
     const want = new URLSearchParams(window.location.search).get('tab');
@@ -3239,6 +3262,16 @@ export default function ManageStore() {
   // Offers → a coupon's Send: open Customers with the code filled into the offer message.
   const sendOffer = useCallback((seed) => { goTab('customers'); setOfferSeed(seed); }, [goTab]);
 
+  // Restaurants: a table calls a waiter, wants the bill, or orders. Rings on
+  // every section, not only on Tables (src/hooks/useTableAlerts.js).
+  const [tableToast, setTableToast] = useState(null);   // one alert, as dine_alerts gives it
+  const handleTableAlerts = useCallback((fresh) => {
+    if (tabRef.current !== 'tables') setTableToast(fresh[0]);
+  }, []);
+  const tableAlerts = useTableAlerts({
+    slug: businessSlug, pin: storePin, enabled: pinVerified && config?.businessType === 'restaurant', onFresh: handleTableAlerts,
+  });
+
   const { newCount, markSeen } = useNewOrders({
     slug: businessSlug, pin: storePin, enabled: pinVerified, onArrive: handleOrderArrive,
   });
@@ -3293,6 +3326,16 @@ export default function ManageStore() {
   useEffect(() => {
     if (tab === 'orders') { markSeen(); setToast(null); }
   }, [tab, newCount, markSeen]);
+
+  // A table's pop-up goes when Tables opens or somebody answered; a plain new
+  // order goes by itself.
+  const answered = Boolean(tableToast?.kind) && !tableAlerts.waiting.some((a) => a.key === tableToast.key);
+  if (tableToast && (tab === 'tables' || answered)) setTableToast(null);
+  useEffect(() => {
+    if (!tableToast || tableToast.kind) return undefined;
+    const id = setTimeout(() => setTableToast(null), 8000);
+    return () => clearTimeout(id);
+  }, [tableToast]);
 
   // Auto-dismiss the toast after 6s.
   useEffect(() => {
@@ -3515,7 +3558,7 @@ export default function ManageStore() {
 
   // ── The frame: side menu, top bars, search, bell, "More" ───────────────────
   const colors    = shellColors(themeColor);
-  const badges    = { orders: newCount, reviews: reviewToAsk };
+  const badges    = { orders: newCount, reviews: reviewToAsk, tables: tableAlerts.waiting.length };
   const viewHref  = publicStoreUrl(businessSlug, {}, liveDomain, window.location.origin);
   const address   = liveDomain || `pocketlink.store/${businessSlug}`;
   // The plan ladder: once a plan has ended (grace, limited, paused) the card says so.
@@ -3557,14 +3600,14 @@ export default function ManageStore() {
   };
   const bell = (variant) => (
     <AlertsBell newCount={newCount} arrivals={arrivals} noun={ordersNoun} variant={variant}
-                onOpenOrders={() => goTab('orders')} />
+                onOpenOrders={() => goTab('orders')} tables={tableAlerts.waiting} onOpenTables={() => goTab('tables')} />
   );
 
   return (
     <div className="min-h-screen bg-[#f5f6f5] lg:pl-64">
 
       {/* ── Top bars: computer (search, bell, share, view) and phone ────────── */}
-      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService })}
+      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant })}
         search={<GlobalSearch {...searchProps} />} bell={bell('bar')}
         onShare={shareStore} shared={shared} viewHref={viewHref} colors={colors} />
       {tab !== 'more' && (
@@ -3611,22 +3654,23 @@ export default function ManageStore() {
           <div className="animate-pl-fade-up">
             {storePin && (
               <SetupCard slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
-                         isService={isService} onOpen={() => goTab('setup')} />
+                         isService={isService} isRestaurant={isRestaurant} onOpen={() => goTab('setup')} />
             )}
             <AppInstallCard slug={businessSlug} themeColor={themeColor} />
             {storePin && <AlertsCard slug={businessSlug} pin={storePin} themeColor={themeColor} />}
             <OverviewTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
-                         businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} />
+                         businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} tableAlerts={tableAlerts} />
           </div>
         ) : tab === 'setup' ? (
           <div className="animate-pl-fade-up">
-            <SetupTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} isService={isService}
+            <SetupTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} isService={isService} isRestaurant={isRestaurant}
                       onConfig={handleChange} onSaveWith={saveWith} saveStatus={saveStatus}
                       liveHost={liveDomain} onGoTab={goTab} />
           </div>
         ) : tab === 'tables' && isRestaurant ? (
           <div className="animate-pl-fade-up">
-            <TablesTab slug={businessSlug} pin={storePin} themeColor={themeColor} config={config} wide={isDesktop} />
+            <TablesTab slug={businessSlug} pin={storePin} themeColor={themeColor} config={config} wide={isDesktop}
+                       onAnswered={tableAlerts.refresh} onSaveWith={saveWith} saveStatus={saveStatus} />
           </div>
         ) : tab === 'assistant' ? (
           <div className="animate-pl-fade-up">
@@ -3638,7 +3682,7 @@ export default function ManageStore() {
                        mode={isService ? 'leads' : 'orders'} riders={config.delivery?.riders || []}
                        payInfo={{ upi: config.upi || '', bank: config.bank || null }}
                        store={orderStoreOf(config, businessSlug)} rto={rtoSettings(config)}
-                       searchSeed={seedFor('orders')} wide={isDesktop} />
+                       searchSeed={seedFor('orders')} wide={isDesktop} food={isRestaurant} kitchen={tableAlerts.kitchen} />
           </div>
         ) : tab === 'payments' ? (
           <div className="animate-pl-fade-up">
@@ -3774,10 +3818,10 @@ export default function ManageStore() {
         <div className="max-w-lg mx-auto px-1.5 flex">
           {bottomTabs.map(({ key, label, Icon }) => {
             const active = tab === key;
-            const badge  = key === 'orders' ? newCount : 0;
+            const badge  = key === 'orders' ? newCount : key === 'tables' ? tableAlerts.waiting.length : 0;
             return (
               <button key={key} type="button" onClick={() => goTab(key)}
-                aria-label={badge > 0 ? `${label}, ${badge} new` : label} aria-current={active ? 'page' : undefined}
+                aria-label={badge > 0 ? `${label}, ${badge} ${key === 'tables' ? 'waiting' : 'new'}` : label} aria-current={active ? 'page' : undefined}
                 className="flex-1 flex flex-col items-center gap-0.5 py-2 active:scale-95 transition-transform"
                 style={{ color: active ? themeColor : '#9ca3af' }}>
                 <span className="relative">
@@ -3804,9 +3848,18 @@ export default function ManageStore() {
         </div>
       </nav>
 
+      {/* A table waiting for somebody comes before a new online order. */}
+      {tableToast && (
+        <NewOrderToast
+          key={tableToast.key} words={alertWords(tableToast)} themeColor={themeColor}
+          onView={() => goTab('tables')}
+          onClose={() => setTableToast(null)}
+        />
+      )}
+
       {/* New-order pop-up — appears on arrival when you're not on Orders; tapping
           it (or opening Orders) clears the badge via the tab effect above. */}
-      {toast && (
+      {toast && !tableToast && (
         <NewOrderToast
           order={toast} count={toast.count} themeColor={themeColor}
           onView={() => goTab('orders')}

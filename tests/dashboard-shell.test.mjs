@@ -98,7 +98,7 @@ test('the dashboard uses the new frame and drops the slide-out drawer', () => {
   assert.match(MANAGE, /const lock {6}= \(\) => \{ forgetOwnerReads\(\); setPinVerified\(false\); setStorePin\(''\);/);
   // The new-order count still drives the red Orders badge, now through the bell too.
   // Reviews also carries a number: delivered orders nobody has asked (2026-11-16).
-  assert.match(MANAGE, /const badges {4}= \{ orders: newCount, reviews: reviewToAsk \}/);
+  assert.match(MANAGE, /const badges {4}= \{ orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length \}/);
   assert.match(MANAGE, /<AlertsBell newCount=\{newCount\}/);
 });
 
@@ -121,7 +121,7 @@ test('menu and tiles: red count only on Orders, Lock & exit, plan, labelled butt
   assert.match(SIDEBAR, /Lock &amp; exit/);
   assert.match(MORE, /Lock &amp; exit/);
   assert.match(MORE, /Understand & set up/);
-  assert.match(BELL, /aria-label=\{newCount > 0 \? `Alerts, \$\{newCount\} new \$\{nouns\}` : 'Alerts'\}/);
+  assert.match(BELL, /aria-label=\{\['Alerts', \.\.\.spoken\]\.join\(', '\)\}/);
 });
 
 test('no green trial strip across the top: a running trial shows on the plan card, which leads to the plans', () => {

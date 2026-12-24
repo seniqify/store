@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Smartphone, Monitor, Loader2 } from 'lucide-react';
-import { ALERT_KINDS, alertSettings, listOwnerDevices, removeOwnerDevice, sendTestAlert, addOwnerDevice } from '../../pwa/alertsService.js';
+import { alertKindsFor, alertSettings, listOwnerDevices, removeOwnerDevice, sendTestAlert, addOwnerDevice } from '../../pwa/alertsService.js';
 import { pushSupported, pushPermission, enablePush, currentSubscription } from '../../pwa/pwa.js';
 
 /**
@@ -102,7 +102,7 @@ export default function NotificationSettings({ config, pin, themeColor = '#0d948
         </div>
         <p className="text-[13px] font-bold text-gray-600 pt-1">What rings</p>
         <ul className="list-none m-0 p-0 divide-y divide-gray-100">
-          {ALERT_KINDS.map((k) => (
+          {alertKindsFor(config).map((k) => (
             <li key={k.key} className="flex items-center gap-3 min-h-[54px]">
               <span className="flex-1 min-w-0">
                 <span className="block text-sm font-semibold text-gray-900">{k.name}</span>

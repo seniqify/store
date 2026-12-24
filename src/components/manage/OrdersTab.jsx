@@ -24,6 +24,7 @@ import { createReviewInvite } from '../../utils/reviewService';
 import { reviewLink, reviewInviteMessage } from '../../utils/reviewShape';
 import {
   STAGE_TABS, orderStage, stageTab, tabCounts, orderSteps, nextStep, needsCallFirst, courierProgress, paymentChip,
+  withKitchen, foodPill, foodSteps, isPickup, isTableBill, FOOD_TAB_LABEL,
 } from '../../utils/orderCard';
 import { BUCKET_META, courierInfo, classifyBucket } from '../../utils/deliveryStatus';
 import { openPendingTab, showPdfIn, showLinkIn, closeTab } from '../../utils/openPdf';
@@ -99,7 +100,7 @@ const NO_RIDERS = [];
 const NO_PAY_INFO = {};
 const NO_STORE = {};
 
-export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false }) {
+export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null }) {
   const leads   = mode === 'leads';
   // Delivery → Ship: the same cards, only the orders still to send.
   const shipOnly = mode === 'ship';
@@ -109,7 +110,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
 
   // null = loading. Opening the tab shows the orders another tab already read
   // (only if nothing changed since), then refreshes them.
-  const [orders,     setOrders]     = useState(() => {
+  const [loaded,     setOrders]     = useState(() => {
     const seen = peekOrders(slug, { includeAbandoned: true });
     return seen ? listableRows(seen) : null;
   });
@@ -133,6 +134,9 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   const [more,       setMore]       = useState({ view: '', n: LIST_PAGE_SIZE });
   const dateRef = useRef(null);
 
+  // A restaurant's list carries the kitchen screen's progress on each order.
+  const marks = food && kitchen ? JSON.stringify(kitchen) : '';
+  const orders = useMemo(() => (loaded && marks ? withKitchen(loaded, JSON.parse(marks)) : loaded), [loaded, marks]);
   const [refreshing, setRefreshing] = useState(false);
   // The list holds the last 30 days (never fewer than the newest 500). Older
   // orders are in the Sales statement, or here after "Show older orders".
@@ -143,10 +147,10 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   // The rows on screen, for the silent poll to keep older orders from instead
   // of re-reading the whole history every 20 seconds.
   const shownRef = useRef({ rows: null, partial: false });
-  useEffect(() => { shownRef.current = { rows: orders, partial: listPartial }; }, [orders, listPartial]);
+  useEffect(() => { shownRef.current = { rows: loaded, partial: listPartial }; }, [loaded, listPartial]);
   // The clock, read once when rows land rather than during render, so "Today"
   // does not quietly change meaning between two renders of the same list.
-  const [loadedAt,   setLoadedAt]   = useState(() => (orders ? Date.now() : null));
+  const [loadedAt,   setLoadedAt]   = useState(() => (loaded ? Date.now() : null));
 
   // Initial load shows the skeleton; refresh() updates in place (no flash) so it
   // can run silently on a timer / focus without disrupting the list.
@@ -331,7 +335,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
                 storeName={storeName} onStatus={changeStatus} onPaid={markPaid} leads riders={riders} payInfo={payInfo} store={store} />
     : <OrderCard key={o.id} o={o} busy={busy} themeColor={themeColor} slug={slug} pin={pin} now={loadedAt}
                  storeName={storeName} onStatus={changeStatus} onPaid={markPaid} riders={riders} payInfo={payInfo} store={store}
-                 risk={risks.get(o.id)} rto={rto} onChanged={refresh} />);
+                 risk={food && !connectedCouriers(store).length ? null : risks.get(o.id)} rto={rto} onChanged={refresh} food={food} />);
   // The list grouped by the shop's own day, newest first (rows are already in order).
   const dayGroups = [];
   for (const o of wide ? pageRows : []) {
@@ -365,12 +369,12 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
             {leads
               ? <MessageCircle size={18} style={{ color: themeColor }} />
               : <ShoppingBag size={18} style={{ color: themeColor }} />}
-            {leads ? 'Leads' : shipOnly ? 'To ship' : 'Orders'}
+            {leads ? 'Leads' : shipOnly ? (food ? 'To send' : 'To ship') : 'Orders'}
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
             {orders.length === 0 ? `No ${noun}s yet`
               : leads ? `${orders.length} total · ${counts.new || 0} new`
-              : `${stages.to_ship} to ship · ${stages.on_the_way} on the way`}
+              : `${stages.to_ship} to ${food ? 'send' : 'ship'} · ${stages.on_the_way} on the way`}
           </p>
           {loadingOlder && (
             <p className="text-[11px] text-gray-500 mt-1">Showing your newest {noun}s. Loading older ones…</p>
@@ -496,7 +500,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
                       'flex-shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition',
                       active ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300',
                     ].join(' ')}>
-                    {label}{n > 0 && <span className={active ? 'opacity-70' : 'text-gray-400'}> · {n}</span>}
+                    {(food && FOOD_TAB_LABEL[key]) || label}{n > 0 && <span className={active ? 'opacity-70' : 'text-gray-400'}> · {n}</span>}
                   </button>
                 );
               })}
@@ -537,6 +541,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
             <MessageCircle size={12} className="text-emerald-500 flex-shrink-0" />
             {leads
               ? 'Status buttons just update the lead. Tap “Send update” to WhatsApp the customer a ready-made note — only when you want.'
+              : food ? 'Orders follow the kitchen screen: Cooking, Ready, then out for delivery. Table bills appear here once they are paid.'
               : 'Orders move by themselves: the buyer confirms on WhatsApp, the courier updates delivery, and delivered cash-on-delivery turns Paid.'}
           </p>
 
@@ -552,7 +557,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
                     </div>
                     {g.rows.map((o) => (
                       <OrderRow key={o.id} o={o} active={selected?.id === o.id} themeColor={themeColor}
-                                leads={leads} STATUS={STATUS} onPick={() => setSelectedId(o.id)} />
+                                leads={leads} food={food} STATUS={STATUS} onPick={() => setSelectedId(o.id)} />
                     ))}
                   </div>
                 ))}
@@ -580,7 +585,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
               <p className="text-center text-sm text-gray-400 py-8">
                 {leads
                   ? <>No {filter === 'all' ? '' : `${STATUS[filter]?.label.toLowerCase()} `}{noun}s</>
-                  : filter === 'to_ship' ? <>Nothing to ship</>
+                  : filter === 'to_ship' ? <>Nothing to {food ? 'send' : 'ship'}</>
                   : <>No {filter === 'all' ? '' : `${(STAGE_TABS.find((t) => t.key === filter)?.label || '').toLowerCase()} `}orders</>}
                 {dateFilter === 'all' ? '' : dateFilter === 'today' ? ' today' : dateFilter === 'yesterday' ? ' yesterday' : ` on ${prettyDate(dateFilter)}`}.
               </p>
@@ -616,9 +621,16 @@ const ROW_STAGE = {
   returned:   { label: 'Returned',   color: '#b91c1c', bg: '#fee2e2' },
   cancelled:  { label: 'Cancelled',  color: '#4b5563', bg: '#f3f4f6' },
 };
+// A restaurant's order while the kitchen has it (foodPill).
+const FOOD_LOOK = {
+  to_send: { color: '#1d4ed8', bg: '#dbeafe', cls: 'bg-blue-50 text-blue-700' },
+  cooking: { color: '#b45309', bg: '#fef3c7', cls: 'bg-amber-50 text-amber-800' },
+  ready:   { color: '#6d28d9', bg: '#ede9fe', cls: 'bg-violet-50 text-violet-800' },
+  served:  { color: '#047857', bg: '#d1fae5', cls: 'bg-emerald-50 text-emerald-700' },
+};
 const PAY_TONE = { paid: 'text-emerald-700', due: 'text-amber-700', bad: 'text-red-700', muted: 'text-gray-500' };
 
-const OrderRow = memo(function OrderRow({ o, active, themeColor, leads, STATUS, onPick }) {
+const OrderRow = memo(function OrderRow({ o, active, themeColor, leads, food, STATUS, onPick }) {
   let st;
   if (leads) {
     const s = STATUS[o.status] || STATUS.new;
@@ -627,6 +639,8 @@ const OrderRow = memo(function OrderRow({ o, active, themeColor, leads, STATUS, 
     const stage = orderStage(o);
     const key = o.status === 'new' && stage === 'to_ship' ? 'new' : stage === 'not_paid' ? 'not_paid' : stageTab(stage);
     st = ROW_STAGE[key] || ROW_STAGE.to_ship;
+    const fp = food ? foodPill(o) : null;
+    if (fp && key !== 'new') st = { ...FOOD_LOOK[fp.key], label: fp.label };
   }
   const pay = paymentChip(o);
   const payShort = pay.tone === 'paid' ? 'Paid' : pay.text.startsWith('COD') ? 'COD' : pay.text;
@@ -1259,7 +1273,7 @@ const NEXT_HINT = {
 // The order card: one next step (founder-approved mockup, 2026-10-05). Where the
 // order stands is read from what happened (src/utils/orderCard.js); the shop is
 // shown a button only when there is something for it to do.
-const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, storeName, onStatus, onPaid, riders = [], payInfo = {}, store = {}, now, risk, rto = RTO_DEFAULTS, onChanged }) {
+const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, storeName, onStatus, onPaid, riders = [], payInfo = {}, store = {}, now, risk, rto = RTO_DEFAULTS, onChanged, food = false }) {
   const phone = (o.customer_phone || '').replace(/\D/g, '');
   const firstName = String(o.customer_name || '').trim().split(/\s+/)[0] || 'the customer';
   const [moreOpen, setMoreOpen] = useState(false);
@@ -1272,8 +1286,9 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
   const ship = useShipment(o, slug, pin, o.courier || store.shipping?.courier);
   const live = { ...o, awb: ship.awb, shipment_status: ship.status, courier: ship.bookedWith || o.courier };
   const stage = orderStage(live);
-  const pickupOrder = /pickup/i.test(o.destination || '');
-  const courierConnected = Boolean(store.shipping?.delhivery || store.shipping?.shadowfax) && Boolean(o.destination) && !pickupOrder;
+  // A restaurant's "🥡 Takeaway" is a pickup too: the counter hands it over.
+  const pickupOrder = isPickup(o);
+  const courierConnected = Boolean(store.shipping?.delhivery || store.shipping?.shadowfax) && Boolean(o.destination) && !pickupOrder && !(food && isTableBill(o));
   const isCod = String(o.payment_method || '').toLowerCase() === 'cod';
   const totalStr = `₹${Number(o.total).toLocaleString('en-IN')}`;
   // Advance payment: what is left to collect is the total less an advance paid.
@@ -1296,8 +1311,9 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
     ? { label: BUCKET_META[prog.bucket]?.label || 'On the way', cls: BUCKET_META[prog.bucket]?.chip || 'bg-blue-50 text-blue-700' }
     : stage === 'not_paid' && adv === 'waiting' ? { label: 'Waiting for advance', cls: 'bg-amber-50 text-amber-800' }
     : STAGE_PILL[stage];
+  const kitchenPill = food ? foodPill(live) : null;
   const pay = paymentChip(live);
-  const steps = orderSteps(live, (iso) => (iso ? timeAgo(iso) : ''));
+  const steps = (food ? foodSteps : orderSteps)(live, (iso) => (iso ? timeAgo(iso) : ''));
   const nowColor = stage === 'not_paid' ? '#be123c' : callFirst || (stage === 'to_ship' && steps[1].state === 'now') ? '#d97706' : themeColor;
   const pnl = orderProfit(o, store);   // this one order only
   const facts = [
@@ -1494,8 +1510,8 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
 
       {/* Where it stands, and what is already known */}
       <div className="flex flex-wrap gap-1.5 px-4 pt-2.5">
-        <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full ${pill.cls}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-current" /> {pill.label}
+        <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full ${kitchenPill ? FOOD_LOOK[kitchenPill.key].cls : pill.cls}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-current" /> {kitchenPill ? kitchenPill.label : pill.label}
         </span>
         {facts.map((f) => (
           <span key={f} className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-full bg-emerald-50 text-emerald-700">
@@ -1506,7 +1522,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
 
       {/* Progress: filled in by what happened, never by a button */}
       {stage !== 'cancelled' && (
-        <ol className="grid grid-cols-4 px-4 pt-3.5" aria-label="Order progress">
+        <ol className={`grid ${steps.length === 3 ? 'grid-cols-3' : 'grid-cols-4'} px-4 pt-3.5`} aria-label="Order progress">
           {steps.map((s, i) => {
             const nxt = steps[i + 1];
             const ring = s.state === 'done' ? themeColor : s.state === 'now' ? nowColor : s.state === 'stop' ? '#9ca3af' : '#d1d5db';
@@ -1575,7 +1591,9 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
           {o.prepay_discount > 0 && <p className="text-[11.5px] text-rose-700">₹{Number(o.prepay_discount).toLocaleString('en-IN')} off offered to pay online.</p>}
           {holdBooking && <p className="text-[11.5px] text-rose-700">Hold is on: Book courier asks before shipping it.</p>}
         </div>
-      ) : callFirst && alert('amber', 'Not confirmed on WhatsApp yet. Unconfirmed cash-on-delivery orders are often refused at the door — call before you ship.')}
+      ) : callFirst && alert('amber', food
+        ? 'Not confirmed on WhatsApp yet. Call before the food goes out.'
+        : 'Not confirmed on WhatsApp yet. Unconfirmed cash-on-delivery orders are often refused at the door — call before you ship.')}
       {confirmSelfHref && (
         <div className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2" role="note">
           <p className="text-[12.5px] text-amber-900 leading-snug">

@@ -6,7 +6,7 @@ import { Check, ListChecks } from 'lucide-react';
 import { getStoreBilling } from '../../utils/billingService';
 import { setupProgress, showSetupCard, readHiddenAt, hideSetupCard } from '../../utils/shopSetup';
 
-export default function SetupCard({ slug, pin, config, themeColor, isService = false, onOpen }) {
+export default function SetupCard({ slug, pin, config, themeColor, isService = false, isRestaurant = false, onOpen }) {
   const [billing, setBilling] = useState(null);
   const [hiddenAt, setHiddenAt] = useState(() => readHiddenAt(slug));
 
@@ -17,7 +17,7 @@ export default function SetupCard({ slug, pin, config, themeColor, isService = f
   }, [slug, pin]);
 
   if (!showSetupCard(billing, hiddenAt)) return null;
-  const prog = setupProgress(config, billing, { isService });
+  const prog = setupProgress(config, billing, { isService, isRestaurant });
   const left = prog.total - prog.done;
 
   return (

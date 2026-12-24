@@ -7,7 +7,7 @@ import FoodMark from '../product/FoodMark';
 import HeroBanner from '../store/HeroBanner';
 import { shopInitial, isImageSrc } from '../../utils/pinGate';
 import { resolveSelection, variantExtrasOf, hasAnyOptions } from '../../utils/variants';
-import { inr, menuSections, dishAvailable, cartTotals } from '../../utils/dine';
+import { inr, menuSections, dishAvailable, cartTotals, waiterButton, waiterState } from '../../utils/dine';
 import { addLine, dropLast } from '../../utils/dineCart';
 import { dineCall } from '../../utils/dineService';
 import {
@@ -60,6 +60,7 @@ export function LangScreen({ config, colors, langs, lang, place, onPick }) {
 // ── Welcome ──────────────────────────────────────────────────────────────────
 export function HomeScreen({ slug, code, config, data, colors, brand, t, lang, many, popular, cart, go, openDish, liveSession, paidSession, setData }) {
   const [busy, setBusy] = useState(false);
+  const waiter = waiterButton(waiterState(data), t);
   const call = async () => {
     setBusy(true);
     try { setData(await dineCall(slug, code, 'waiter')); } catch { /* the button stays */ } finally { setBusy(false); }
@@ -106,9 +107,9 @@ export function HomeScreen({ slug, code, config, data, colors, brand, t, lang, m
             </button>
           </div>
         )}
-        <button type="button" onClick={call} disabled={busy} aria-pressed={Boolean(data.waiterCalled)}
-          className={`w-full min-h-[54px] rounded-[18px] border-[1.5px] text-lg font-semibold flex items-center justify-center gap-2.5 ${data.waiterCalled ? 'border-emerald-700 bg-emerald-50 text-emerald-900' : 'border-gray-300 bg-white text-gray-900'}`}>
-          <BellRing size={20} /> {data.waiterCalled ? t.waiterOn : t.callWaiter}
+        <button type="button" onClick={call} disabled={busy || waiterState(data) === 'sent'} aria-pressed={waiter.on}
+          className={`w-full min-h-[54px] rounded-[18px] border-[1.5px] text-lg font-semibold flex items-center justify-center gap-2.5 ${waiter.on ? 'border-emerald-700 bg-emerald-50 text-emerald-900' : 'border-gray-300 bg-white text-gray-900'}`}>
+          {waiter.on ? <Check size={20} /> : <BellRing size={20} />} <span aria-live="polite">{waiter.label}</span>
         </button>
       </div>
 

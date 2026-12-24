@@ -58,7 +58,7 @@ test('the order page knows what is due, never why', () => {
   assert.doesNotMatch(tok, /advance_reasons/);
   const page = read('src/pages/OrderTracking.jsx');
   assert.match(page, /payOnline\(\{ slug: data\?\.store\?\.slug, confirmToken: token, purpose: 'advance',/);
-  assert.match(page, /\{!o\.confirmedAt && !o\.advanceDue && !cancelled && !delivered && \(/, 'an advance order is confirmed by paying, never by Confirm');
+  assert.match(page, /\{!o\.confirmedAt && !o\.advanceDue && !cancelled && !delivered && !started && !unpaid && \(/, 'an advance order is confirmed by paying, never by Confirm');
 });
 
 test('the reminder: once, 30 minutes after it was asked, only where it can be paid; free', () => {

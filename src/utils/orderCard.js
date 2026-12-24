@@ -174,3 +174,60 @@ export function paymentChip(o) {
   if (isCod(o)) return { tone: 'due', text: `COD · collect ${amount}` };
   return { tone: 'due', text: 'Unpaid' };
 }
+
+// ── Restaurants (24 December 2026) ───────────────────────────────────────────
+// Food is not a parcel. The same rows and stages, in a restaurant's words, with
+// the kitchen screen's own progress (dine_alerts: { orderId: 'cooking' | … }).
+
+/** The customer collects it: "🥡 Takeaway" (restaurants) or "🏪 Pickup". */
+export const isPickup = (o) => /takeaway|pickup/i.test(String(o?.destination || ''));
+/** A table's or a room's bill, written when it was paid ("Table 5 · Dine-in"). */
+export const isTableBill = (o) => /^(table|room) .+ · (dine-in|room service)$/i.test(String(o?.destination || ''));
+
+/**
+ * The list with the kitchen's progress on each order (`kitchen`). An order the
+ * kitchen gave to the delivery boy is on the way at once, without waiting for
+ * the list's own next refresh.
+ */
+export function withKitchen(rows, marks) {
+  if (!marks || !Array.isArray(rows)) return rows || [];
+  return rows.map((o) => {
+    const k = marks[o.id];
+    if (!k) return o;
+    const sent = k === 'served' && !o.awb && !isPickup(o) && ['new', 'confirmed'].includes(o.status);
+    const taken = o.status === 'new' && k !== 'new';
+    return { ...o, kitchen: k, status: sent ? 'dispatched' : taken ? 'confirmed' : o.status };
+  });
+}
+
+export const FOOD_TAB_LABEL = Object.freeze({ to_ship: 'To send' });
+
+/** The status pill of a restaurant's order, or null for the usual one. */
+export function foodPill(o) {
+  if (isTableBill(o)) return orderStage(o) === 'delivered' ? { key: 'served', label: 'Served' } : null;
+  if (orderStage(o) !== 'to_ship') return null;
+  if (o.kitchen === 'cooking') return { key: 'cooking', label: 'Cooking' };
+  if (o.kitchen === 'ready' || o.kitchen === 'served') return { key: 'ready', label: isPickup(o) ? 'Ready at the counter' : 'Ready to send' };
+  return { key: 'to_send', label: 'In the kitchen' };
+}
+
+/** Progress of a restaurant's order: ordered, confirmed, cooked, handed over. */
+export function foodSteps(o, ago = () => '') {
+  const [ordered, confirmed] = orderSteps(o, ago);
+  const stage = orderStage(o);
+  if (isTableBill(o)) {
+    return [ordered, { key: 'served', label: 'Served', state: 'done', sub: '' },
+      { key: 'paid', label: 'Paid', state: o?.paid ? 'done' : 'now', sub: o?.paid ? ago(o?.paid_at) : 'not yet' }];
+  }
+  const sent = stage === 'with_rider' || stage === 'courier';
+  const over = stage === 'delivered' || stage === 'returned';
+  const cooked = sent || over || o?.kitchen === 'ready' || o?.kitchen === 'served';
+  const pickup = isPickup(o);
+  return [ordered, confirmed,
+    { key: 'kitchen', label: o?.kitchen === 'cooking' && !cooked ? 'Cooking' : cooked ? 'Cooked' : 'Kitchen',
+      state: cooked ? 'done' : confirmed.state === 'done' ? 'now' : 'pending', sub: cooked && !sent && !over ? 'ready' : '' },
+    stage === 'returned' ? { key: 'delivered', label: 'Came back', state: 'stop', sub: '' }
+      : { key: 'delivered', label: pickup ? 'Picked up' : 'Delivered',
+          state: over ? 'done' : sent || (pickup && cooked) ? 'now' : 'pending',
+          sub: over ? ago(o?.delivered_at) : sent ? 'on the way' : pickup && cooked ? 'at the counter' : '' }];
+}

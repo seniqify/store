@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChefHat, Copy, Check, ExternalLink } from 'lucide-react';
 import { pinColors } from '../../utils/pinGate';
+import { restaurantModes } from '../../utils/dine';
 import { dineBoard, dineSettingsSave } from '../../utils/dineService';
 
 const FIELDS = ['firstOrder', 'gstOn', 'gstRate', 'gstin', 'fssai', 'tipOn', 'googleReviewUrl', 'instagram', 'wifiName', 'wifiPass'];
@@ -34,7 +35,7 @@ function Field({ id, label, hint, ...rest }) {
   );
 }
 
-export default function DineSettings({ slug, pin, themeColor, board, onBack }) {
+export default function DineSettings({ slug, pin, themeColor, board, config = {}, onSaveWith, saveStatus, onBack }) {
   const colors = pinColors(themeColor);
   const [f, setF] = useState(() => pick(board?.settings));
   const [pinSet, setPinSet] = useState(Boolean(board?.settings?.kitchenPinSet));
@@ -105,6 +106,15 @@ export default function DineSettings({ slug, pin, themeColor, board, onBack }) {
         <Switch on={f.tipOn} onChange={(v) => set('tipOn', v)} label="Ask guests for an optional tip"
           sub="A service charge cannot be added by default under consumer rules, so guests choose a tip when they pay from the phone." />
       </div>
+
+      {/* A cloud kitchen or tiffin service never shows dine-in: nothing to switch. */}
+      {onSaveWith && restaurantModes({ ...config, dineIn: true }).includes('dinein') && (
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
+          <p className="text-sm font-extrabold text-gray-900">On your main page</p>
+          <Switch on={config.dineIn !== false} onChange={(v) => { if (saveStatus !== 'saving') onSaveWith({ dineIn: v }); }} label="Show Dine-in"
+            sub="Next to Takeaway and Delivery. It shows the menu and tells guests to tap the card on their table. Saves at once." />
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
         <p className="text-sm font-extrabold text-gray-900">On the table page</p>
