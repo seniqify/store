@@ -25,6 +25,7 @@ import { classifyOrder, paymentState, shipmentState, isShippedOrDelivered, dayKe
 import {
   orderEconomics, productsByName, expenseOccurrences, daysInMonth, shiftMonth, CATEGORY_LABEL, HISAAB_TZ,
 } from './hisaabMetrics.js';
+import { isPickup, isTableBill, orderKind, tablePaidBy } from './orderKind.js';
 import { advancePaidPaise, advanceRefundedPaise, advanceKeptPaise } from './advanceMoney.js';
 
 const paise = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
@@ -43,9 +44,26 @@ export const PAY_FILTERS = Object.freeze([
   { key: 'prepaid', label: 'Online & UPI' },
 ]);
 
+/** The same choice for a restaurant: by where the order was eaten or taken. */
+export const KIND_FILTERS = Object.freeze([
+  { key: 'all', label: 'All' },
+  { key: 'table', label: 'Tables' },
+  { key: 'takeaway', label: 'Takeaway' },
+  { key: 'delivery', label: 'Delivery' },
+]);
+
 const METHOD_LABEL = { cod: 'Cash on delivery', online: 'Online (Razorpay)', upi: 'UPI', qr: 'QR code', bank: 'Bank transfer' };
 export function methodLabel(method) {
   return METHOD_LABEL[lower(method)] || 'Other';
+}
+/** The same for one order: cash at a table or the counter is not "on delivery". */
+function orderMethodLabel(o) {
+  if (isTableBill(o)) {
+    const by = tablePaidBy(o);
+    return by === 'Online' ? METHOD_LABEL.online : by ? `${by} at the table` : 'At the table';
+  }
+  if (isPickup(o) && lower(o?.payment_method) === 'cod') return 'At the counter';
+  return methodLabel(o?.payment_method);
 }
 
 /** Where one order's money stands, in the words the statement prints. */
@@ -144,7 +162,7 @@ function placeOf(destination) {
 
 function rowState(o) {
   const state = paymentState(o);
-  const cod = lower(o?.payment_method) === 'cod';
+  const cod = lower(o?.payment_method) === 'cod' && !isPickup(o);   // a takeaway is never on its way
   if (state === 'written_off') return 'came_back';
   if (state === 'collected') return cod ? 'collected' : 'paid';
   if (cod && !isShippedOrDelivered(o)) return 'not_sent';
@@ -162,14 +180,16 @@ function baseRow(o, key, ms, timeZone) {
     at: ms,
     name: String(o?.customer_name || '').trim() || 'Customer',
     phone: String(o?.customer_phone ?? '').replace(/\D/g, '').slice(-10),
-    place: placeOf(o?.destination),
+    kind: orderKind(o).group,
+    kindLabel: orderKind(o).label,
+    place: isTableBill(o) || isPickup(o) ? orderKind(o).label : placeOf(o?.destination),
     pincode: String(o?.pincode ?? '').replace(/\D/g, '').slice(0, 6),
     items: (Array.isArray(o?.items) ? o.items : [])
       .filter((it) => Number(it?.qty) > 0)
       .map((it) => ({ name: String(it?.name || 'Item'), variant: String(it?.variant || it?.size || ''), qty: Number(it.qty) })),
     coupon: coupon ? { code: coupon[1], off: Number(coupon[2]) } : null,
     method: lower(o?.payment_method),
-    methodLabel: methodLabel(o?.payment_method),
+    methodLabel: orderMethodLabel(o),
     total: paise(o?.total),
     // Advance payment, part 3: paid online before it shipped, and given back.
     advance: advancePaidPaise(o),
@@ -188,10 +208,11 @@ const whoOf = (o) => String(o?.customer_phone ?? '').replace(/\D/g, '').slice(-1
  * today is read as today), with the totals the statement prints.
  *
  * pay: 'all' | 'cod' | 'prepaid' (everything that is not cash on delivery).
+ * kind: 'all' | 'table' | 'takeaway' | 'delivery' (restaurants, KIND_FILTERS).
  */
 export function buildStatement({
   orders = [], expenses = [], products = [], packagingCost = 0, deliveryCost = 0,
-  from, to, pay = 'all', now, timeZone = HISAAB_TZ,
+  from, to, pay = 'all', kind: want = 'all', now, timeZone = HISAAB_TZ,
 } = {}) {
   const all = Array.isArray(orders) ? orders : [];
   const today = dayKeyInZone(now, timeZone);
@@ -216,6 +237,7 @@ export function buildStatement({
     if (!key || key < from || key > end) continue;
     const cod = lower(o?.payment_method) === 'cod';
     if ((pay === 'cod' && !cod) || (pay === 'prepaid' && cod)) continue;
+    if (want !== 'all' && orderKind(o).group !== want) continue;
     const kind = classifyOrder(o);
     if (kind === 'cancelled' && paise(o?.total) > 0) cancelled.push(baseRow(o, key, ms, timeZone));
     if (kind !== 'sale') continue;
@@ -261,6 +283,12 @@ export function buildStatement({
     methods.set(r.methodLabel, m);
   }
 
+  // Tables, takeaway and delivery side by side (a restaurant's statement shows it).
+  const kinds = KIND_FILTERS.filter((k) => k.key !== 'all').map((k) => {
+    const rows = sales.filter((r) => r.kind === k.key);
+    return { key: k.key, label: k.label, count: rows.length, amount: rupees(sum(rows, (r) => r.total)) };
+  }).filter((k) => k.count > 0);
+
   const products_ = new Map();
   for (const r of sales) {
     if (r.state === 'came_back') continue;
@@ -301,6 +329,8 @@ export function buildStatement({
     today,
     days: ok ? daysBetween(from, end) : 0,
     pay,
+    kind: want,
+    kinds,
     includesToday: ok && end === today,
     rows: sales.map(out),
     cancelled: cancelled.map((r) => ({ ...r, total: R(r.total), advance: R(r.advance), refunded: R(r.refunded), kept: R(r.kept) })),
@@ -366,7 +396,7 @@ function cell(v) {
 const itemsText = (r) => r.items.map((it) => `${it.name}${it.variant ? ` (${it.variant})` : ''} x ${it.qty}`).join('; ');
 
 /** The same orders, one row each, for Excel. Same choices as the PDF. */
-export function statementCsv(st, { showCosts = true, showPhones = false, withExpenses = false } = {}) {
+export function statementCsv(st, { showCosts = true, showPhones = false, withExpenses = false, food = false } = {}) {
   const money = (n) => Number(n).toFixed(2);
   const head = ['Date', 'Time', 'Order', 'Customer', 'Phone', 'Place', 'Pincode', 'What they ordered', 'Coupon',
     'Payment', 'Status', 'Order value (Rs)', 'Delivery charged (Rs)'];
@@ -374,6 +404,8 @@ export function statementCsv(st, { showCosts = true, showPhones = false, withExp
   const advCol = st.rows.some((r) => r.advance > 0) || st.cancelled.some((r) => r.advance > 0);
   if (advCol) head.push('Advance paid (Rs)');
   if (showCosts) head.push('Courier paid (Rs)', 'Product cost (Rs)', 'Packing (Rs)', 'Profit (Rs)');
+  // A restaurant: table, takeaway or delivery, in a column of its own to sort by.
+  if (food) head.splice(3, 0, 'Order type');
   const lines = [head.join(',')];
   const phone = (p) => (showPhones ? p : maskPhone(p));
   for (const r of st.rows) {
@@ -381,6 +413,7 @@ export function statementCsv(st, { showCosts = true, showPhones = false, withExp
       r.coupon ? `${r.coupon.code} -${r.coupon.off}` : '', r.methodLabel, STATE_LABEL[r.state], money(r.total), money(r.deliveryCharged)];
     if (advCol) row.push(r.advance > 0 ? money(r.advance) : '');
     if (showCosts) row.push(money(r.courier), r.costMissing ? '' : money(r.productCost), money(r.packing), money(r.profit));
+    if (food) row.splice(3, 0, r.kindLabel);
     lines.push(row.map(cell).join(','));
   }
   if (st.cancelled.length) {
@@ -389,6 +422,7 @@ export function statementCsv(st, { showCosts = true, showPhones = false, withExp
       const row = [r.day, r.time, `#${r.no}`, r.name, phone(r.phone), r.place, r.pincode, itemsText(r), '',
         r.methodLabel, r.refunded > 0 ? `Cancelled, ${money(r.refunded)} refunded` : 'Cancelled', money(r.total)];
       if (advCol) row.push('', r.advance > 0 ? money(r.advance) : '');
+      if (food) row.splice(3, 0, r.kindLabel);
       lines.push(row.map(cell).join(','));
     }
   }

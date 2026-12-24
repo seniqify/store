@@ -25,6 +25,7 @@ import { classifyOrder, paymentState, dayKeyInZone } from './commerceMetrics.js'
 import { comingInBucket, COMING_IN_KEYS, NOT_PAID_RECENT_DAYS } from './paymentsMetrics.js';
 import { isPaymentIncomplete, isPaymentUnconfirmed } from './orderState.js';
 import { classifyBucket } from './deliveryStatus.js';
+import { isPickup, isTableBill } from './orderKind.js';
 import { advanceKeptPaise, advancePaidPaise, afterAdvancePaise } from './advanceMoney.js';
 // The same backend fact Orders names: get_store_orders returns at most 500 rows.
 import { DETAILED_ORDER_CAP, orderRowCount, isPartialList } from './ordersView.js';
@@ -35,9 +36,12 @@ export { DETAILED_ORDER_CAP, orderRowCount, isPartialList };
  *  customer's chosen payment_method is not evidence of anything. */
 export function collectedChannel(o) {
   const via = String(o?.paid_via ?? '').toLowerCase().trim();
-  if (via === 'cod_delivery') return 'cod_collected';
   if (via === 'razorpay') return 'online';
   if (via === 'payment_link') return 'link';
+  // A restaurant: a bill settled at the table, a takeaway paid when collected.
+  if (isTableBill(o)) return 'table';
+  if (isPickup(o) && (via === 'cod_delivery' || (!via && String(o?.payment_method ?? '').toLowerCase().trim() === 'cod'))) return 'counter';
+  if (via === 'cod_delivery') return 'cod_collected';
   // A COD order marked paid with no paid_via: the shopkeeper took the cash.
   if (!via && String(o?.payment_method ?? '').toLowerCase().trim() === 'cod') return 'cod_collected';
   return 'marked';
@@ -47,6 +51,8 @@ export const KIND_LABEL = {
   online:        'Paid online · Razorpay',
   link:          'Paid by payment link',
   cod_collected: 'COD collected on delivery',
+  table:         'Paid at the table',
+  counter:       'Paid at the counter',
   marked:        'Recorded as paid',
   advance:       'Advance paid online',
 };

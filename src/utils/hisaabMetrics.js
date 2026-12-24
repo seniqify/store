@@ -44,6 +44,7 @@
 import { classifyOrder, paymentState, dayKeyInZone } from './commerceMetrics.js';
 import { unitCostForItem, hasAnyCost } from './variants.js';
 import { collectedChannel, KIND_LABEL } from './paymentsLedger.js';
+import { isPickup, isTableBill, tablePaidBy } from './orderKind.js';
 import { advancePaidPaise, advanceRefundedPaise, advanceKeptPaise } from './advanceMoney.js';
 
 /** The merchant's clock. Every day and month on this screen is theirs. */
@@ -668,6 +669,8 @@ export function hisaabCsv({ hisaab, orders = [], expenses = [], timeZone = HISAA
   for (const { o, key } of sales) {
     lines.push([key, 'Sale', `Order from ${o.customer_name || 'Customer'}`,
       lower(o.payment_method) === 'online' ? 'Online'
+        : isTableBill(o) ? `${tablePaidBy(o) || 'Paid'} at the table`
+        : isPickup(o) && !(advanceKeptPaise(o) > 0) ? 'At the counter'
         : advanceKeptPaise(o) > 0 ? `Cash on delivery, ${rupees(advanceKeptPaise(o)).toFixed(2)} advance paid online` : 'Cash on delivery',
       STATE_WORD[paymentState(o)] || '', rupees(paise(o.total)).toFixed(2)].map(cell).join(','));
   }

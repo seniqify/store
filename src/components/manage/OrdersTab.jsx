@@ -23,9 +23,13 @@ import { prepayDiscount } from '../../utils/deliveryTools';
 import { createReviewInvite } from '../../utils/reviewService';
 import { reviewLink, reviewInviteMessage } from '../../utils/reviewShape';
 import {
-  STAGE_TABS, orderStage, stageTab, tabCounts, orderSteps, nextStep, needsCallFirst, courierProgress, paymentChip,
+  STAGE_TABS, orderStage, stageTab, tabCounts, orderSteps, nextStep, needsCallFirst, courierProgress, paymentChip, paymentShort,
   withKitchen, foodPill, foodSteps, isPickup, isTableBill, FOOD_TAB_LABEL,
 } from '../../utils/orderCard';
+import { orderKind, kindTabs, openTables } from '../../utils/orderKind';
+import { dineBoard } from '../../utils/dineService';
+import OrderKindTag from './OrderKindTag';
+import TablesNow from './TablesNow';
 import { BUCKET_META, courierInfo, classifyBucket } from '../../utils/deliveryStatus';
 import { openPendingTab, showPdfIn, showLinkIn, closeTab } from '../../utils/openPdf';
 
@@ -99,8 +103,9 @@ function timeAgo(iso) {
 const NO_RIDERS = [];
 const NO_PAY_INFO = {};
 const NO_STORE = {};
+const ALL_MODES = 'dinein,takeaway,delivery';   // a restaurant's ways of ordering, as one string (a stable prop)
 
-export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null }) {
+export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null, modes = ALL_MODES, onOpenTables }) {
   const leads   = mode === 'leads';
   // Delivery → Ship: the same cards, only the orders still to send.
   const shipOnly = mode === 'ship';
@@ -125,6 +130,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   if (searchSeed?.q && searchSeed !== seedSeen) { setSeedSeen(searchSeed); setQuery(searchSeed.q); }
   const [dateFilter, setDateFilter] = useState('all');  // all | today | yesterday | 'YYYY-MM-DD'
   const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const [kind,       setKind]       = useState('all');  // restaurants: all | table | takeaway | delivery
   const [busy,       setBusy]       = useState(false);
   // Computer (wide): the order open on the right of the list.
   const [selectedId, setSelectedId] = useState(null);
@@ -174,10 +180,19 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
     return rows;
   }, [slug, pin, showAll]);
 
+  // Restaurants: the tables that ordered and have not paid yet (they are no
+  // order until the bill is paid). A failed look keeps what is on screen.
+  const [tablesNow, setTablesNow] = useState({ list: [], at: 0 });
+  const lookAtTables = useCallback(() => {
+    if (!food || shipOnly) return;
+    dineBoard(slug, pin).then((board) => setTablesNow({ list: openTables(board), at: Date.now() })).catch(() => { /* next look */ });
+  }, [food, shipOnly, slug, pin]);
+
   // A big shop's history takes several requests: show the newest orders the
   // moment they arrive (when nothing is on screen yet) and fill in the rest.
   const [loadingOlder, setLoadingOlder] = useState(false);
   const load = useCallback(async () => {
+    lookAtTables();
     let early = false;
     const onFirst = (first) => {
       if (shownRef.current.rows) return;
@@ -189,7 +204,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
     const rows = await take({ shared: true, onFirst });
     setOrders(rows);
     if (early || showAll) setLoadingOlder(false);
-  }, [take, showAll]);
+  }, [take, showAll, lookAtTables]);
   // "Show older orders": the whole history (one request when the server can).
   // Changing showAll re-runs load() through its effect.
   const showOlder = useCallback(() => {
@@ -199,8 +214,9 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
 
   const refresh = useCallback(async ({ quick = false } = {}) => {
     setRefreshing(true);
+    lookAtTables();
     try { setOrders(await take({ quick })); } finally { setRefreshing(false); }
-  }, [take]);
+  }, [take, lookAtTables]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -259,14 +275,21 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
   // Counts over the LOADED list - this screen answers "how many can I open?",
   // never "what are my books?". Accounting totals live on Home/Stats/Payments.
   // Worked out once per list, not once per keystroke of the search.
+  // A restaurant's kind chip (Tables, Takeaway, Delivery) comes first: every other
+  // chip then counts only that kind, so a number is always the rows it opens.
+  const pool = useMemo(
+    () => (food && kind !== 'all' ? (orders || []).filter((o) => orderKind(o).group === kind) : orders || []),
+    [orders, food, kind],
+  );
+  const kinds = useMemo(() => (food ? kindTabs(orders, modes.split(',')) : []), [food, orders, modes]);
   const { counts, stages, unpaidCount, dateCounts } = useMemo(() => ({
-    counts: statusCounts(orders || []),
-    stages: tabCounts(orders || []),
+    counts: statusCounts(pool),
+    stages: tabCounts(pool),
     // Unpaid = a real order whose money has not arrived. The SAME predicate runs
     // the filter below, so the chip's number and the rows it opens cannot diverge.
-    unpaidCount: countUnpaid(orders || [], { leads }),
-    dateCounts: dayCounts(orders || []),
-  }), [orders, leads]);
+    unpaidCount: countUnpaid(pool, { leads }),
+    dateCounts: dayCounts(pool),
+  }), [pool, leads]);
 
   // RTO protection reads each customer's history at this shop.
   // One reading per list (not per render), so the memoised cards stay put while typing.
@@ -314,14 +337,14 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
     };
     return searching
       ? (orders || []).filter(matchQuery)
-      : (orders || [])
+      : pool
           .filter((o) => (filter === 'all' ? true : leads ? o.status === filter : stageTab(orderStage(o)) === filter))
           .filter((o) => (unpaidOnly ? isOrdersUnpaid(o) : true))
           .filter(matchDate);
-  }, [orders, q, searching, filter, leads, unpaidOnly, dateFilter, todayKey, yestKey]);
+  }, [orders, pool, q, searching, filter, leads, unpaidOnly, dateFilter, todayKey, yestKey]);
 
   // A page at a time behind "Show more", never silently cut off.
-  const view      = `${q}|${filter}|${dateFilter}|${unpaidOnly}`;
+  const view      = `${q}|${kind}|${filter}|${dateFilter}|${unpaidOnly}`;
   const visible   = more.view === view ? more.n : LIST_PAGE_SIZE;
   const pageRows  = filtered.slice(0, visible);
   const remaining = filtered.length - pageRows.length;
@@ -412,6 +435,11 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
         </div>
       )}
 
+      {/* Restaurants: who is eating now, before the paid bills below */}
+      {!searching && filter === 'all' && !unpaidOnly && (dateFilter === 'all' || dateFilter === 'today') && (kind === 'all' || kind === 'table') && (
+        <TablesNow tables={tablesNow.list} now={tablesNow.at} onOpen={onOpenTables} />
+      )}
+
       {/* Empty state */}
       {orders.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/50 p-10 text-center">
@@ -451,11 +479,28 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
 
           {/* Chips are hidden while searching — a search overrides them, so leaving
               them looking active would misrepresent what the list is showing. */}
+          {/* Restaurants: what kind of order, first of all */}
+          {!searching && food && !shipOnly && kinds.length > 1 && (
+            <div className="flex gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide -mx-1 px-1" role="tablist" aria-label="Kind of order">
+              {[{ key: 'all', label: 'All', n: orders.length }, ...kinds].map(({ key, label, n }) => {
+                const active = kind === key;
+                return (
+                  <button key={key} type="button" role="tab" aria-selected={active} onClick={() => setKind(key)}
+                    className={[
+                      'flex-shrink-0 px-2.5 sm:px-3.5 py-2 rounded-xl text-[12.5px] sm:text-[13px] font-bold border transition',
+                      active ? 'text-white border-transparent' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300',
+                    ].join(' ')} style={active ? { backgroundColor: themeColor } : undefined}>
+                    {label}{n > 0 && <span className={active ? 'opacity-75' : 'text-gray-400'}> · {n}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {!searching && !shipOnly && (<>
           {/* Date filter — Today / Yesterday / pick any day, so the list isn't endless */}
           <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-1 px-1">
             {[
-              { key: 'all',       label: 'All dates', n: orders.length },
+              { key: 'all',       label: 'All dates', n: pool.length },
               { key: 'today',     label: 'Today',     n: dateCounts[todayKey] || 0 },
               { key: 'yesterday', label: 'Yesterday', n: dateCounts[yestKey] || 0 },
             ].map(({ key, label, n }) => {
@@ -493,7 +538,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
                 ...STAGE_TABS.filter((t) => t.key === 'to_ship' || t.key === 'on_the_way' || t.key === 'delivered'
                   || stages[t.key] > 0 || filter === t.key)].map(({ key, label }) => {
                 const active = filter === key;
-                const n = key === 'all' ? orders.length : stages[key];
+                const n = key === 'all' ? pool.length : stages[key];
                 return (
                   <button key={key} type="button" role="tab" aria-selected={active} onClick={() => setFilter(key)}
                     className={[
@@ -586,7 +631,8 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
                 {leads
                   ? <>No {filter === 'all' ? '' : `${STATUS[filter]?.label.toLowerCase()} `}{noun}s</>
                   : filter === 'to_ship' ? <>Nothing to {food ? 'send' : 'ship'}</>
-                  : <>No {filter === 'all' ? '' : `${(STAGE_TABS.find((t) => t.key === filter)?.label || '').toLowerCase()} `}orders</>}
+                  : kind === 'table' && filter === 'all' ? <>No paid table bills</>
+                  : <>No {filter === 'all' ? '' : `${(STAGE_TABS.find((t) => t.key === filter)?.label || '').toLowerCase()} `}{kind === 'all' ? '' : `${kind} `}orders</>}
                 {dateFilter === 'all' ? '' : dateFilter === 'today' ? ' today' : dateFilter === 'yesterday' ? ' yesterday' : ` on ${prettyDate(dateFilter)}`}.
               </p>
             )}
@@ -643,7 +689,8 @@ const OrderRow = memo(function OrderRow({ o, active, themeColor, leads, food, ST
     if (fp && key !== 'new') st = { ...FOOD_LOOK[fp.key], label: fp.label };
   }
   const pay = paymentChip(o);
-  const payShort = pay.tone === 'paid' ? 'Paid' : pay.text.startsWith('COD') ? 'COD' : pay.text;
+  const payShort = paymentShort(o);
+  const kind = food ? orderKind(o) : null;
   const items = Array.isArray(o.items)
     ? o.items.map((i) => (i?.name ? `${i.name}${Number(i.qty) > 1 ? ` ×${i.qty}` : ''}${i.free ? ' (free)' : ''}` : '')).filter(Boolean).join(', ')
     : '';
@@ -661,8 +708,11 @@ const OrderRow = memo(function OrderRow({ o, active, themeColor, leads, food, ST
           <span className={`font-extrabold truncate ${o.status === 'cancelled' ? 'line-through text-gray-400' : 'text-gray-900'}`}>{name}</span>
           <span className="text-[12px] text-gray-400 font-semibold flex-shrink-0">#{ref} · {timeAgo(o.created_at)}</span>
         </span>
-        <span className="block text-[13px] text-gray-500 truncate">
-          {items || `${o.item_count || 0} items`}{o.destination ? ` · ${o.destination}` : ''}
+        <span className="flex items-center gap-1.5 min-w-0 mt-0.5">
+          {kind && <OrderKindTag kind={kind} />}
+          <span className="text-[13px] text-gray-500 truncate">
+            {items || `${o.item_count || 0} items`}{o.destination && (!kind || kind.key === 'delivery') ? ` · ${o.destination}` : ''}
+          </span>
         </span>
       </span>
       <span className="flex flex-col items-end gap-1">
@@ -1290,6 +1340,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
   const pickupOrder = isPickup(o);
   const courierConnected = Boolean(store.shipping?.delhivery || store.shipping?.shadowfax) && Boolean(o.destination) && !pickupOrder && !(food && isTableBill(o));
   const isCod = String(o.payment_method || '').toLowerCase() === 'cod';
+  const orderIs = food ? orderKind(o) : null;   // a restaurant's table, takeaway or delivery
   const totalStr = `₹${Number(o.total).toLocaleString('en-IN')}`;
   // Advance payment: what is left to collect is the total less an advance paid.
   const adv = advanceState(o);
@@ -1424,7 +1475,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
           </button>
         );
       case 'picked_up':
-        return <button type="button" disabled={busy} onClick={() => onStatus(o.id, 'delivered')} className={cls} style={style}><Check size={icon} /> Mark picked up</button>;
+        return <button type="button" disabled={busy} onClick={() => onStatus(o.id, 'delivered')} className={cls} style={style}><Check size={icon} /> {isCod && !o.paid ? `Picked up · ${collectStr} paid` : 'Mark picked up'}</button>;
       case 'pay_link':
         return <button type="button" disabled={linkBusy} onClick={sendPayLink} className={cls} style={style}><Link2 size={icon} /> {linkBusy ? 'Creating link…' : o.payment_link_url ? 'Resend payment link' : 'Send payment link'}</button>;
       case 'request_pay':
@@ -1456,7 +1507,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
 
   // "More": every other tool, minus whatever is already the card's button.
   const shown = new Set([step.primary, step.alt]);
-  const moreRiders = (stage === 'to_ship' || stage === 'with_rider') && !(dispatchRiders.length <= 1 && shown.has('rider'));
+  const moreRiders = !pickupOrder && (stage === 'to_ship' || stage === 'with_rider') && !(dispatchRiders.length <= 1 && shown.has('rider'));
   const canCancel = o.status !== 'cancelled' && stage !== 'delivered' && stage !== 'returned';
   const toolBtn = 'flex-1 flex flex-col items-center justify-center gap-1 h-[52px] rounded-xl border border-gray-200 text-[10.5px] font-bold hover:bg-gray-50 active:scale-95';
   const moreItem = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold hover:bg-gray-50 border-t border-gray-100 first:border-t-0';
@@ -1494,7 +1545,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
           <p className="font-extrabold text-gray-900 leading-tight truncate">{o.customer_name || 'Customer'}</p>
           <div className="flex items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-gray-500 flex-wrap">
             <span className="inline-flex items-center gap-1"><Clock size={10} /> {timeAgo(o.created_at)}</span>
-            {o.destination && (<><span className="w-0.5 h-0.5 rounded-full bg-gray-300" /><span className="inline-flex items-center gap-0.5 min-w-0"><MapPin size={10} /><span className="truncate max-w-[9.5rem]">{o.destination}</span></span></>)}
+            {o.destination && (!orderIs || orderIs.key === 'delivery') && (<><span className="w-0.5 h-0.5 rounded-full bg-gray-300" /><span className="inline-flex items-center gap-0.5 min-w-0"><MapPin size={10} /><span className="truncate max-w-[9.5rem]">{o.destination}</span></span></>)}
             {phone && (<><span className="w-0.5 h-0.5 rounded-full bg-gray-300" /><span className="tabular-nums">+91 {phone}</span></>)}
           </div>
         </div>
@@ -1510,6 +1561,7 @@ const OrderCard = memo(function OrderCard({ o, busy, themeColor, slug, pin, stor
 
       {/* Where it stands, and what is already known */}
       <div className="flex flex-wrap gap-1.5 px-4 pt-2.5">
+        {orderIs && <OrderKindTag kind={orderIs} big />}
         <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full ${kitchenPill ? FOOD_LOOK[kitchenPill.key].cls : pill.cls}`}>
           <span className="w-1.5 h-1.5 rounded-full bg-current" /> {kitchenPill ? kitchenPill.label : pill.label}
         </span>

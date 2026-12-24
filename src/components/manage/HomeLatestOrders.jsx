@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { fetchOrders, setOrderStatus } from '../../utils/orderService';
-import { paymentChip } from '../../utils/orderCard';
+import { paymentChip, withKitchen, foodPill } from '../../utils/orderCard';
+import { orderKind } from '../../utils/orderKind';
+import OrderKindTag from './OrderKindTag';
 import { stageOf, orderRef } from '../../utils/homeOrders';
 import { formatINR } from '../../utils/currency';
 
@@ -32,8 +34,14 @@ function when(iso, now) {
   return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 }
 
-function Pill({ stage }) {
-  const s = STAGE[stage];
+// A restaurant's words (the kitchen screen's progress): "Cooking", "Served".
+const FOOD = {
+  to_send: { color: '#1d4ed8', bg: '#dbeafe' }, cooking: { color: '#b45309', bg: '#fef3c7' },
+  ready: { color: '#6d28d9', bg: '#ede9fe' }, served: { color: '#047857', bg: '#d1fae5' },
+};
+
+function Pill({ stage, food = null }) {
+  const s = food ? { ...FOOD[food.key], label: food.label } : STAGE[stage];
   return (
     <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[12px] font-bold whitespace-nowrap"
           style={{ background: s.bg, color: s.color }}>
@@ -42,7 +50,7 @@ function Pill({ stage }) {
   );
 }
 
-export default function HomeLatestOrders({ slug, pin, products = [], colors, onOpen, onSeeAll, noun = 'order', count = 6 }) {
+export default function HomeLatestOrders({ slug, pin, products = [], colors, onOpen, onSeeAll, noun = 'order', count = 6, food = false, kitchen = null }) {
   const [rows, setRows] = useState(null);       // null = loading, false = could not load
   const [busy, setBusy] = useState(null);
   const [loadedAt, setLoadedAt] = useState(0);   // the clock, read when rows land
@@ -81,12 +89,13 @@ export default function HomeLatestOrders({ slug, pin, products = [], colors, onO
     return (
       <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(o); }}
         className="h-8 px-3 rounded-lg border border-gray-200 bg-white text-[13px] font-bold text-gray-800 hover:bg-gray-50">
-        {stage === 'to_ship' ? 'Ship' : 'Open'}
+        {stage === 'to_ship' && !food ? 'Ship' : 'Open'}
       </button>
     );
   };
 
-  const list = Array.isArray(rows) ? rows.slice(0, count) : [];
+  const list = Array.isArray(rows) ? (food ? withKitchen(rows.slice(0, count), kitchen) : rows.slice(0, count)) : [];
+  const pillFor = (o, stage) => (food && stage !== 'new' ? foodPill(o) : null);
   const header = (
     <div className="flex items-center justify-between px-5 pt-4 pb-2">
       <span className="text-[11px] font-bold uppercase tracking-widest text-gray-500">Latest {noun}s</span>
@@ -113,11 +122,14 @@ export default function HomeLatestOrders({ slug, pin, products = [], colors, onO
                     : <span className="w-11 h-11 rounded-lg bg-gray-100 flex-shrink-0" />}
                   <span className="flex-1 min-w-0">
                     <span className="block font-bold text-[15px] text-gray-900 truncate">{o.customer_name || 'Customer'}</span>
-                    <span className="block text-[12px] text-gray-500 truncate">#{orderRef(o).toUpperCase()} · {when(o.created_at, loadedAt)}</span>
+                    <span className="flex items-center gap-1.5 text-[12px] text-gray-500 min-w-0">
+                      {food && <OrderKindTag kind={orderKind(o)} />}
+                      <span className="truncate">#{orderRef(o).toUpperCase()} · {when(o.created_at, loadedAt)}</span>
+                    </span>
                   </span>
                   <span className="text-right flex-shrink-0">
                     <span className="block font-extrabold tabular-nums text-gray-900">{formatINR(Number(o.total) || 0)}</span>
-                    <Pill stage={stage} />
+                    <Pill stage={stage} food={pillFor(o, stage)} />
                   </span>
                 </button>
               </li>
@@ -154,12 +166,13 @@ export default function HomeLatestOrders({ slug, pin, products = [], colors, onO
                         <div className="min-w-0">
                           <p className="font-semibold truncate max-w-[200px]">{o.customer_name || 'Customer'}</p>
                           <p className="text-xs text-gray-500 truncate max-w-[200px]">{items}</p>
+                          {food && <span className="inline-block mt-1"><OrderKindTag kind={orderKind(o)} /></span>}
                         </div>
                       </div>
                     </td>
                     <td className="py-3 text-right pr-6 font-extrabold tabular-nums">{formatINR(Number(o.total) || 0)}</td>
                     <td className={`py-3 text-[12px] font-bold ${TONE[pay.tone] || 'text-gray-600'}`}>{pay.text}</td>
-                    <td className="py-3"><Pill stage={stage} /></td>
+                    <td className="py-3"><Pill stage={stage} food={pillFor(o, stage)} /></td>
                     <td className="py-3 pr-5 text-right">{action(o, stage)}</td>
                   </tr>
                 );

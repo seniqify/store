@@ -3,6 +3,8 @@ import { ChevronLeft, Info, MessageCircle, Link2, Loader2, Check } from 'lucide-
 import { formatINR } from '../../../utils/currency';
 import { prettyStatus } from '../../../utils/deliveryStatus';
 import { COMING_IN_KEYS } from '../../../utils/paymentsMetrics';
+import { isPickup, orderKind } from '../../../utils/orderKind';
+import OrderKindTag from '../OrderKindTag';
 
 /**
  * Payments → Money → Coming in: the unpaid sales, by where the money is now
@@ -22,6 +24,11 @@ const TABS = {
   with_courier: { label: 'With courier', note: 'On the way. Nothing to do: the courier pays you after delivery.' },
 };
 
+// A restaurant hands food over; it ships nothing.
+const FOOD_TABS = {
+  not_shipped: { label: 'Not sent', note: 'Not handed over yet. When a takeaway is picked up or the food is delivered, mark it: the money moves to In your hand.' },
+};
+
 const rs = (n) => formatINR(Math.round(Number(n) || 0));
 const placedOn = (o) => {
   const t = Date.parse(o?.created_at);
@@ -32,8 +39,9 @@ const waiting = (d) => (d === null || d === undefined ? '' : d === 0 ? 'today' :
 export default function ComingIn({
   totals, lists, initialTab, themeColor = '#0d9488', listPartial = false,
   reasonLabel, razorpayConnected = false, busy = '',
-  onBack, onMarkDelivered, onCancel, onSendLink, onGoTab,
+  onBack, onMarkDelivered, onCancel, onSendLink, onGoTab, food = false,
 }) {
+  const words = (k) => (food && FOOD_TABS[k]) || TABS[k];
   const firstWithRows = COMING_IN_KEYS.find((k) => totals[k]?.count > 0) || 'with_rider';
   const [tab, setTab] = useState(initialTab && TABS[initialTab] ? initialTab : firstWithRows);
   const rows = useMemo(() => lists[tab] || [], [lists, tab]);
@@ -75,7 +83,7 @@ export default function ComingIn({
             <button key={k} type="button" role="tab" aria-selected={active} onClick={() => { setTab(k); setUnticked(new Set()); }}
                     className={['flex-shrink-0 min-h-[36px] px-3.5 rounded-full text-xs border transition',
                       active ? 'bg-gray-900 border-gray-900 text-white font-bold' : 'bg-white border-gray-200 text-gray-600 font-semibold'].join(' ')}>
-              {TABS[k].label} · {totals[k]?.count || 0}
+              {words(k).label} · {totals[k]?.count || 0}
             </button>
           );
         })}
@@ -83,7 +91,7 @@ export default function ComingIn({
 
       <div className="flex gap-2.5 px-3.5 py-3 rounded-xl bg-gray-50 text-[13px] text-gray-700 leading-relaxed">
         <Info size={17} className="flex-shrink-0 mt-0.5 text-gray-400" />
-        <span>{TABS[tab].note}</span>
+        <span>{words(tab).note}</span>
       </div>
 
       <section className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
@@ -114,6 +122,7 @@ export default function ComingIn({
                         Placed {placedOn(o)}{ageDays !== null && ` · waiting ${waiting(ageDays)}`}
                         {(tab === 'stuck' || tab === 'with_courier') && o.shipment_status ? ` · ${prettyStatus(o.shipment_status)}` : ''}
                       </p>
+                      {food && <p className="mt-1"><OrderKindTag kind={orderKind(o)} /></p>}
                       {advance > 0 && <p className="text-[11px] font-bold text-emerald-700">{rs(advance)} advance paid · the rest at delivery</p>}
                     </div>
                     <p className="text-sm font-extrabold text-gray-900 tabular-nums flex-shrink-0">{rs(amount)}</p>
@@ -127,11 +136,11 @@ export default function ComingIn({
                     <div className="flex gap-2 mt-2.5">
                       <button type="button" disabled={busy === o.id} onClick={() => onMarkDelivered([o])}
                               className="min-h-[40px] px-3 rounded-xl border-[1.5px] border-gray-200 text-xs font-bold text-gray-800 bg-white active:scale-95 disabled:opacity-50 inline-flex items-center gap-1.5">
-                        {busy === o.id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Delivered
+                        {busy === o.id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} {isPickup(o) ? 'Picked up' : 'Delivered'}
                       </button>
                       <button type="button" onClick={() => onGoTab?.('orders')}
                               className="min-h-[40px] px-3 rounded-xl border-[1.5px] border-gray-200 text-xs font-bold text-gray-800 bg-white active:scale-95">
-                        Ship from Orders
+                        {food ? 'Open Orders' : 'Ship from Orders'}
                       </button>
                       {late && (
                         <button type="button" disabled={busy === o.id} onClick={() => onCancel([o])}

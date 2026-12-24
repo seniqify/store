@@ -54,7 +54,9 @@ test('the Orders list filters on the deferred search and its cards are memoised'
   // Handlers handed to every card must keep their identity, or memo does nothing.
   assert.match(TAB, /const changeStatus = useCallback\(/);
   assert.match(TAB, /const markPaid = useCallback\(/);
-  assert.match(TAB, /dateCounts: dayCounts\(orders \|\| \[\]\),\n\s*\}\), \[orders, leads\]\)/, 'per-list counts are not per keystroke');
+  // `pool` is the list, or one kind of a restaurant's orders (24 December 2026).
+  assert.match(TAB, /dateCounts: dayCounts\(pool\),\n\s*\}\), \[pool, leads\]\)/, 'per-list counts are not per keystroke');
+  assert.match(TAB, /const pool = useMemo\([\s\S]{0,140}\n\s*\[orders, food, kind\],\n\s*\);/);
 });
 
 test('the Delivery list filters on the deferred search and its cards are memoised', () => {
@@ -76,7 +78,7 @@ test('both lists draw a page at a time behind Show more, never a silent cap', ()
   // The search line still counts every match, not just the drawn page.
   assert.match(TAB, /<b className="text-gray-600">\{filtered\.length\}<\/b>/);
   // A new search or chip starts at the first page.
-  assert.match(TAB, /const view      = `\$\{q\}\|\$\{filter\}\|\$\{dateFilter\}\|\$\{unpaidOnly\}`/);
+  assert.match(TAB, /const view      = `\$\{q\}\|\$\{kind\}\|\$\{filter\}\|\$\{dateFilter\}\|\$\{unpaidOnly\}`/);
   assert.match(TAB, /const visible   = more\.view === view \? more\.n : LIST_PAGE_SIZE/);
   // Delivery: the same, across its sections.
   assert.match(BOARD, /const view = `\$\{searchText\}\|\$\{effFilter\}\|\$\{activeCourier\}`/);
@@ -85,7 +87,8 @@ test('both lists draw a page at a time behind Show more, never a silent cap', ()
 });
 
 test('the fixed defaults keep memoised cards from redrawing when a prop is left out', () => {
-  assert.match(TAB, /riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null \}\)/);
+  assert.match(TAB, /riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null, modes = ALL_MODES, onOpenTables \}\)/);
+  assert.match(TAB, /const ALL_MODES = 'dinein,takeaway,delivery';/, 'a string, so the default never looks changed');
   // The RTO reading is worked out once per list, never per card render.
   assert.match(TAB, /const risks = useMemo\(/);
   assert.match(TAB, /risk=\{food && !connectedCouriers\(store\)\.length \? null : risks\.get\(o\.id\)\}/);

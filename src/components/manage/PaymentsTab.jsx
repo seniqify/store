@@ -348,7 +348,7 @@ export default function PaymentsTab({
         <ComingIn totals={acc.comingIn} lists={money.comingIn} initialTab={view.tab} themeColor={themeColor}
                   listPartial={listPartial} reasonLabel={reasonLabel} razorpayConnected={razorpayConnected} busy={busy}
                   onBack={() => open('home')} onMarkDelivered={markDelivered} onCancel={cancelOrders}
-                  onSendLink={sendLink} onGoTab={onGoTab} />
+                  onSendLink={sendLink} onGoTab={onGoTab} food={store.businessType === 'restaurant'} />
       ) : view.name === 'notpaid' ? (
         <NotPaidOnline totals={acc.notPaid} lists={money.notPaid} themeColor={themeColor}
                        razorpayConnected={razorpayConnected} busy={busy} listPartial={listPartial}
@@ -357,7 +357,8 @@ export default function PaymentsTab({
         <LostToReturns totals={acc.money.lost} returns={acc.returns} insights={returned} list={money.returns}
                        listPartial={listPartial} onBack={() => open('home')} onGoTab={onGoTab} />
       ) : (
-        <MoneyHome acc={acc} range={range} setRange={setRange} themeColor={themeColor} onOpen={open} received={received} />
+        <MoneyHome acc={acc} range={range} setRange={setRange} themeColor={themeColor} onOpen={open} received={received}
+                   food={store.businessType === 'restaurant'} />
       )}
       </>)}
 

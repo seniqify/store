@@ -79,7 +79,7 @@ import { fetchOrderFacts, forgetOwnerReads } from '../utils/orderService';
 import { useNewOrders }                                    from '../hooks/useNewOrders';
 import { useTableAlerts }                                  from '../hooks/useTableAlerts';
 import { alertWords }                                      from '../utils/tableAlerts';
-import { restaurantDeliveryMode, sendsParcels }            from '../utils/dine';
+import { restaurantDeliveryMode, restaurantModes, sendsParcels } from '../utils/dine';
 import { fetchReviewAskAuto }                              from '../utils/reviewService';
 import { useStoreDomain }                                  from '../hooks/useStoreDomain';
 import { publicStoreUrl }                                  from '../utils/storeUrls';
@@ -3682,7 +3682,8 @@ export default function ManageStore() {
                        mode={isService ? 'leads' : 'orders'} riders={config.delivery?.riders || []}
                        payInfo={{ upi: config.upi || '', bank: config.bank || null }}
                        store={orderStoreOf(config, businessSlug)} rto={rtoSettings(config)}
-                       searchSeed={seedFor('orders')} wide={isDesktop} food={isRestaurant} kitchen={tableAlerts.kitchen} />
+                       searchSeed={seedFor('orders')} wide={isDesktop} food={isRestaurant} kitchen={tableAlerts.kitchen}
+                       modes={isRestaurant ? restaurantModes(config).join(',') : undefined} onOpenTables={() => goTab('tables')} />
           </div>
         ) : tab === 'payments' ? (
           <div className="animate-pl-fade-up">
@@ -3693,7 +3694,7 @@ export default function ManageStore() {
                          deliveryCost={config.cart?.deliveryCost}
                          store={{ businessName: config.businessName, logo: config.logo, logoEmoji: config.logoEmoji,
                                   whatsappNumber: config.whatsappNumber, address: config.address, city: config.city,
-                                  gst: config.gst, theme: config.theme }}
+                                  gst: config.gst, theme: config.theme, businessType: config.businessType }}
                          onGoTab={goTab} />
           </div>
         ) : tab === 'abandoned' ? (

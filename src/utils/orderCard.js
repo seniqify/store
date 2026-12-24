@@ -17,6 +17,9 @@ import { shipmentState } from './commerceMetrics.js';
 import { paymentLabelState } from './ordersView.js';
 import { classifyBucket, prettyStatus, courierInfo } from './deliveryStatus.js';
 import { advanceState, balanceDue } from '../../shared/advance.mjs';
+import { isPickup, isTableBill, tablePaidBy } from './orderKind.js';
+
+export { isPickup, isTableBill };
 
 const lower = (v) => String(v ?? '').toLowerCase().trim();
 const isCod = (o) => lower(o?.payment_method) === 'cod';
@@ -159,18 +162,28 @@ export function nextStep(o, ctx = {}) {
   }
 }
 
-/** The payment chip's words. Its state comes from paymentLabelState. */
+/**
+ * The payment chip's words. Its state comes from paymentLabelState.
+ * "COD" is only for food or parcels taken to a door: a table's bill says how it
+ * was paid, and a takeaway is paid at the counter (saved as 'cod' all the same).
+ */
 export function paymentChip(o) {
   const s = paymentLabelState(o);
   const amount = `₹${Number(o?.total || 0).toLocaleString('en-IN')}`;
   const adv = advanceState(o);
   const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
   if (adv === 'waiting' && s === 'incomplete') return { tone: 'bad', text: `Waiting for ${inr(o.advance_due)} advance` };
-  if (s === 'paid') return { tone: 'paid', text: o?.paid_via === 'cod_delivery' ? 'Paid · cash collected' : 'Paid' };
+  if (isTableBill(o)) {
+    const by = tablePaidBy(o);
+    return s === 'paid' ? { tone: 'paid', text: by ? `Paid · ${by}` : 'Paid' } : { tone: 'bad', text: 'Not paid' };
+  }
+  const pickup = isPickup(o);
+  if (s === 'paid') return { tone: 'paid', text: o?.paid_via === 'cod_delivery' ? (pickup ? 'Paid · at the counter' : 'Paid · cash collected') : 'Paid' };
   if (s === 'incomplete') return { tone: 'bad', text: 'Not paid' };
   if (s === 'returned') return { tone: 'muted', text: 'Returned' };
   if (s === 'unconfirmed') return { tone: 'due', text: 'Payment not confirmed' };
   if (adv === 'paid' && isCod(o)) return { tone: 'due', text: `Advance ${inr(o.advance_paid)} paid · collect ${inr(balanceDue(o))}` };
+  if (pickup && isCod(o)) return { tone: 'due', text: `Pay at the counter · ${amount}` };
   if (isCod(o)) return { tone: 'due', text: `COD · collect ${amount}` };
   return { tone: 'due', text: 'Unpaid' };
 }
@@ -179,10 +192,12 @@ export function paymentChip(o) {
 // Food is not a parcel. The same rows and stages, in a restaurant's words, with
 // the kitchen screen's own progress (dine_alerts: { orderId: 'cooking' | … }).
 
-/** The customer collects it: "🥡 Takeaway" (restaurants) or "🏪 Pickup". */
-export const isPickup = (o) => /takeaway|pickup/i.test(String(o?.destination || ''));
-/** A table's or a room's bill, written when it was paid ("Table 5 · Dine-in"). */
-export const isTableBill = (o) => /^(table|room) .+ · (dine-in|room service)$/i.test(String(o?.destination || ''));
+/** The chip's words where there is little room (the computer's list). */
+export function paymentShort(o) {
+  const c = paymentChip(o);
+  if (c.tone === 'paid') return isTableBill(o) ? c.text : 'Paid';
+  return c.text.startsWith('COD') ? 'COD' : c.text.startsWith('Pay at the counter') ? 'Pay at the counter' : c.text;
+}
 
 /**
  * The list with the kitchen's progress on each order (`kitchen`). An order the
@@ -205,6 +220,7 @@ export const FOOD_TAB_LABEL = Object.freeze({ to_ship: 'To send' });
 /** The status pill of a restaurant's order, or null for the usual one. */
 export function foodPill(o) {
   if (isTableBill(o)) return orderStage(o) === 'delivered' ? { key: 'served', label: 'Served' } : null;
+  if (isPickup(o) && orderStage(o) === 'delivered') return { key: 'served', label: 'Picked up' };
   if (orderStage(o) !== 'to_ship') return null;
   if (o.kitchen === 'cooking') return { key: 'cooking', label: 'Cooking' };
   if (o.kitchen === 'ready' || o.kitchen === 'served') return { key: 'ready', label: isPickup(o) ? 'Ready at the counter' : 'Ready to send' };

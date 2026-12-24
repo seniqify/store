@@ -9,6 +9,7 @@
 // notes, created_at, id). `store` carries the "from" details.
 
 import { formatINR } from './currency';
+import { isPickup, isTableBill, orderKind, tablePaidBy } from './orderKind.js';
 
 function esc(s = '') {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -43,11 +44,15 @@ export function openDeliverySlip(order = {}, store = {}) {
   const custPh  = String(order.customer_phone || '').replace(/\D/g, '');
   // `destination` holds the full delivery address (may be comma-separated);
   // split it into stacked lines for a readable "deliver to" block.
-  const addrLines = String(order.destination || '')
+  // (a table's or a takeaway's is a label, printed as the block's title).
+  const addrLines = (isTableBill(order) || isPickup(order) ? '' : String(order.destination || ''))
     .split(/\s*,\s*|\n/).map((l) => l.trim()).filter(Boolean);
   const notes   = order.notes || '';
   const pay     = String(order.payment_method || '').toLowerCase();
-  const isCOD   = pay === 'cod';
+  // A restaurant's table bill or a takeaway: nobody delivers it anywhere.
+  const table   = isTableBill(order);
+  const pickup  = isPickup(order);
+  const isCOD   = pay === 'cod' && !(pickup && order.paid === true);
   const total   = Number(order.total) || 0;
   const awb     = order.awb || '';
   const courierName = order.courier === 'shadowfax' ? 'Shadowfax' : order.courier === 'delhivery' ? 'Delhivery' : order.courier === 'indiapost' ? 'India Post' : 'Courier';
@@ -82,11 +87,15 @@ export function openDeliverySlip(order = {}, store = {}) {
   // Advance payment: only the balance is collected at the door.
   const advPaid = Number(order.advance_paid) > 0 ? Number(order.advance_paid) : 0;
   const collect = Math.max(0, total - advPaid);
+  const paidWord = table ? tablePaidBy(order)
+    : pay === 'cod' ? (['razorpay', 'payment_link'].includes(order.paid_via) ? 'online' : 'at the counter')
+    : pay || 'prepaid';
   const payBadge = isCOD
     ? (advPaid > 0
       ? `<div class="pay cod">💰 COLLECT ${esc(formatINR(collect))} — ${esc(formatINR(advPaid))} ADVANCE PAID</div>`
-      : `<div class="pay cod">💰 COLLECT ${esc(formatINR(total))} — CASH ON DELIVERY</div>`)
-    : `<div class="pay paid">✅ PAID — ${esc((pay || 'prepaid').toUpperCase())}</div>`;
+      : `<div class="pay cod">💰 COLLECT ${esc(formatINR(total))} — ${pickup ? 'PAY AT THE COUNTER' : 'CASH ON DELIVERY'}</div>`)
+    : table && order.paid !== true ? '<div class="pay cod">NOT PAID YET</div>'
+    : `<div class="pay paid">✅ PAID${paidWord ? ` — ${esc(paidWord.toUpperCase())}` : ''}</div>`;
 
   const avatar = logo
     ? `<img src="${esc(logo)}" class="logo" alt="" />`
@@ -182,7 +191,7 @@ export function openDeliverySlip(order = {}, store = {}) {
           </div>
         </div>
         <div class="doc">
-          <div class="doctitle">DELIVERY SLIP</div>
+          <div class="doctitle">${table ? 'BILL' : pickup ? 'PICKUP SLIP' : 'DELIVERY SLIP'}</div>
           <div class="ono">#${orderNo(order.id)}</div>
           <div class="odate">${esc(fmtDate(order.created_at))}</div>
         </div>
@@ -191,7 +200,7 @@ export function openDeliverySlip(order = {}, store = {}) {
       ${awb ? `<div class="awb"><span class="awblabel">${esc(courierName)}<br>Tracking&nbsp;No.</span><span class="awbno">${esc(awb)}</span></div>` : ''}
 
       <div class="to">
-        <div class="label">Deliver to</div>
+        <div class="label">${table || pickup ? esc(orderKind(order).label) : 'Deliver to'}</div>
         <div class="cname">${esc(cust)}</div>
         ${custPh ? `<div class="cph">📞 +91 ${esc(custPh)}</div>` : ''}
         ${addrLines.length ? `<div class="addr">📍 ${addrLines.map(esc).join('<br>')}</div>` : ''}

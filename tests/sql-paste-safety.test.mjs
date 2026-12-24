@@ -22,6 +22,8 @@ const CHANGES_THE_DATABASE = [
   'supabase/hotel-asks-ROLLBACK.sql',
   'supabase/hotel-fixes-forward.sql',
   'supabase/hotel-fixes-ROLLBACK.sql',
+  'supabase/order-kind-alerts-forward.sql',
+  'supabase/order-kind-alerts-ROLLBACK.sql',
   'supabase/pin-bypass-closure-forward.sql',
   'supabase/pin-bypass-closure-ROLLBACK-EMERGENCY.sql',
   'supabase/pin-whatsapp-mask-fix.sql',
