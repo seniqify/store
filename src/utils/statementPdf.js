@@ -12,7 +12,7 @@
 // theme.primary.
 
 import {
-  STATE_LABEL, PAY_FILTERS, rangeLabel, dateLabel, maskPhone, statementFileName,
+  STATE_LABEL, PAY_FILTERS, KIND_FILTERS, rangeLabel, dateLabel, maskPhone, statementFileName,
 } from './salesStatement.js';
 
 function esc(s = '') {
@@ -28,7 +28,7 @@ const CHIP = { paid: 'ok', collected: 'ok', came_back: 'bad', on_way: 'wait', no
 
 /** The whole statement page, as one HTML document. */
 export function statementHtml(st, {
-  store = {}, slug = '', showCosts = true, showPhones = false, withExpenses = false, madeAt = '',
+  store = {}, slug = '', showCosts = true, showPhones = false, withExpenses = false, madeAt = '', food = false,
 } = {}) {
   const t = st.totals;
   const name = store.businessName || 'Shop';
@@ -38,6 +38,7 @@ export function statementHtml(st, {
   const range = rangeLabel(st.from, st.to);
   const title = statementFileName(name, st.from, st.to);
   const payWord = (PAY_FILTERS.find((p) => p.key === st.pay) || PAY_FILTERS[0]).label;
+  const kindWord = (KIND_FILTERS.find((k) => k.key === st.kind) || KIND_FILTERS[0]).label;
   const who = (p) => (showPhones ? p : maskPhone(p));
   const link = slug ? `pocketlink.store/${slug}` : '';
 
@@ -83,7 +84,10 @@ export function statementHtml(st, {
       ${withExpenses ? `${st.expenses.map((x) => `<tr class="sub"><td>${esc(dm(x.day))} · ${esc(x.label)}</td><td>−${rs(x.amount)}</td></tr>`).join('') || '<tr class="sub"><td>No shop expenses in these dates</td><td>—</td></tr>'}
         <tr class="sum"><td>You kept after shop expenses</td><td>${rs(t.kept)}</td></tr>` : ''}
     </table>${t.coupons ? `<p class="note">Already taken off sales: ${rs(t.coupons)} in coupons on ${plural(t.couponCount, 'order', 'orders')}.</p>` : ''}</div>` : '';
-  const how = `<div class="blk"><h4>How customers paid</h4><table class="ledger">
+  const where_ = food && st.kinds.length ? `<h4>Tables, takeaway and delivery</h4><table class="ledger">
+      ${st.kinds.map((k) => `<tr><td>${esc(k.label)} · ${k.count}</td><td>${rs(k.amount)}</td></tr>`).join('')}
+    </table>` : '';
+  const how = `<div class="blk">${where_}<h4${where_ ? ' class="gap"' : ''}>How customers paid</h4><table class="ledger">
       ${st.methods.map((m) => `<tr><td>${esc(m.label)} · ${m.count}</td><td>${rs(m.amount)}</td></tr>
         ${m.unpaid ? `<tr class="sub"><td>not paid yet</td><td>${rs(m.unpaid)}</td></tr>` : ''}
         ${m.cameBack ? `<tr class="sub"><td>came back</td><td>${rs(m.cameBack)}</td></tr>` : ''}`).join('') || '<tr><td>No orders</td><td>—</td></tr>'}
@@ -126,7 +130,7 @@ export function statementHtml(st, {
     `Money received counts the orders paid so far. Cash on delivery counts when the parcel was delivered.${t.advanceCount ? ' An advance counts when it was paid, also on a parcel that came back.' : ''}`,
   ].filter(Boolean).map((n) => `<span>${esc(n)}</span>`).join('');
 
-  const showing = `Showing <b>${esc(payWord === 'All' ? 'every payment mode' : payWord)}</b>.`
+  const showing = `Showing <b>${esc(food ? (kindWord === 'All' ? 'tables, takeaway and delivery' : `${kindWord} only`) : payWord === 'All' ? 'every payment mode' : payWord)}</b>.`
     + ` Cancelled orders are not counted${st.cancelled.length ? ` (${st.cancelled.length} listed at the end)` : ''}.`
     + (st.includesToday ? ` Today's orders are counted up to ${esc(madeAt.replace(/^.*, /, ''))}.` : '');
 

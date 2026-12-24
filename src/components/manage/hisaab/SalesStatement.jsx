@@ -5,7 +5,7 @@ import { formatINR } from '../../../utils/currency';
 import { todayKey, shiftMonth, daysInMonth, monthLabel } from '../../../utils/hisaabMetrics';
 import {
   buildStatement, statementPresets, firstSaleDay, statementCsv, statementFileName, maskPhone,
-  rangeLabel, dateLabel, daysBetween, PAY_FILTERS,
+  rangeLabel, dateLabel, daysBetween, PAY_FILTERS, KIND_FILTERS,
 } from '../../../utils/salesStatement';
 import { openStatement } from '../../../utils/statementPdf';
 import { downloadCsv } from '../../../utils/exportCustomers';
@@ -131,6 +131,8 @@ export default function SalesStatement({
   const first = useMemo(() => firstSaleDay(orders) || today, [orders, today]);
   const [range, setRange] = useState(() => ({ from: presets[0]?.from || today, to: presets[0]?.to || today }));
   const [pay, setPay] = useState('all');
+  const food = store.businessType === 'restaurant';   // tables, takeaway and delivery instead of the payment mode
+  const [kind, setKind] = useState('all');
   const [showCosts, setShowCosts] = useState(true);
   const [withExpenses, setWithExpenses] = useState(false);
   const [showPhones, setShowPhones] = useState(false);
@@ -139,14 +141,14 @@ export default function SalesStatement({
   const closeSheet = useCallback(() => setSheet(null), []);
 
   const st = useMemo(
-    () => buildStatement({ orders, expenses, products, packagingCost, deliveryCost, from: range.from, to: range.to, pay, now }),
-    [orders, expenses, products, packagingCost, deliveryCost, range, pay, now],
+    () => buildStatement({ orders, expenses, products, packagingCost, deliveryCost, from: range.from, to: range.to, pay, kind, now }),
+    [orders, expenses, products, packagingCost, deliveryCost, range, pay, kind, now],
   );
   const t = st.totals;
   const active = presets.find((p) => p.from === range.from && p.to === range.to)?.id;
   const anything = t.count > 0 || st.cancelled.length > 0;
   const name = store.businessName || slug;
-  const options = { showCosts, showPhones, withExpenses: withExpenses && bookOk };
+  const options = { showCosts, showPhones, withExpenses: withExpenses && bookOk, food };
 
   const pick = (k) => {
     if (sheet === 'from') { setRange((r) => ({ from: k, to: r.to < k ? k : r.to })); setSheet('to'); }
@@ -208,6 +210,13 @@ export default function SalesStatement({
               <div key={l}><p className="text-[11px] font-semibold text-emerald-200">{l}</p><p className="text-[15px] font-extrabold tabular-nums">{v}</p></div>
             ))}
           </div>
+          {food && st.kinds.length > 0 && (
+            <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-white/15">
+              {st.kinds.map((k) => (
+                <div key={k.key}><p className="text-[11px] font-semibold text-emerald-200">{k.label} · {k.count}</p><p className="text-[15px] font-extrabold tabular-nums">{rs(k.amount)}</p></div>
+              ))}
+            </div>
+          )}
           {t.advanceCount > 0 && (
             <p className="text-xs text-emerald-100 mt-2.5">
               {rs(t.advances)} paid as advances on {plural(t.advanceCount, 'order', 'orders')}{t.refundedCount > 0 ? `; ${rs(t.refunded)} refunded` : ''}.
@@ -230,9 +239,11 @@ export default function SalesStatement({
       )}
 
       <section className="rounded-2xl border border-gray-100 bg-white shadow-sm px-4 pt-4 pb-1">
-        <p className="text-xs font-bold uppercase tracking-widest text-gray-500">Payment mode</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-500">{food ? 'Kind of order' : 'Payment mode'}</p>
         <div className="flex flex-wrap gap-2 mt-2.5">
-          {PAY_FILTERS.map((p) => (
+          {food ? KIND_FILTERS.map((k) => (
+            <button key={k.key} type="button" aria-pressed={kind === k.key} onClick={() => setKind(k.key)} className={chip(kind === k.key)}>{k.label}</button>
+          )) : PAY_FILTERS.map((p) => (
             <button key={p.key} type="button" aria-pressed={pay === p.key} onClick={() => setPay(p.key)} className={chip(pay === p.key)}>{p.label}</button>
           ))}
         </div>

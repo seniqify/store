@@ -62,7 +62,7 @@ function ActionRow({ icon: Icon, iconCls, title, sub, cta, primary, onClick, the
   );
 }
 
-export default function MoneyHome({ acc, range, setRange, themeColor = '#0d9488', onOpen, received = [] }) {
+export default function MoneyHome({ acc, range, setRange, themeColor = '#0d9488', onOpen, received = [], food = false }) {
   // acc.money: the canonical balances with each kept advance moved into the
   // shop's hand (advance payment, part 3). It adds up to the same Gross Sales.
   const gross = acc.money.gross;
@@ -117,7 +117,7 @@ export default function MoneyHome({ acc, range, setRange, themeColor = '#0d9488'
             )}
             {c.not_shipped.count > 0 && (
               <ActionRow icon={Package} iconCls="bg-amber-50 text-amber-700" themeColor={themeColor}
-                         title="Ship to get paid" sub={`${plural(c.not_shipped.count, 'order', 'orders')} not sent yet · ${rs(c.not_shipped.amount)}`}
+                         title={food ? 'Send to get paid' : 'Ship to get paid'} sub={`${plural(c.not_shipped.count, 'order', 'orders')} not sent yet · ${rs(c.not_shipped.amount)}`}
                          cta="See" onClick={() => onOpen('coming', 'not_shipped')} />
             )}
             {c.stuck.count > 0 && (
@@ -261,7 +261,8 @@ export default function MoneyHome({ acc, range, setRange, themeColor = '#0d9488'
         <section className="rounded-2xl border border-gray-100 bg-white shadow-sm p-4">
           <p className="text-[11px] font-bold uppercase tracking-widest text-gray-500">How you got paid</p>
           <div className="space-y-3 mt-3">
-            {[['Cash on delivery', paid.cod.amount], ['Online (UPI, cards)', paid.online.amount], ['Marked paid by you', paid.other.amount]]
+            {[[food ? 'Delivery and takeaway, paid in person' : 'Cash on delivery', paid.cod.amount], ['Online (UPI, cards)', paid.online.amount],
+              [food ? 'Table bills and orders you marked paid' : 'Marked paid by you', paid.other.amount]]
               .filter(([, v]) => v > 0)
               .map(([label, v]) => (
                 <div key={label}>

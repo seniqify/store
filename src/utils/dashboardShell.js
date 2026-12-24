@@ -124,6 +124,7 @@ const SUBTITLES = {
 // A restaurant's food is cooked and sent, not shipped.
 const FOOD_SUBTITLES = {
   orders: 'Delivery, takeaway and paid table bills',
+  payments: 'Table bills, takeaway, delivery and online payments',
   products: 'What guests see on your page and at the table',
   delivery: 'Who delivers, where and for how much',
   reviews: 'What guests say about your restaurant',

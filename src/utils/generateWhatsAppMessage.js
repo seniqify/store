@@ -1,6 +1,7 @@
 import { calcCartTotals, formatINR } from './currency';
 import { couponDiscountFor } from './offers';
 import { saveOrder } from './orderService';
+import { isPickup } from './orderKind';
 
 /**
  * generateWhatsAppMessage
@@ -53,6 +54,7 @@ const wordCount = (s) => s.trim().split(/\s+/).filter(Boolean).length;
  */
 function build(customerDetails, items, finalTotal, opts) {
   const { trailer, showBreakdown, breakdown, coupon } = opts;
+  const pickup = isPickup(customerDetails);   // "🥡 Takeaway" / "🏪 Pickup": nobody delivers it
   const lines = ['🛍️ *New Order*', ''];
 
   lines.push(`${customerDetails.partyName}, +91${customerDetails.mobile}`);
@@ -72,12 +74,13 @@ function build(customerDetails, items, finalTotal, opts) {
     lines.push(`Subtotal ${formatINR(breakdown.subtotal)}`);
     if (breakdown.tax > 0) lines.push(`GST ${formatINR(breakdown.tax)}`);
     if (breakdown.packaging > 0) lines.push(`Packaging ${formatINR(breakdown.packaging)}`);
-    lines.push(`Delivery ${breakdown.shipping === 0 ? 'FREE' : formatINR(breakdown.shipping)}`);
+    if (!pickup) lines.push(`Delivery ${breakdown.shipping === 0 ? 'FREE' : formatINR(breakdown.shipping)}`);
     if (breakdown.codFee > 0) lines.push(`COD fee ${formatINR(breakdown.codFee)}`);
     if (breakdown.couponDiscount > 0) lines.push(`Coupon -${formatINR(breakdown.couponDiscount)}`);
   }
 
-  const payLabel = PAYMENT_LABELS[customerDetails.paymentMethod] ?? customerDetails.paymentMethod;
+  const payLabel = pickup && customerDetails.paymentMethod === 'cod' ? 'At the counter'
+    : PAYMENT_LABELS[customerDetails.paymentMethod] ?? customerDetails.paymentMethod;
   if (payLabel) lines.push(`Payment: ${payLabel}`);
   lines.push(`*Total: ${formatINR(finalTotal)}*`);
 

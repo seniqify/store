@@ -157,7 +157,8 @@ test('the component does not inline a second unpaid predicate', () => {
   assert.ok(!/unpaidOnly \? !o\.paid/.test(tab), 'the old inline filter is gone');
   assert.ok(!/filter\(\(o\) => !o\.paid\)/.test(tab), 'and so is the old inline count');
   assert.match(tab, /unpaidOnly \? isOrdersUnpaid\(o\)/, 'the filter uses the shared predicate');
-  assert.match(tab, /countUnpaid\(orders \|\| \[\], \{ leads \}\)/, 'and so does the count');
+  assert.match(tab, /countUnpaid\(pool, \{ leads \}\)/, 'and so does the count');
+  assert.match(tab, /: pool\s+\.filter\(/, 'over the very rows the filter reads');
 });
 
 // ── 9-12. returns ───────────────────────────────────────────────────────────

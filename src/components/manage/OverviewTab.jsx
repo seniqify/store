@@ -310,6 +310,7 @@ export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9
           </div>
 
           <HomeLatestOrders slug={slug} pin={pin} products={config.products || []} colors={colors} noun={noun}
+            food={isRestaurant} kitchen={tableAlerts?.kitchen}
             onOpen={openOrder} onSeeAll={() => onGoTab?.('orders')} />
 
           {/* Quick actions (phone; the computer has them next to the greeting) */}
