@@ -4,8 +4,8 @@
 /** The shop's alert choices, every field filled (Settings › Notifications). */
 export const ALERT_KINDS = Object.freeze([
   // Restaurants only: a guest is sitting there waiting (dine_push).
-  { key: 'call', name: 'Waiter call or bill', sub: 'A table or room calls you, or asks for the bill', on: true, food: true },
-  { key: 'table', name: 'Order from a table', sub: 'The table or room and the dishes', on: true, food: true },
+  { key: 'call', name: 'Waiter call or bill', sub: 'A guest calls or wants a change, or the kitchen can’t make a dish', on: true, food: true },
+  { key: 'table', name: 'Order from a table', sub: 'An order to check: the table or room and the dishes', on: true, food: true },
   { key: 'order', name: 'New order', sub: 'The amount and where it’s going', on: true },
   { key: 'paid', name: 'Payment received', sub: 'Advance, online or payment link', on: true },
   { key: 'confirm', name: 'COD order confirmed', sub: 'The customer tapped Confirm on WhatsApp', on: true },

@@ -39,8 +39,8 @@ export const EN = {
   adTitle: 'Khada Masala, fresh this week', adSub: 'Instagram · ₹200 a day', adDo: 'Approve this ad',
   brand: 'Your Brand', verified: 'Verified shop', week: 'Payments this week', hand: 'In your hand', courier: 'With the courier',
 
-  tableTitle: 'Guests tap the card on the table. The kitchen gets the order.',
-  tableText: 'Every table and room has its own link, for an NFC sticker or a QR code. Orders land on the kitchen screen, and each table keeps one bill.',
+  tableTitle: 'Guests tap the card on the table. The waiter checks, the kitchen cooks.',
+  tableText: 'Every table and room has its own link, for an NFC sticker or a QR code. The waiter confirms the order on a phone, every dish shows on the kitchen screen, and each table keeps one bill.',
   tableLink: 'See it for restaurants', at: 'You’re at Table 5', menu: 'See the menu and order', waiter: 'Call a waiter', kitchen: 'Kitchen · Table 5',
 
   backTitle: 'Fewer parcels come back when buyers pay first', backText: 'From about 1,400 parcels sent by PocketLink shops until November 2026.',
@@ -105,8 +105,8 @@ export const MR = {
   adTitle: 'खडा मसाला, ताजा', adSub: 'Instagram · दिवसाला ₹200', adDo: 'जाहिरात सुरू करा',
   brand: 'तुमचे दुकान', verified: 'Verified shop', week: 'या आठवड्याचे पैसे', hand: 'हातात आले', courier: 'कुरियरकडे',
 
-  tableTitle: 'ग्राहक टेबलवरच्या कार्डला फोन लावतो. ऑर्डर थेट किचनमध्ये.',
-  tableText: 'प्रत्येक टेबल आणि खोलीची स्वतःची लिंक, NFC स्टिकर किंवा QR साठी. ऑर्डर किचनच्या स्क्रीनवर दिसते आणि प्रत्येक टेबलचे एकच बिल होते.',
+  tableTitle: 'ग्राहक टेबलवरच्या कार्डला फोन लावतो. वेटर तपासतो, किचन बनवते.',
+  tableText: 'प्रत्येक टेबल आणि खोलीची स्वतःची लिंक, NFC स्टिकर किंवा QR साठी. वेटर फोनवर ऑर्डर पक्की करतो, प्रत्येक पदार्थ किचनच्या स्क्रीनवर दिसतो आणि प्रत्येक टेबलचे एकच बिल होते.',
   tableLink: 'रेस्टॉरंटसाठी पाहा', at: 'तुम्ही टेबल 5 वर आहात', menu: 'मेनू पाहा आणि ऑर्डर करा', waiter: 'वेटरला बोलवा', kitchen: 'किचन · टेबल 5',
 
   backTitle: 'आधी पैसे आले की पार्सल कमी परत येतात', backText: 'PocketLink वरील दुकानांनी नोव्हेंबर 2026 पर्यंत पाठवलेल्या सुमारे 1,400 पार्सलवरून.',

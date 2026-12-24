@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   codeFromKey, tableKey, tableUrl, qrSrc, inr, gstHalves, cleanPhone, minutesSince, agoLabel, tableState, TABLE_LOOK,
-  boardAlerts, boardSummary, areasOf, dishAvailable, menuSections, lineKey, cartTotals, mergedLines, orderPayload,
-  kitchenTickets, KITCHEN_NEXT, KITCHEN_BUTTON, billMessage, waLink, instagramUrl, ROUND_LOOK,
+  boardSummary, areasOf, dishAvailable, menuSections, lineKey, cartTotals, mergedLines, orderPayload,
+  billMessage, waLink, instagramUrl, ROUND_LOOK,
   restaurantModes, restaurantDeliveryMode, defaultMode,
 } from '../src/utils/dine.js';
 import { NAV_GROUPS, navGroups, sectionSubtitle } from '../src/utils/dashboardShell.js';
@@ -83,7 +83,7 @@ test('table state: every state has a word, not just a colour', () => {
   for (const [k, v] of Object.entries(ROUND_LOOK)) assert.ok(v.label && v.chip, k);
 });
 
-test('board: alerts newest first, summary counts', () => {
+test('board: summary counts', () => {
   const tables = [
     T('1', null, { waiterCalledAt: '2026-11-30T14:05:00Z' }),
     T('2', { status: 'open', total: 945, rounds: [R('held', { createdAt: '2026-11-30T14:09:00Z' })] }),
@@ -91,8 +91,6 @@ test('board: alerts newest first, summary counts', () => {
     T('4', { status: 'paid', total: 300, rounds: [R('served')] }, { billAskedAt: '2026-11-30T14:01:00Z' }),
     T('5', { status: 'open', total: 600, rounds: [R('cooking')] }),
   ];
-  const a = boardAlerts(tables);
-  assert.deepEqual(a.map((x) => x.kind + x.table.label), ['held2', 'bill3', 'waiter1'], 'a paid table asks for nothing');
   const s = boardSummary(tables, { bills: 3, total: '2400' });
   assert.deepEqual(s, { busy: 3, open: 945 + 1512 + 600, cooking: 1, paidBills: 3, paidTotal: 2400 });
   assert.deepEqual(areasOf([{ area: 'AC' }, { area: '' }, { area: 'AC' }, { area: 'Garden' }]), ['AC', '', 'Garden']);
@@ -146,33 +144,6 @@ test('bill lines: accepted orders only, same dish merged, first-ordered first', 
   assert.deepEqual(mergedLines(rounds).map((l) => [l.name, l.qty]), [['Tikka', 3], ['Thali', 2]]);
 });
 
-test('kitchen tickets: table and online orders together, oldest first, late after 20 minutes', () => {
-  const now = Date.parse('2026-11-30T15:00:00Z');
-  const t = kitchenTickets({
-    rounds: [
-      { id: 'a', no: 2, status: 'new', table: '5', items: [{ name: 'Gulab Jamun', qty: 2, productId: '9' }], createdAt: '2026-11-30T14:59:00Z' },
-      { id: 'b', no: 1, status: 'cooking', table: '5', items: [{ name: 'Thali', qty: 2 }], note: 'less spicy', createdAt: '2026-11-30T14:32:00Z' },
-      { id: 'c', no: 1, status: 'served', table: '2', items: [], createdAt: '2026-11-30T14:00:00Z' },
-      { id: 'd', no: 1, status: 'ready', table: '9', byStaff: true, items: [], createdAt: '2026-11-30T14:10:00Z' },
-    ],
-    orders: [{ id: 'abcd1234', name: 'Rahul', paymentMethod: 'cod', kitchen: 'new', items: [{ name: 'Biryani', qty: 1 }, { name: 'Free gift', qty: 1, gift: true }], createdAt: '2026-11-30T14:57:00Z' }],
-  }, now);
-  assert.deepEqual(t.map((x) => x.key), ['r-d', 'r-b', 'o-abcd1234', 'r-a'], 'served orders leave; oldest first');
-  assert.equal(t.find((x) => x.id === 'b').late, true);
-  assert.equal(t.find((x) => x.id === 'd').late, false, 'ready is not late: it waits for a waiter');
-  assert.equal(t.find((x) => x.id === 'd').sub, 'Dine-in · order 1 · waiter');
-  const online = t.find((x) => x.kind === 'online');
-  assert.equal(online.title, 'Delivery #ABCD');
-  assert.equal(online.sub, 'Rahul · Cash on delivery');
-  const pick = kitchenTickets({ orders: [{ id: 'ffff0000', name: 'Asha', paymentMethod: 'cod', destination: '🥡 Takeaway', items: [], createdAt: '2026-11-30T14:58:00Z' }] }, now)[0];
-  assert.equal(pick.title, 'Takeaway #FFFF');
-  assert.equal(pick.sub, 'Asha · Pay at the counter');
-  assert.deepEqual(online.items.map((i) => i.name), ['Biryani'], 'gifts are not cooked');
-  assert.equal(t.find((x) => x.id === 'a').items[0].productId, '9');
-  assert.deepEqual(KITCHEN_NEXT, { new: 'cooking', cooking: 'ready', ready: 'served' });
-  for (const k of Object.keys(KITCHEN_NEXT)) assert.ok(KITCHEN_BUTTON[k], k);
-});
-
 test('bill on WhatsApp from the shop\'s own WhatsApp; Instagram link', () => {
   const m = billMessage({ shop: 'Swad', guest: 'Rahul Deshmukh', table: '5', total: 945, paid: true, link: 'https://www.pocketlink.store/bill/abc' });
   assert.equal(m, 'Hi Rahul, thank you for dining at Swad.\nYour bill for Table 5: ₹945, paid.\nSee your bill: https://www.pocketlink.store/bill/abc');
@@ -184,8 +155,9 @@ test('bill on WhatsApp from the shop\'s own WhatsApp; Instagram link', () => {
 test('every call in dineService matches a dine_* function and its argument names', () => {
   const fns = {};
   // hotel-dine-forward.sql (2026-12-11) adds dine_places, dine_order_pick, dine_pick_status;
-  // hotel-fixes-forward.sql (2026-12-24) adds dine_alerts, dine_bill_fix.
-  for (const m of (SQL + read('supabase/hotel-dine-forward.sql') + read('supabase/hotel-fixes-forward.sql')).matchAll(/create or replace function public\.(dine_[a-z_]+)\(([^)]*)\)/g)) {
+  // hotel-fixes-forward.sql (2026-12-24) adds dine_alerts, dine_bill_fix;
+  // waiter-check-forward.sql (2026-12-24) the waiter's page and one card per dish.
+  for (const m of (SQL + read('supabase/hotel-dine-forward.sql') + read('supabase/hotel-fixes-forward.sql') + read('supabase/waiter-check-forward.sql')).matchAll(/create or replace function public\.(dine_[a-z_]+)\(([^)]*)\)/g)) {
     fns[m[1]] = m[2].split(',').map((a) => a.trim().split(/\s+/)[0]).filter(Boolean);
   }
   // One exported statement per call.

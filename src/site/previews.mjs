@@ -77,7 +77,7 @@ export const PREVIEWS = Object.freeze({
     <div style="background:#ffffff;border:1px solid #e1e7f2;border-radius:12px;padding:9px;display:flex;align-items:center;gap:8px;font-size:11.5px"><span style="flex:1;font-weight:700">Poha<br><span style="color:#4b5563;font-weight:600">₹80</span></span><span style="background:#1e3a8a;color:#ffffff;font-size:10.5px;font-weight:800;border-radius:8px;padding:4px 9px">2</span></div>
     <div style="background:#ffffff;border:1px solid #e1e7f2;border-radius:12px;padding:9px;display:flex;align-items:center;gap:8px;font-size:11.5px"><span style="flex:1;font-weight:700">Veg Thali<br><span style="color:#4b5563;font-weight:600">₹220</span></span><span style="border:1px solid #1e3a8a;color:#1e3a8a;font-size:10.5px;font-weight:800;border-radius:8px;padding:4px 9px">ADD</span></div>
     <div style="margin-top:auto;background:#eff6ff;border-radius:12px;padding:10px;font-size:11px;color:#1e3a8a;line-height:1.5">Added to your room bill. Pay at checkout.</div>
-    <div style="background:#1e3a8a;color:#ffffff;border-radius:14px;padding:12px;text-align:center;font-size:12.5px;font-weight:800">Send to the kitchen · ₹200</div>
+    <div style="background:#1e3a8a;color:#ffffff;border-radius:14px;padding:12px;text-align:center;font-size:12.5px;font-weight:800">Send the order · ₹200</div>
   </div>
 </div>`,
   service: `<div style="width:250px;background:#111827;border-radius:34px;padding:9px">

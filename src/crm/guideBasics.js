@@ -182,7 +182,7 @@ export const CHAPTERS_BASICS = [
             ['Clothing, sarees, footwear', 'Many designs with sizes and colours on one link; parcels to other cities; “N sold” and bestseller badges make buyers trust a design.'],
             ['Sweets, spices, bakeries', 'Festival orders with cash on delivery, repeat customers, offers on WhatsApp to past buyers.'],
             ['Kirana and daily needs', 'Regular customers order from home; the owner’s own delivery boy delivers nearby.'],
-            ['Restaurants and cafés', 'A menu link for delivery and takeaway, and table ordering: guests scan a table card, the order goes to the kitchen screen, the bill is ready at the end.'],
+            ['Restaurants and cafés', 'A menu link for delivery and takeaway, and table ordering: guests scan a table card, a waiter checks the order, the kitchen gets it dish by dish, the bill is ready at the end.'],
             ['Salons, tailors, classes', 'A service page with prices; customers send an enquiry or booking on WhatsApp.'],
             ['Mobiles, electronics, jewellery', 'Clear photos, specifications and prices build trust for costly items; online payment and tracked delivery.'],
           ] } },

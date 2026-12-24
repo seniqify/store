@@ -2,21 +2,23 @@
 // pocketlink.store/<shop>/t/<table>-<code>. In the guest's own language, with a
 // photo menu (mockup canvas Qf2yCb3EiepaobRhxrSNim, 2026-12-21; the first
 // version was 5yw2Es7tPSeB4goUchbGTB). Language, welcome, menu and dish are in
-// components/dine/GuestMenu.jsx; this file loads the table and holds the order,
-// its status and the bill. Prices and totals come from the database (dine_*
+// components/dine/GuestMenu.jsx, the order after sending in GuestStatus.jsx;
+// this file loads the table and holds the order and the bill. Prices and totals come from the database (dine_*
 // functions); this page only shows them.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { BellRing, Check, ChevronRight, ExternalLink, Lock, Plus, Receipt, Star, Truck } from 'lucide-react';
+import StatusScreen from '../components/dine/GuestStatus';
 import { LangScreen, HomeScreen, MenuScreen, DishScreen } from '../components/dine/GuestMenu';
 import { ExtrasCard } from '../components/dine/GuestExtras';
-import { BottomBar, LangButton, Photo, Stepper, TopBar } from '../components/dine/GuestUI';
+import { BottomBar, Photo, Stepper, TopBar } from '../components/dine/GuestUI';
 import { loadBusiness } from '../utils/BusinessLoader';
 import { pinColors } from '../utils/pinGate';
 import { payOnline } from '../utils/onlinePayment';
-import { codeFromKey, inr, gstHalves, cleanPhone, clock, cartTotals, orderPayload, mergedLines, dishAvailable, waiterButton, waiterState } from '../utils/dine';
-import { frontRound, safeBrand } from '../utils/dineCart';
-import { dineTable, dineOrder, dineCall, dinePayStart } from '../utils/dineService';
+import { codeFromKey, inr, gstHalves, cleanPhone, cartTotals, orderPayload, mergedLines, dishAvailable, waiterButton, waiterState } from '../utils/dine';
+import { roundCart, safeBrand, stillHeld } from '../utils/dineCart';
+import { guestStage, withOff } from '../utils/dineFlow';
+import { dineTable, dineOrder, dineGuestRound, dineCall, dinePayStart } from '../utils/dineService';
 import { fetchProductSales } from '../utils/salesService';
 import { TEXT, GUEST_FONT, askWords, dishName, fill, fontHref, optionLine, placeText, popularDishes, serverText, shopLangs } from '../utils/menuText';
 import { planPaused } from '../../shared/plan-stage.mjs';
@@ -32,7 +34,15 @@ const readJson = (store, key, fallback) => {
 };
 const writeJson = (store, key, value) => { try { store.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
 const readMine = () => { const v = readJson(localStorage, MINE_KEY, []); return Array.isArray(v) ? v : []; };
-const readCart = (slug, code) => { const v = code ? readJson(sessionStorage, cartKey(slug, code), []) : []; return Array.isArray(v) ? v : []; };
+// What this guest is putting together: { cart, note, edit }. `edit` is set while
+// they change an order that is already sent: { id, cart, note } = which order, and
+// what was in the cart before.
+const emptyOrder = { cart: [], note: '', edit: null };
+const readOrder = (slug, code) => {
+  const v = code ? readJson(sessionStorage, cartKey(slug, code), null) : null;
+  if (Array.isArray(v)) return { ...emptyOrder, cart: v };   // a tab from before orders could be changed
+  return Array.isArray(v?.cart) ? { ...emptyOrder, ...v } : emptyOrder;
+};
 
 function Spinner() {
   return (
@@ -59,7 +69,11 @@ export default function TablePage() {
   const [config, setConfig] = useState(null);
   const [configMissing, setConfigMissing] = useState(false);
   const [data, setData] = useState(undefined);   // undefined: loading, null: link not valid
-  const [cart, setCart] = useState(() => readCart(slug, code));
+  const [order, setOrder] = useState(() => readOrder(slug, code));
+  const { cart, note, edit } = order;
+  const setCart = useCallback((f) => setOrder((o) => ({ ...o, cart: typeof f === 'function' ? f(o.cart) : f })), []);
+  const setNote = useCallback((v) => setOrder((o) => ({ ...o, note: v })), []);
+  const [late, setLate] = useState(null);   // the order that went to the kitchen while it was being changed
   const [menu, setMenu] = useState({ cat: '', vegOnly: false, query: '' });   // kept while a dish is open
   const [sales, setSales] = useState(null);
   const [picked, setPicked] = useState(() => readJson(localStorage, LANG_KEY, null));
@@ -98,31 +112,63 @@ export default function TablePage() {
     return () => { alive = false; };
   }, [slug]);
 
-  // The table: refreshed every 10 seconds while the page is on screen.
+  // Every answer from the restaurant comes in here. An answer that was asked for
+  // before a tap must not undo what the tap did, so each tap starts a new turn.
+  const turn = useRef(0);
+  const take = useCallback((d) => { turn.current += 1; setData(d); }, []);
+  // The latest order and screen, for answers that arrive later.
+  const live = useRef({ edit, go });
+  useEffect(() => { live.current = { edit, go }; });
+  const endEdit = useCallback(() => {
+    live.current = { ...live.current, edit: null };
+    setOrder((o) => (o.edit ? { cart: o.edit.cart, note: o.edit.note, edit: null } : o));
+  }, []);
+
+  // The table: asked again every 10 seconds while the page is on screen, and
+  // every 4 while the guest waits for a yes.
   const refresh = useCallback(async () => {
     if (!code) return null;
+    const at = turn.current;
     try {
       const d = await dineTable(slug, code);
+      if (at !== turn.current) return d;
       setData(d ?? null);
+      const changing = live.current.edit;
+      if (d && changing && !stillHeld(d, changing.id)) {
+        setLate(changing.id);
+        endEdit();
+        live.current.go('status', { replace: true });
+      }
       return d;
     } catch {
       setData((prev) => (prev === undefined ? null : prev));
       return null;
     }
-  }, [slug, code]);
+  }, [slug, code, endEdit]);
+
+  const waiting = data?.session?.status === 'open' && data.session.rounds.some((r) => r.status === 'held' || r.items.some((l) => l.ask));
 
   useEffect(() => {
     if (!code) return undefined;
     let alive = true;
     const tick = () => { if (alive && !document.hidden) refresh(); };
     tick();
-    const id = setInterval(tick, 10000);
+    const id = setInterval(tick, waiting ? 4000 : 10000);
     const onShow = () => { if (!document.hidden) tick(); };
     document.addEventListener('visibilitychange', onShow);
     return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', onShow); };
-  }, [code, refresh]);
+  }, [code, refresh, waiting]);
 
-  useEffect(() => { if (code) writeJson(sessionStorage, cartKey(slug, code), cart); }, [cart, slug, code]);
+  // Changing an order holds it back for two minutes; a guest who is still busy
+  // with it says so again.
+  const held = useRef(0);
+  useEffect(() => {
+    if (!edit || Date.now() - held.current < 45000) return;
+    held.current = Date.now();
+    dineGuestRound(slug, code, edit.id, 'edit').catch(() => { /* the next answer tells what happened */ });
+  }, [edit, cart, note, slug, code]);
+
+  useEffect(() => { if (code) writeJson(sessionStorage, cartKey(slug, code), order); }, [order, slug, code]);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [view]);
 
   // The language: the guest's own pick, if this restaurant shows it.
@@ -138,7 +184,8 @@ export default function TablePage() {
 
   const colors = useMemo(() => pinColors(config?.theme?.primary, '#c2410c'), [config?.theme?.primary]);
   const brand = useMemo(() => safeBrand(colors.button), [colors.button]);
-  const products = useMemo(() => config?.products || [], [config?.products]);
+  const off = JSON.stringify(data?.settings?.off || []);   // the same list on every answer is the same menu
+  const products = useMemo(() => withOff(config?.products || [], JSON.parse(off)), [config?.products, off]);
   const popular = useMemo(() => popularDishes(products.filter(dishAvailable), (p) => sales?.get(p.name)?.sold), [products, sales]);
 
   const say = TEXT[picked] || TEXT.en;
@@ -152,15 +199,33 @@ export default function TablePage() {
   const session = data.session;
   const liveSession = session && session.status === 'open' ? session : null;
   const paidSession = session && session.status === 'paid' && mine.includes(session.id) ? session : null;
+  // Called off a moment ago, with nothing else at the table: the phone that sent it is told.
+  const offSession = !session && data.cancelled && mine.includes(data.cancelled.id) ? data.cancelled : null;
   const t = TEXT[lang] || TEXT.en;
+
+  const startEdit = async (r) => {
+    const d = await dineGuestRound(slug, code, r.id, 'edit');
+    held.current = Date.now();
+    take(d);
+    const now = d.session?.rounds.find((x) => x.id === r.id) || r;
+    setLate(null);
+    setOrder((o) => ({ cart: roundCart(now, config.products || []), note: now.note || '', edit: { id: r.id, cart: o.edit ? o.edit.cart : o.cart, note: o.edit ? o.edit.note : o.note } }));
+    go('review');
+  };
+  const dropEdit = async () => { const d = await dineGuestRound(slug, code, edit.id, 'keep'); endEdit(); take(d); };
+  const cancelRound = async (r) => { const d = await dineGuestRound(slug, code, r.id, 'cancel'); if (edit?.id === r.id) endEdit(); take(d); };
   const ctx = {
-    slug, code, config, data, colors, brand, t, lang, many: langs.length > 1, products, popular, cart, setCart, menu, setMenu,
-    refresh, setData, go, back, openDish, liveSession, paidSession, remember, mine,
+    slug, code, config, data, colors, brand, t, lang, many: langs.length > 1, products, popular, cart, setCart, note, setNote, menu, setMenu,
+    refresh, setData: take, go, back, openDish, liveSession, paidSession, offSession, remember, mine,
+    edit, startEdit, dropEdit, cancelRound, endEdit, late,
   };
 
   // A tab kept open from an earlier visit has no order or bill to show any more.
   const shown =
     view === 'done' && !paidSession ? (liveSession ? 'pay' : 'home') :
+    // Paid at the counter while the guest was looking at the order: nothing left to wait for.
+    view === 'status' && paidSession && paidSession.rounds.every((r) => ['served', 'cancelled', 'empty'].includes(guestStage(r))) ? 'done' :
+    view === 'status' && offSession ? 'status' :
     (view === 'status' || view === 'pay') && !liveSession && !paidSession ? 'home' : view;
   const dish = view === 'dish' ? products.find((p) => String(p.id) === String(here.state?.dish)) : null;
   const screen =
@@ -182,13 +247,14 @@ export default function TablePage() {
   );
 }
 
-function Empty({ title, text, t, brand, go, back }) {
+function Empty({ title, text, t, brand, go, back, children }) {
   return (
     <div>
       <TopBar title={title} t={t} onBack={() => back('home')} />
       <div className="p-8 text-center space-y-4">
         <p className="text-lg text-gray-600">{text}</p>
         <button type="button" onClick={() => go('menu')} className="min-h-[54px] px-6 rounded-[18px] text-white text-lg font-bold" style={{ backgroundColor: brand }}>{t.openMenu}</button>
+        {children}
       </div>
     </div>
   );
@@ -197,20 +263,34 @@ function Empty({ title, text, t, brand, go, back }) {
 const field = 'w-full h-[52px] border-[1.5px] border-gray-300 rounded-[13px] bg-white px-3.5 text-[17px] text-gray-900 placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300';
 
 // ── Check and send ───────────────────────────────────────────────────────────
-function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCart, go, back, liveSession, setData, remember, mine }) {
+function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCart, note, setNote, go, back, liveSession, setData, remember, mine, edit, dropEdit, cancelRound, endEdit }) {
   const saved = readJson(localStorage, GUEST_KEY, {});
-  const [note, setNote] = useState('');
   const [name, setName] = useState(saved.name || '');
   const [phone, setPhone] = useState(saved.phone || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const { count, subtotal } = cartTotals(cart);
-  const needGuest = !liveSession;
+  const needGuest = !liveSession && !edit;
   // Somebody else's bill is open at this table: a friend's, or guests who left.
-  const othersBill = liveSession && !mine.includes(liveSession.id) ? liveSession : null;
+  const othersBill = liveSession && !edit && !mine.includes(liveSession.id) ? liveSession : null;
   const waiter = waiterButton(waiterState(data), t);
   const callWaiter = async () => { setBusy(true); try { setData(await dineCall(slug, code, 'waiter')); } catch { /* the button stays */ } finally { setBusy(false); } };
   const step = (k, d) => setCart((c) => c.map((l) => (l.key === k ? { ...l, qty: Math.max(0, Math.min(50, l.qty + d)) } : l)).filter((l) => l.qty > 0));
+
+  // Will it go to the kitchen by itself after a moment, or does the restaurant look at it first?
+  const { firstOrder, undoSec } = data.settings || {};
+  const confirmed = liveSession?.rounds.some((r) => r.status !== 'held' && r.status !== 'cancelled');
+  const byItself = edit
+    ? liveSession?.rounds.find((r) => r.id === edit.id)?.autoSec != null
+    : count <= 30 && (firstOrder === 'kitchen' || (firstOrder === 'waiter' && confirmed));
+
+  // Changing an order that is already sent: save it, or leave it as it was.
+  const finish = async (fn) => {
+    setErr(''); setBusy(true);
+    try { await fn(); go('status', { replace: true }); } catch (e) { setErr(serverText(e.message, lang, products)); } finally { setBusy(false); }
+  };
+  const save = () => finish(async () => { const d = await dineGuestRound(slug, code, edit.id, 'save', orderPayload(cart), note.trim()); endEdit(); setData(d); });
+  const keep = () => finish(dropEdit);
 
   const send = async () => {
     setErr('');
@@ -223,6 +303,7 @@ function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCar
       remember(d?.session?.id);
       setData(d);
       setCart([]);
+      setNote('');
       go('status', { replace: true });
     } catch (e) {
       setErr(serverText(e.message, lang, products));
@@ -231,11 +312,23 @@ function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCar
     }
   };
 
-  if (count === 0) return <Empty title={t.yourOrder} text={t.nothing} t={t} brand={brand} go={go} back={back} />;
+  if (count === 0) {
+    return (
+      <Empty title={edit ? t.editTitle : t.yourOrder} text={t.nothing} t={t} brand={brand} go={go} back={back}>
+        {edit && (
+          <div className="grid gap-2 pt-2">
+            <button type="button" disabled={busy} onClick={keep} className="min-h-[50px] text-lg font-bold text-gray-900 disabled:opacity-60">{t.keepEdit}</button>
+            <button type="button" disabled={busy} onClick={() => finish(() => cancelRound({ id: edit.id }))} className="min-h-[50px] text-lg font-bold text-red-700 disabled:opacity-60">{t.cancelOrder}</button>
+            {err && <p role="alert" className="text-base font-semibold text-red-700 leading-snug">{err}</p>}
+          </div>
+        )}
+      </Empty>
+    );
+  }
 
   return (
     <div className="pb-48">
-      <TopBar title={t.yourOrder} sub={placeText(t, data.table)} t={t} onBack={() => back('menu')} />
+      <TopBar title={edit ? t.editTitle : t.yourOrder} sub={placeText(t, data.table)} t={t} onBack={() => back('menu')} />
       <div className="px-5 pt-1">
         {cart.map((l) => {
           const p = products.find((x) => String(x.id) === String(l.id)) || l;
@@ -289,7 +382,7 @@ function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCar
             </div>
           </div>
         )}
-        <p className="pt-4 text-[15px] text-gray-600 leading-snug">{t.payEnd}</p>
+        <p className="pt-4 text-[15px] text-gray-600 leading-snug">{byItself ? fill(t.payEndAuto, { n: undoSec || 60 }) : t.payEnd}</p>
       </div>
 
       <BottomBar>
@@ -298,128 +391,11 @@ function ReviewScreen({ slug, code, data, brand, t, lang, products, cart, setCar
           <span className="text-[17px] text-gray-900">{t.total} {data.settings?.gstOn && <span className="text-[15px] text-gray-600">({t.gst})</span>}</span>
           <span className="text-[23px] font-extrabold text-gray-900">{inr(subtotal)}</span>
         </div>
-        <button type="button" onClick={send} disabled={busy} className="w-full min-h-[62px] rounded-[20px] text-white text-xl font-bold leading-tight px-3 disabled:opacity-60" style={{ backgroundColor: brand }}>
-          {busy ? t.sending : t.send}
+        <button type="button" onClick={edit ? save : send} disabled={busy} className="w-full min-h-[62px] rounded-[20px] text-white text-xl font-bold leading-tight px-3 disabled:opacity-60" style={{ backgroundColor: brand }}>
+          {busy ? t.sending : edit ? t.saveEdit : t.send}
         </button>
+        {edit && <button type="button" onClick={keep} disabled={busy} className="w-full min-h-[46px] text-lg font-bold text-gray-900 disabled:opacity-60">{t.keepEdit}</button>}
       </BottomBar>
-    </div>
-  );
-}
-
-// ── Sent: the order as a kitchen ticket, live ────────────────────────────────
-const STEP = { new: 0, cooking: 1, ready: 2, served: 3 };
-
-function StatusScreen({ slug, code, data, brand, t, lang, many, products, go, liveSession, paidSession, setData }) {
-  const [calling, setCalling] = useState(false);
-  const session = liveSession || paidSession;
-  const front = frontRound(session.rounds);
-  const rest = [...session.rounds].reverse().filter((r) => r !== front);
-  const status = front?.status || 'new';
-  const title = { held: t.heldTitle, new: t.sentTitle, cooking: t.cookTitle, ready: t.readyTitle, served: t.servedTitle }[status] || t.st.cancelled;
-  const sub = { held: t.heldSub, served: t.servedSub }[status] || (status === 'cancelled' ? t.eAsk : t.selfUpdate);
-  const billed = session.rounds.some((r) => r.status !== 'cancelled' && r.status !== 'held');
-  const waiter = waiterButton(waiterState(data), t);
-  const callWaiter = async () => { setCalling(true); try { setData(await dineCall(slug, code, 'waiter')); } catch { /* stays */ } finally { setCalling(false); } };
-  const outline = 'min-h-[54px] rounded-[18px] border-[1.5px] border-white text-white text-base font-semibold leading-tight px-1.5 py-1 flex items-center justify-center gap-1.5 disabled:opacity-60';
-
-  return (
-    <div className="min-h-screen flex flex-col px-5 pt-3" style={{ backgroundColor: brand, minHeight: '100dvh' }}>
-      <div className="flex justify-between items-center">
-        <button type="button" onClick={() => go('home')} className="h-11 -ml-1 px-1 text-white text-base font-semibold">{placeText(t, data.table)}</button>
-        {many && <LangButton t={t} light onClick={() => go('lang')} />}
-      </div>
-      <div className="text-center text-white pt-4 pb-5" aria-live="polite">
-        <h1 className="text-[27px] font-extrabold leading-[1.22]">{title}</h1>
-        <p className="text-base leading-snug mt-1.5">{sub}</p>
-      </div>
-
-      {front && <Ticket r={front} place={placeText(t, data.table)} brand={brand} t={t} lang={lang} products={products} />}
-      {rest.map((r) => (
-        <div key={r.id} className="mt-3 bg-white rounded-[18px] px-5 py-4">
-          <div className="flex justify-between items-baseline gap-3">
-            <p className="text-[17px] font-bold text-gray-900">{t.orderNo} {r.no} <span className="text-sm font-medium text-gray-600">· {clock(r.createdAt)}</span></p>
-            <p className={`text-[15px] font-bold ${r.status === 'cancelled' ? 'text-gray-600' : ''}`} style={r.status === 'cancelled' ? undefined : { color: brand }}>{t.st[r.status] || t.st.new}</p>
-          </div>
-          <Items r={r} lang={lang} t={t} products={products} />
-        </div>
-      ))}
-
-      <div className="mt-auto pt-5 space-y-2.5" style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
-        {billed && (
-          <div className="flex justify-between items-baseline gap-3 text-white pb-1">
-            <span className="text-[17px]">{t.billSoFar}{session.gstOn ? ' + GST' : ''}</span>
-            <b className="text-[22px] font-extrabold">{inr(session.total - (Number(session.tip) || 0))}</b>
-          </div>
-        )}
-        {session.status === 'open' && (
-          <button type="button" onClick={() => go('menu')} className="w-full min-h-[60px] rounded-[18px] bg-white text-xl font-bold leading-tight px-3" style={{ color: brand }}>{t.orderMore}</button>
-        )}
-        <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" onClick={callWaiter} disabled={calling || waiterState(data) === 'sent'} aria-pressed={waiter.on} className={outline}>
-            {waiter.on ? <Check size={19} className="flex-shrink-0" /> : <BellRing size={19} className="flex-shrink-0" />} <span aria-live="polite">{waiter.label}</span>
-          </button>
-          <button type="button" onClick={() => go(session.status === 'paid' ? 'done' : 'pay')} disabled={!billed} className={outline}>
-            <Receipt size={19} className="flex-shrink-0" /> {t.bill}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Items({ r, lang, t, products }) {
-  return (
-    <>
-      {r.items.map((i, n) => {
-        const p = products.find((x) => String(x.id) === String(i.productId));
-        return (
-          <div key={n} className="flex gap-3 py-2.5 border-b border-gray-200 last:border-b-0">
-            <span className="text-[19px] font-extrabold text-gray-900 min-w-[34px]">{i.qty} ×</span>
-            <span className="flex-1 min-w-0 text-lg font-semibold text-gray-900 leading-tight break-words">
-              {p && p.name === i.name ? dishName(p, lang) : i.name}
-              {i.variant && <span className="block text-[15px] font-medium text-gray-600">{optionLine(i.variant, lang)}</span>}
-              {i.asks?.length > 0 && <span className="block text-[15px] text-orange-800">{askWords(i.asks, lang)}</span>}
-            </span>
-          </div>
-        );
-      })}
-      {r.note && <p className="text-[15px] text-orange-800 pt-1 break-words">{t.note}: {r.note}</p>}
-      {r.byStaff && <p className="text-[15px] text-gray-600 pt-1">{t.byWaiter}</p>}
-    </>
-  );
-}
-
-function Ticket({ r, place, brand, t, lang, products }) {
-  const step = STEP[r.status] ?? -1;
-  return (
-    <div>
-      <div className="bg-white rounded-t-[22px] px-[22px] pt-5 pb-4">
-        <div className="flex justify-between items-end gap-3">
-          <div>
-            <p className="text-base text-gray-600">{t.orderNo}</p>
-            <p className="text-[68px] font-extrabold text-gray-900 leading-[0.95]">{r.no}</p>
-          </div>
-          <div className="text-right mb-1">
-            <p className="text-[21px] font-bold text-gray-900 leading-tight">{place}</p>
-            <p className="text-[15px] text-gray-600">{clock(r.createdAt)}</p>
-          </div>
-        </div>
-        {step < 0 ? <p className="mt-4 text-[17px] font-bold text-gray-900">{t.st[r.status]}</p> : (
-          <ol className="mt-4 grid grid-cols-3 gap-2">
-            {t.steps.map((s, i) => (
-              <li key={s} aria-current={i === step ? 'step' : undefined}>
-                <span className="block h-2 rounded-full" style={{ backgroundColor: i <= step ? brand : '#dfe3e6' }} />
-                <span className={`block mt-1.5 text-sm break-words leading-tight ${i === step ? 'font-bold' : 'font-medium'}`} style={{ color: i <= step ? brand : '#545b62', fontStretch: '80%' }}>{s}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-      <div aria-hidden="true" style={{ height: 14, background: `radial-gradient(circle at 8px 14px, ${brand} 6px, #ffffff 6.5px) repeat-x 0 0 / 16px 14px` }} />
-      <div className="bg-white rounded-b-[22px] px-[22px] pt-1.5 pb-4 -mt-px">
-        <Items r={r} lang={lang} t={t} products={products} />
-        <div className="flex justify-between pt-3 border-t border-gray-200 text-lg text-gray-900"><span>{t.total}</span><b className="font-extrabold">{inr(r.items.reduce((a, i) => a + i.qty * (Number(i.price) || 0), 0))}</b></div>
-      </div>
     </div>
   );
 }

@@ -58,7 +58,7 @@ export function LangScreen({ config, colors, langs, lang, place, onPick }) {
 }
 
 // ── Welcome ──────────────────────────────────────────────────────────────────
-export function HomeScreen({ slug, code, config, data, colors, brand, t, lang, many, popular, cart, go, openDish, liveSession, paidSession, setData }) {
+export function HomeScreen({ slug, code, config, data, colors, brand, t, lang, many, popular, cart, go, openDish, liveSession, paidSession, setData, edit }) {
   const [busy, setBusy] = useState(false);
   const waiter = waiterButton(waiterState(data), t);
   const call = async () => {
@@ -99,7 +99,7 @@ export function HomeScreen({ slug, code, config, data, colors, brand, t, lang, m
               <ChefHat size={21} className="text-gray-900 flex-shrink-0" />
               <span className="flex-1 min-w-0">
                 <span className="block text-[17px] font-semibold text-gray-900 leading-tight">{t.soFar}</span>
-                <span className="block text-sm text-gray-600">{inr(liveSession.total)}</span>
+                <span className="block text-sm text-gray-600">{liveSession.rounds.some((r) => r.status === 'held') ? t.st.held : inr(liveSession.total)}</span>
               </span>
             </button>
             <button type="button" onClick={() => go('pay')} className="min-h-[54px] rounded-[18px] border-[1.5px] border-gray-300 bg-white px-4 text-[17px] font-semibold text-gray-900 flex items-center gap-2">
@@ -135,7 +135,7 @@ export function HomeScreen({ slug, code, config, data, colors, brand, t, lang, m
 
       {cart.length > 0 && (
         <div className="fixed inset-x-0 z-20 px-3.5" style={{ bottom: 'max(18px, env(safe-area-inset-bottom))' }}>
-          <div className="max-w-md mx-auto"><OrderBar cart={cart} t={t} brand={brand} onClick={() => go('review')} /></div>
+          <div className="max-w-md mx-auto"><OrderBar cart={cart} t={t} brand={brand} edit={edit} onClick={() => go('review')} /></div>
         </div>
       )}
     </div>
@@ -143,7 +143,7 @@ export function HomeScreen({ slug, code, config, data, colors, brand, t, lang, m
 }
 
 // ── The photo menu ───────────────────────────────────────────────────────────
-export function MenuScreen({ config, data, brand, t, lang, many, products, popular, cart, setCart, menu, setMenu, go, back, openDish }) {
+export function MenuScreen({ config, data, brand, t, lang, many, products, popular, cart, setCart, menu, setMenu, go, back, openDish, edit }) {
   const { cat, vegOnly, query } = menu;
   const pane = useRef(null);
   const rail = useRef(null);
@@ -246,19 +246,19 @@ export function MenuScreen({ config, data, brand, t, lang, many, products, popul
 
       {cart.length > 0 && (
         <div className="absolute left-3.5 right-3.5" style={{ bottom: 'max(18px, env(safe-area-inset-bottom))' }}>
-          <OrderBar cart={cart} t={t} brand={brand} onClick={() => go('review')} />
+          <OrderBar cart={cart} t={t} brand={brand} edit={edit} onClick={() => go('review')} />
         </div>
       )}
     </div>
   );
 }
 
-function OrderBar({ cart, t, brand, onClick }) {
+function OrderBar({ cart, t, brand, edit, onClick }) {
   const { count, subtotal } = cartTotals(cart);
   return (
     <button type="button" onClick={onClick} className="w-full min-h-[62px] rounded-[20px] text-white px-[18px] flex items-center justify-between gap-3 shadow-[0_8px_24px_rgba(0,0,0,0.28)]" style={{ backgroundColor: brand }}>
       <span className="text-lg font-bold whitespace-nowrap">{count} {count === 1 ? t.dish1 : t.dishN} · {inr(subtotal)}</span>
-      <span className="text-lg font-bold flex items-center gap-1.5 text-right leading-tight">{t.seeOrder} <ChevronRight size={20} strokeWidth={2.6} /></span>
+      <span className="text-lg font-bold flex items-center gap-1.5 text-right leading-tight">{edit ? t.editTitle : t.seeOrder} <ChevronRight size={20} strokeWidth={2.6} /></span>
     </button>
   );
 }

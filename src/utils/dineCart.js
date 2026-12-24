@@ -2,6 +2,7 @@
 import { resolveSelection } from './variants.js';
 import { lineKey } from './dine.js';
 import { cleanAsks } from './menuText.js';
+import { cartFromRound } from './dineFlow.js';
 
 /** Adds a dish with its options and asks; the same dish asked the same way is one line. */
 export function addLine(cart, p, { variant = '', extras = [], asks = [], qty = 1 } = {}) {
@@ -18,6 +19,20 @@ export function dropLast(cart, id) {
   if (!last) return cart;
   return last.qty > 1 ? cart.map((l) => (l.key === last.key ? { ...l, qty: l.qty - 1 } : l)) : cart.filter((l) => l.key !== last.key);
 }
+
+/** A sent order back in the cart, to change it. The same dish asked the same way is one line. */
+export function roundCart(round, products) {
+  const out = [];
+  for (const l of cartFromRound(round, products)) {
+    const key = lineKey(l.id, l.variant, l.extras, l.asks);
+    const hit = out.find((x) => x.key === key);
+    if (hit) hit.qty = Math.min(50, hit.qty + l.qty); else out.push({ key, ...l });
+  }
+  return out;
+}
+
+/** Is this order still one the guest can change? */
+export const stillHeld = (data, roundId) => data?.session?.status === 'open' && data.session.rounds.some((r) => r.id === roundId && r.status === 'held');
 
 /** The table's order to put in front on the status page: the latest still being made, else the latest. */
 export function frontRound(rounds = []) {

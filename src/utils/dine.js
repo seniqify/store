@@ -104,7 +104,7 @@ export function waiterButton(state, t) {
 // ── Order (round) status ─────────────────────────────────────────────────────
 // What a guest and the staff see for each order a table sends.
 export const ROUND_LOOK = {
-  held:      { label: 'Waiting for a waiter', chip: 'bg-sky-50 text-sky-800 border-sky-200' },
+  held:      { label: 'Not checked yet',      chip: 'bg-sky-50 text-sky-800 border-sky-200' },
   new:       { label: 'In the kitchen',       chip: 'bg-blue-50 text-blue-700 border-blue-200' },
   cooking:   { label: 'Cooking',              chip: 'bg-amber-50 text-amber-800 border-amber-300' },
   ready:     { label: 'Ready',                chip: 'bg-violet-50 text-violet-800 border-violet-300' },
@@ -118,7 +118,7 @@ const LIVE = new Set(['new', 'cooking', 'ready']);
 // Each look has a word, so colour is never the only signal.
 export const TABLE_LOOK = {
   free:    { label: 'Free',               tile: 'bg-white border-gray-200',          pill: 'bg-gray-100 text-gray-700' },
-  held:    { label: 'New order: OK it',   tile: 'bg-sky-50 border-sky-300',          pill: 'bg-sky-100 text-sky-900' },
+  held:    { label: 'Check the order',    tile: 'bg-sky-50 border-sky-300',          pill: 'bg-sky-100 text-sky-900' },
   cooking: { label: 'Food cooking',       tile: 'bg-amber-50 border-amber-300',      pill: 'bg-amber-100 text-amber-900' },
   eating:  { label: 'Eating',             tile: 'bg-emerald-50 border-emerald-300',  pill: 'bg-emerald-100 text-emerald-900' },
   bill:    { label: 'Wants the bill',     tile: 'bg-red-50 border-red-300',          pill: 'bg-red-100 text-red-900' },
@@ -131,23 +131,11 @@ export function tableState(t) {
   if (!s) return 'free';
   if (s.status === 'paid') return 'paid';
   const rounds = (s.rounds || []).filter((r) => r.status !== 'cancelled');
-  if (rounds.some((r) => r.status === 'held')) return 'held';
+  // (One that goes to the kitchen by itself in a minute needs nobody: autoSec.)
+  if (rounds.some((r) => r.status === 'held' && r.autoSec == null)) return 'held';
   if (t.billAskedAt) return 'bill';
-  if (rounds.some((r) => LIVE.has(r.status))) return 'cooking';
+  if (rounds.some((r) => LIVE.has(r.status) || r.status === 'held')) return 'cooking';
   return 'eating';
-}
-
-/** Alerts for the top of the board, newest first. */
-export function boardAlerts(tables = []) {
-  const out = [];
-  for (const t of tables) {
-    if (t.waiterCalledAt) out.push({ key: `waiter-${t.id}`, kind: 'waiter', table: t, at: t.waiterCalledAt });
-    if (t.billAskedAt && t.session?.status !== 'paid') out.push({ key: `bill-${t.id}`, kind: 'bill', table: t, at: t.billAskedAt });
-    for (const r of t.session?.rounds || []) {
-      if (r.status === 'held') out.push({ key: `held-${r.id}`, kind: 'held', table: t, round: r, at: r.createdAt });
-    }
-  }
-  return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
 /** Numbers for the tiles above the floor. */
@@ -267,51 +255,6 @@ export function orderPayload(cart = []) {
     ...(l.extras?.length ? { extras: l.extras } : {}),
     ...(cleanAsks(l.asks).length ? { asks: cleanAsks(l.asks) } : {}),
   }));
-}
-
-// ── Kitchen tickets ──────────────────────────────────────────────────────────
-/**
- * Table orders and online orders as one list of tickets, oldest first.
- * stage: new | cooking | ready. `late`: waiting 20 minutes or more.
- */
-export function kitchenTickets(data, now = Date.now()) {
-  const out = [];
-  for (const r of data?.rounds || []) {
-    if (!LIVE.has(r.status)) continue;
-    out.push({
-      key: `r-${r.id}`, kind: 'table', id: r.id, stage: r.status,
-      title: placeName(r.table, r.kind), sub: `${r.kind === 'room' ? 'Room service' : 'Dine-in'} · order ${r.no}${r.byStaff ? ' · waiter' : ''}`,
-      items: (r.items || []).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', asks: cleanAsks(i.asks), foodType: i.foodType || '', productId: i.productId ?? null })),
-      note: r.note || '', at: r.createdAt,
-    });
-  }
-  for (const o of data?.orders || []) {
-    const stage = o.kitchen === 'cooking' || o.kitchen === 'ready' ? o.kitchen : 'new';
-    const takeaway = /takeaway|pickup/i.test(String(o.destination || ''));
-    const cod = String(o.paymentMethod || '').toLowerCase() === 'cod';
-    out.push({
-      key: `o-${o.id}`, kind: 'online', id: o.id, stage, takeaway,
-      title: `${takeaway ? 'Takeaway' : 'Delivery'} #${String(o.id).slice(0, 4).toUpperCase()}`,
-      sub: [o.name, cod ? (takeaway ? 'Pay at the counter' : 'Cash on delivery') : ''].filter(Boolean).join(' · '),
-      items: (Array.isArray(o.items) ? o.items : []).filter((i) => !i.gift).map((i) => ({ qty: i.qty, name: i.name, variant: i.variant || '', asks: [], foodType: '', productId: i.productId ?? null })),
-      note: o.notes || '', at: o.createdAt,
-    });
-  }
-  return out
-    .map((t) => {
-      const mins = minutesSince(t.at, now);
-      return { ...t, mins, late: mins >= 20 && t.stage !== 'ready' };
-    })
-    .sort((a, b) => String(a.at).localeCompare(String(b.at)));
-}
-
-export const KITCHEN_NEXT = { new: 'cooking', cooking: 'ready', ready: 'served' };
-export const KITCHEN_BUTTON = { new: 'Start cooking', cooking: 'Ready', ready: 'Served' };
-/** The kitchen's button in the words of this ticket: a table is served, a parcel is given to somebody. */
-export function kitchenButton(t) {
-  if (t.stage !== 'ready') return KITCHEN_BUTTON[t.stage];
-  if (t.kind === 'table') return KITCHEN_BUTTON.ready;
-  return t.takeaway ? 'Given to the counter' : 'Given to the delivery boy';
 }
 
 // ── Bill on WhatsApp (sent from the shop's own WhatsApp) ─────────────────────

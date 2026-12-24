@@ -1,15 +1,20 @@
-// Manage › Tables › Settings: how table orders reach the kitchen, the bill
+// Manage › Tables › Settings: who checks a table's order before the kitchen gets
+// it, the waiters and their PINs, the parts of the kitchen, the bill
 // (GST, FSSAI number, tip), what guests see on the table page (Google review,
 // Instagram, Wi-Fi) and the kitchen screen's own PIN.
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChefHat, Copy, Check, ExternalLink } from 'lucide-react';
 import { pinColors } from '../../utils/pinGate';
+import { hashPin } from '../../utils/pinHash';
 import { restaurantModes } from '../../utils/dine';
-import { dineBoard, dineSettingsSave } from '../../utils/dineService';
+import { dineBoard, dineOffSet, dineSettingsSave } from '../../utils/dineService';
+import { placeCats } from '../../utils/dineFlow';
+import DineParts from './DineParts';
+import DineWaiters from './DineWaiters';
 
-const FIELDS = ['firstOrder', 'gstOn', 'gstRate', 'gstin', 'fssai', 'tipOn', 'googleReviewUrl', 'instagram', 'wifiName', 'wifiPass'];
+const FIELDS = ['firstOrder', 'undoSec', 'callMin', 'gstOn', 'gstRate', 'gstin', 'fssai', 'tipOn', 'googleReviewUrl', 'instagram', 'wifiName', 'wifiPass'];
 const pick = (s = {}) => ({
-  firstOrder: s.firstOrder || 'kitchen', gstOn: Boolean(s.gstOn), gstRate: String(s.gstRate ?? 5), gstin: s.gstin || '',
+  firstOrder: s.firstOrder || 'every', undoSec: s.undoSec || 60, callMin: s.callMin || 3, gstOn: Boolean(s.gstOn), gstRate: String(s.gstRate ?? 5), gstin: s.gstin || '',
   fssai: s.fssai || '', tipOn: s.tipOn !== false, googleReviewUrl: s.googleReviewUrl || '', instagram: s.instagram || '',
   wifiName: s.wifiName || '', wifiPass: s.wifiPass || '',
 });
@@ -35,11 +40,26 @@ function Field({ id, label, hint, ...rest }) {
   );
 }
 
+function Choice({ id, label, sub, value, options, unit, onChange }) {
+  return (
+    <div className="flex items-center gap-3 pt-1.5">
+      <label htmlFor={id} className="flex-1 min-w-0"><span className="block text-sm font-bold text-gray-900">{label}</span><span className="block text-xs text-gray-600">{sub}</span></label>
+      <select id={id} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-11 rounded-xl border border-gray-300 bg-white px-3 text-base font-semibold">
+        {options.map((n) => <option key={n} value={n}>{n} {unit}</option>)}
+      </select>
+    </div>
+  );
+}
+
 export default function DineSettings({ slug, pin, themeColor, board, config = {}, onSaveWith, saveStatus, onBack }) {
   const colors = pinColors(themeColor);
   const [f, setF] = useState(() => pick(board?.settings));
   const [pinSet, setPinSet] = useState(Boolean(board?.settings?.kitchenPinSet));
+  const [parts, setParts] = useState(board?.settings?.parts || []);
+  const [waiters, setWaiters] = useState(board?.settings?.waiters || []);
+  const [off, setOff] = useState(board?.settings?.off || []);
   const [kpin, setKpin] = useState('');
+  const cats = (config.categories || []).filter((c) => c.id !== 'all');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
@@ -49,7 +69,7 @@ export default function DineSettings({ slug, pin, themeColor, board, config = {}
     if (board) return undefined;
     let alive = true;
     dineBoard(slug, pin)
-      .then((b) => { if (alive) { setF(pick(b.settings)); setPinSet(Boolean(b.settings?.kitchenPinSet)); } })
+      .then((b) => { if (alive) { setF(pick(b.settings)); setPinSet(Boolean(b.settings?.kitchenPinSet)); setParts(b.settings?.parts || []); setWaiters(b.settings?.waiters || []); setOff(b.settings?.off || []); } })
       .catch((e) => { if (alive) setErr(e.message); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,12 +85,17 @@ export default function DineSettings({ slug, pin, themeColor, board, config = {}
     try {
       const body = Object.fromEntries(FIELDS.map((k) => [k, f[k]]));
       if (!String(body.gstRate).trim()) body.gstRate = '5';
+      body.parts = placeCats(parts, cats);
       const s = await dineSettingsSave(slug, pin, body, kitchenPin === null ? null : kpin);
-      setF(pick(s)); setPinSet(Boolean(s.kitchenPinSet)); setKpin('');
+      setF(pick(s)); setParts(s.parts || []); setPinSet(Boolean(s.kitchenPinSet)); setKpin('');
       setNote(kitchenPin === null ? 'Kitchen PIN removed. Only your own PIN opens the kitchen screen now.' : 'Saved.');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
 
+  const back = async (id) => {
+    setErr('');
+    try { setOff(await dineOffSet(slug, await hashPin(pin), id, false)); } catch (e) { setErr(e.message); }
+  };
   const copy = async () => { try { await navigator.clipboard.writeText(kitchenUrl); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* not allowed */ } };
   const radio = (on) => `flex items-start gap-3 px-3 py-2.5 rounded-xl cursor-pointer ${on ? 'border-2' : 'border border-gray-200'}`;
 
@@ -83,15 +108,41 @@ export default function DineSettings({ slug, pin, themeColor, board, config = {}
         <legend className="sr-only">New orders from a table</legend>
         <p className="text-sm font-extrabold text-gray-900 mb-1">New orders from a table</p>
         {[
-          ['kitchen', 'Straight to the kitchen', 'Fastest. The table card already stops orders from outside.'],
-          ['waiter', 'A waiter OKs the first order', 'The first order of each table waits for one tap on the Tables screen.'],
+          ['every', 'Staff check every order', 'A waiter (or you) confirms or corrects it, then it goes to the kitchen.'],
+          ['waiter', 'Staff check only the first order', 'The first order of each table is checked. The next ones go straight in.'],
+          ['kitchen', 'Straight to the kitchen', 'For small places without a waiter. The guest gets a short time to undo.'],
         ].map(([v, t, sub]) => (
           <label key={v} className={radio(f.firstOrder === v)} style={f.firstOrder === v ? { borderColor: colors.button, backgroundColor: `${colors.accent}0d` } : undefined}>
             <input type="radio" name="dine-first" checked={f.firstOrder === v} onChange={() => set('firstOrder', v)} className="w-[18px] h-[18px] mt-0.5" style={{ accentColor: colors.button }} />
             <span><span className="block text-sm font-bold text-gray-900">{t}</span><span className="block text-xs text-gray-600 leading-relaxed">{sub}</span></span>
           </label>
         ))}
+        {f.firstOrder !== 'kitchen' && (
+          <Choice id="dine-call" label="Call me if nobody checks for" sub={waiters.length ? 'Your phone rings when no waiter has answered.' : 'Without waiters, your phone rings at once.'}
+            value={f.callMin} options={[2, 3, 5]} unit="min" onChange={(v) => set('callMin', v)} />
+        )}
+        {f.firstOrder !== 'every' && (
+          <Choice id="dine-undo" label="Guest can undo for" sub="When nobody checks the order." value={f.undoSec} options={[30, 60, 90]} unit="sec" onChange={(v) => set('undoSec', v)} />
+        )}
       </fieldset>
+
+      <DineWaiters slug={slug} pin={pin} waiters={waiters} colors={colors} onSettings={(s) => setWaiters(s.waiters || [])} />
+
+      {off.length > 0 && (
+        <div className="bg-white rounded-2xl border border-amber-300 shadow-sm p-4 space-y-2">
+          <p className="text-sm font-extrabold text-gray-900">Sold out today</p>
+          {off.map((id) => {
+            const name = (config.products || []).find((p) => String(p.id) === String(id))?.name || 'A dish';
+            return (
+              <div key={id} className="flex items-center gap-3">
+                <span className="flex-1 min-w-0 text-[15px] text-gray-900">{name}</span>
+                <button type="button" onClick={() => back(id)} aria-label={`${name}: back on the menu`} className="h-11 px-3.5 rounded-xl border border-gray-300 bg-white text-[13px] font-bold">Back on the menu</button>
+              </div>
+            );
+          })}
+          <p className="text-xs text-gray-600">They come back by themselves tomorrow morning.</p>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3.5">
         <p className="text-sm font-extrabold text-gray-900">The bill</p>
@@ -130,7 +181,7 @@ export default function DineSettings({ slug, pin, themeColor, board, config = {}
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3">
         <div className="flex items-center gap-2"><ChefHat size={18} className="text-gray-800" /><p className="text-sm font-extrabold text-gray-900">Kitchen screen</p></div>
-        <p className="text-[13px] text-gray-700 leading-relaxed">Open this link on any tablet, old phone or smart TV in the kitchen. Give the cooks a kitchen PIN, not your own: they see only orders, no money or settings.</p>
+        <p className="text-[13px] text-gray-700 leading-relaxed">Open this link on any tablet, old phone or smart TV in the kitchen. Give the cooks a kitchen PIN, not your own: they see only orders, no money or settings. Every dish is its own card there. For paper slips, open the link on the computer or tablet your printer is connected to and tap the settings button at the top.</p>
         <div className="flex items-center gap-2">
           <span className="flex-1 min-w-0 h-11 rounded-xl bg-gray-100 px-3 flex items-center text-[13px] font-semibold text-gray-800 truncate">{kitchenUrl.replace(/^https?:\/\/(www\.)?/, '')}</span>
           <button type="button" onClick={copy} aria-label="Copy the kitchen link" className="w-11 h-11 rounded-xl border border-gray-300 grid place-items-center">{copied ? <Check size={17} /> : <Copy size={17} />}</button>
@@ -145,6 +196,8 @@ export default function DineSettings({ slug, pin, themeColor, board, config = {}
           {pinSet && <button type="button" disabled={busy} onClick={() => save(null)} className="text-xs font-semibold text-gray-600 underline underline-offset-2 pb-3">Remove it</button>}
         </div>
       </div>
+
+      <DineParts parts={parts} categories={cats} colors={colors} onChange={(p) => { setParts(p); setNote(''); }} />
 
       {err && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800">{err}</p>}
       {note && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-900">{note}</p>}

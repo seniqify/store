@@ -1,11 +1,12 @@
 // The web app manifest for one page (app install + order alerts, 20 December 2026):
 //   /api/manifest?slug={slug}&app=manage   the shop owner's PocketLink app
+//   /api/manifest?slug={slug}&app=waiter   a restaurant waiter's phone
 //   /api/manifest?slug={slug}&app=shop     a customer's copy of that shop
 // Built by src/pwa/manifest.mjs. On a merchant's own domain only that store's
-// shop manifest is served (never the dashboard), never cached
+// shop manifest is served (never the dashboard or the waiter's), never cached
 // (api/_storeImageGuard.js, the same check as the store images).
 import { createStoreImageGuard, noStore } from './_storeImageGuard.js';
-import { manageManifest, shopManifest } from '../src/pwa/manifest.mjs';
+import { manageManifest, shopManifest, waiterManifest } from '../src/pwa/manifest.mjs';
 
 export const config = { runtime: 'edge' };
 
@@ -23,11 +24,11 @@ const notFound = () => new Response('{"error":"not_found"}', {
 export default async function handler(req) {
   const url = new URL(req.url);
   const slug = (url.searchParams.get('slug') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 60);
-  const app = url.searchParams.get('app') === 'manage' ? 'manage' : 'shop';
+  const app = ['manage', 'waiter'].includes(url.searchParams.get('app')) ? url.searchParams.get('app') : 'shop';
   if (!slug) return notFound();
   const { refused, merchantHost } = await guard(req, slug);
   if (refused) return refused;
-  if (merchantHost && app === 'manage') return noStore(notFound());
+  if (merchantHost && app !== 'shop') return noStore(notFound());
 
   let cfg = null;
   try {
@@ -37,7 +38,7 @@ export default async function handler(req) {
   } catch { /* answered below */ }
   if (!cfg) return merchantHost ? noStore(notFound()) : notFound();
 
-  const body = app === 'manage' ? manageManifest(slug, cfg) : shopManifest(slug, cfg, merchantHost ? '' : `/${slug}`);
+  const body = app === 'manage' ? manageManifest(slug, cfg) : app === 'waiter' ? waiterManifest(slug, cfg) : shopManifest(slug, cfg, merchantHost ? '' : `/${slug}`);
   const res = new Response(JSON.stringify(body), {
     status: 200,
     headers: {

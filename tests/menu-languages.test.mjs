@@ -9,7 +9,8 @@ import {
   LANGS, TEXT, ASKS, shopLangs, fontHref, asksFor, cleanAsks, askWords, dishName, dishAbout, catName,
   hasNames, namesChecked, dishMatches, popularDishes, placeText, optionLine, serverText, badgeText, fill,
 } from '../src/utils/menuText.js';
-import { lineKey, orderPayload, kitchenTickets, mergedLines } from '../src/utils/dine.js';
+import { lineKey, orderPayload, mergedLines } from '../src/utils/dine.js';
+import { kitchenCards } from '../src/utils/dineFlow.js';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8').replace(/\r/g, '');
 const flat = (o, at = '') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? flat(v, `${at}${k}.`) : [[at + k, v]]));
@@ -89,8 +90,8 @@ test('asks travel with the dish: own cart line, own kitchen line, one bill line'
   assert.equal(lineKey(1, '', [], ['jain', 'no_onion']), lineKey(1, '', [], ['no_onion', 'jain']));
   assert.deepEqual(orderPayload([{ id: 1, qty: 2, asks: ['no_onion', 'x'] }, { id: 2, qty: 1, asks: [] }]), [{ id: 1, qty: 2, asks: ['no_onion'] }, { id: 2, qty: 1 }]);
   const item = { productId: '1', name: 'Dal', price: 100, qty: 1 };
-  const [t] = kitchenTickets({ rounds: [{ id: 'r', status: 'new', table: '5', no: 1, createdAt: '2026-12-21T10:00:00Z', items: [{ ...item, asks: ['no_onion'] }] }] });
-  assert.deepEqual(t.items[0].asks, ['no_onion']);
+  const { cards: [card] } = kitchenCards({ rounds: [{ id: 'r', table: '5', sentAt: '2026-12-21T10:00:00Z', items: [{ ...item, lid: 'a', st: 'new', asks: ['no_onion'] }] }] });
+  assert.deepEqual(card.asks, ['no_onion']);
   assert.equal(mergedLines([{ status: 'new', items: [{ ...item, asks: ['jain'] }, item] }]).length, 1);
   assert.equal(askWords(['no_onion', 'less_spicy'], 'mr'), 'कमी तिखट · कांदा नको');
   assert.equal(askWords(['no_onion']), 'No onion');
@@ -125,18 +126,19 @@ test('small words and server messages in the guest language', () => {
   const dal = [{ name: 'Dal', names: { src: 'Dal', mr: 'डाळ' } }];
   assert.equal(serverText('Dal is sold out.', 'mr', dal), 'डाळ आत्ता उपलब्ध नाही.');
   assert.equal(serverText('That option of Dal is not available any more.', 'mr', dal), 'डाळ आत्ता उपलब्ध नाही.');
+  assert.equal(serverText('Dal is sold out for today.', 'mr', dal), 'डाळ आत्ता उपलब्ध नाही.');
   assert.equal(serverText('Your order was just sent. Wait a few seconds to send more.', 'ta'), TEXT.ta.eWait);
   assert.equal(serverText('TypeError: Failed to fetch', 'kn'), TEXT.kn.eOther);
   assert.equal(serverText('Dal is sold out.', 'en', dal), 'Dal is sold out.');
 });
 
 test('every message dine_order can raise has a sentence in the other languages', () => {
-  const sql = read('supabase/restaurant-forward.sql') + read('supabase/hotel-asks-forward.sql');
+  const sql = read('supabase/restaurant-forward.sql') + read('supabase/hotel-asks-forward.sql') + read('supabase/waiter-check-forward.sql');
   const from = (name) => { const i = sql.lastIndexOf(`create or replace function public.${name}(`); return sql.slice(i, sql.indexOf('$fn$;', i)); };
-  const said = [...(from('dine_price_items') + from('dine_order')).matchAll(/raise exception '([^']+)'/g)].map((m) => m[1].replace('%', 'Dal'));
+  const said = [...(from('dine_price_items') + from('dine_order') + from('dine_add_round') + from('dine_guest_round') + from('dine_ask')).matchAll(/raise exception '([^']+)'/g)].map((m) => m[1].replace('%', 'Dal'));
   assert.ok(said.length >= 8, `${said.length} messages`);
   const unknown = said.filter((m) => serverText(m, 'mr') === TEXT.mr.eOther);
-  assert.deepEqual(unknown.filter((m) => !/Add at least one dish|menu could not be found/.test(m)), []);
+  assert.deepEqual(unknown.filter((m) => !/Add at least one dish|menu could not be found|unknown change/.test(m)), []);
 });
 
 // ── Manage › Menu › Menu languages ───────────────────────────────────────────
