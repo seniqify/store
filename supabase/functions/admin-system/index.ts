@@ -94,7 +94,9 @@ export const KEYS: [string, string][] = [
 ];
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const BUCKET = 'product-images';
+// Where a shop's files are, each in a folder with the shop's link: its photos,
+// and the photos and files of its own WhatsApp chats (private).
+const BUCKETS = ['product-images', 'wa-media'];
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -139,10 +141,10 @@ serve(async (req) => {
     return json({ ok: true, functions: results });
   }
 
-  // Every photo in a shop's folder (product-images/<link>/...). Never throws.
-  const removePhotos = async (folder: string) => {
+  // Every file in a shop's folder of one bucket (<bucket>/<link>/...). Never throws.
+  const emptyFolder = async (name: string, folder: string) => {
     const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-    const bucket = service.storage.from(BUCKET);
+    const bucket = service.storage.from(name);
     const paths: string[] = [];
     let photos = 0;
     let photoError = '';
@@ -168,6 +170,16 @@ serve(async (req) => {
       photoError = `Photos not all removed (${String((e as Error)?.message || e).slice(0, 120)}).`;
     }
     return { photos, found: paths.length, photoError };
+  };
+  // Both places. One that fails does not stop the other.
+  const removePhotos = async (folder: string) => {
+    const all = [];
+    for (const name of BUCKETS) all.push(await emptyFolder(name, folder));
+    return {
+      photos: all.reduce((n, x) => n + x.photos, 0),
+      found: all.reduce((n, x) => n + x.found, 0),
+      photoError: all.map((x) => x.photoError).filter(Boolean).join(' '),
+    };
   };
 
   if (body.action === 'delete' || body.action === 'photos') {
@@ -222,35 +234,11 @@ serve(async (req) => {
     const already = (res as any)?.already === true;
 
     // 2. The photos, only after the database said yes.
-    const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-    const bucket = service.storage.from(BUCKET);
-    const paths: string[] = [];
-    let photos = 0;
-    let photoError = '';
-    try {
-      const walk = async (prefix: string, depth: number) => {
-        for (let offset = 0; offset < 20000; offset += 1000) {
-          const { data, error: e } = await bucket.list(prefix, { limit: 1000, offset });
-          if (e) throw new Error(e.message);
-          for (const f of data || []) {
-            if (f.id) paths.push(`${prefix}/${f.name}`);
-            else if (depth < 3) await walk(`${prefix}/${f.name}`, depth + 1);
-          }
-          if (!data || data.length < 1000) break;
-        }
-      };
-      await walk(slug, 0);
-      for (let i = 0; i < paths.length; i += 100) {
-        const { data, error: e } = await bucket.remove(paths.slice(i, i + 100));
-        if (e) throw new Error(e.message);
-        photos += (data || []).length;
-      }
-    } catch (e) {
-      photoError = `Photos not all removed (${String((e as Error)?.message || e).slice(0, 120)}). Press Remove for good again to retry.`;
-    }
+    const { photos, found, photoError: left } = await removePhotos(slug);
+    const photoError = left && `${left} Press Remove for good again to retry.`;
     if (!already || photos > 0) {
       await asUser.rpc('admin_note', { p_need: 'delete', p_action: 'purge_photos', p_kind: 'store', p_target: slug,
-        p_after: { photos, found: paths.length, error: photoError || null }, p_reason: reason });
+        p_after: { photos, found, error: photoError || null }, p_reason: reason });
     }
     return json({ ok: true, already, removed: (res as any)?.removed ?? {}, photos, photoError });
   }

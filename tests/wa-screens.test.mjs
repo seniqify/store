@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { canGet, chatName, clockOf, dayOf, dayWord, fullTime, groupWords, hourNow, leftText, listTime, momentOf, phoneText, splitDays, waParts } from '../src/utils/waView.js';
-import { fromMeta, openSignup, readSignup } from '../src/utils/waSignup.js';
+import { fromMeta, openSignup, readSignup, whyNot } from '../src/utils/waSignup.js';
 import { isChangeRequest } from '../src/utils/dataVersion.js';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
@@ -62,7 +62,7 @@ test('Meta’s window: only Facebook is believed', () => {
   for (const o of ['http://www.facebook.com', 'https://facebook.com.evil.in', 'https://evilfacebook.com', 'null', '', undefined]) assert.equal(fromMeta(o), false, String(o));
   assert.deepEqual(readSignup(JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '7', phone_number_id: 8, business_id: 9 } })), { done: true, waba_ids: ['7'], phone_number_id: '8', business_id: '9' });
   assert.equal(readSignup({ type: 'WA_EMBEDDED_SIGNUP', event: 'CANCEL', data: { current_step: 'X' } }).cancelled, true);
-  assert.equal(readSignup({ type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'No' } }).error, 'No');
+  assert.equal(readSignup({ type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'No' } }).error, 'Meta said: No');
   for (const x of ['not json', '{"type":"other"}', null, 5]) assert.equal(readSignup(x), null);
 });
 
@@ -85,6 +85,24 @@ test('Meta’s window answers twice, in any order; closed means a plain sentence
   }
   const w = fakeWindow(); const p = openSignup({ configId: '222' }, w); w.FB.cb({ authResponse: null });
   await assert.rejects(p, /closed before the end/);
+});
+
+test('why Meta said no: in plain words, also when the window is closed after it', async () => {
+  const ERR = (code) => ({ type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'x', error_code: code, session_id: 's' } });
+  assert.match(readSignup(ERR(3441077)).error, /not ready yet/);
+  assert.match(readSignup(ERR('3441107')).error, /not opened this for PocketLink yet/);
+  assert.equal(readSignup(ERR(1)).error, 'Meta said: x');
+  assert.equal(whyNot(undefined), '');
+  const w = fakeWindow(); const p = openSignup({ configId: '222' }, w);
+  w.say(ERR(3441049)); w.say({ type: 'WA_EMBEDDED_SIGNUP', event: 'CANCEL', data: { current_step: 'PHONE_NUMBER_SETUP' } }); w.FB.cb({});
+  await assert.rejects(p, /connected to another service/);
+});
+
+test('the steps before Meta’s window are the ones Meta shows today', () => {
+  const s = read('src/components/manage/wa/WaConnect.jsx');
+  assert.doesNotMatch(s, /Connect your existing WhatsApp Business app/, 'Meta has no such choice any more');
+  assert.match(s, /Type your WhatsApp Business number, with \+91/);
+  assert.match(s, /code by SMS or phone call, close the window/);
 });
 
 test('looking at chats does not make the dashboard load everything again', () => {

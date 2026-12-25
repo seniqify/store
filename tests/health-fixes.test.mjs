@@ -54,6 +54,7 @@ test('the policy pages name the real buttons and cover a shop’s own WhatsApp n
   const [privacy, deletion, manage, wa] = ['src/pages/Privacy.jsx', 'src/pages/DataDeletion.jsx', 'src/pages/ManageStore.jsx', 'src/components/manage/wa/WaOverview.jsx'].map(read);
   assert.match(privacy, /id: 'whatsapp'/);
   assert.match(deletion, /id: 'whatsapp'/);
+  assert.match(deletion, /What we keep:/, 'old orders of a deleted shop stay for the accounts, and the page says so');
   for (const [button, screen] of [['Delete this page', manage], ['Disconnect this number', wa]]) {
     assert.ok(deletion.includes(button) && screen.includes(button), button);
   }

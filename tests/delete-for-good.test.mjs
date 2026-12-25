@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 
@@ -158,6 +159,33 @@ test('verify passes; the rollback removes the function', async () => {
   assert.deepEqual(v.filter((x) => !x.check_name.includes('(info)')).map((x) => x.result), ['PASS', 'PASS', 'PASS'], JSON.stringify(v));
   await pg.exec(read('supabase/delete-for-good-ROLLBACK.sql'));
   assert.equal((await pg.query(`select to_regprocedure('public.admin_delete_store_now(text, text, text)') as f`)).rows[0].f, null);
+});
+
+test('a deleted shop leaves no files: its photos and those of its WhatsApp chats, and one place that fails does not stop the other', async () => {
+  const src = read('supabase/functions/admin-system/index.ts');
+  const part = src.slice(src.indexOf('  // Every file in a shop'), src.indexOf("  if (body.action === 'delete'"));
+  const run = async (files, broken) => {
+    const createClient = () => ({ storage: { from: (b) => ({
+      list: async (prefix) => {
+        if (b === broken) return { data: null, error: { message: 'no such bucket' } };
+        const here = files.filter((f) => f.startsWith(`${b}/${prefix}/`)).map((f) => f.slice(`${b}/${prefix}/`.length));
+        return { data: [...new Set(here.map((f) => f.split('/')[0]))].map((name) => ({ name, id: here.includes(name) ? name : null })), error: null };
+      },
+      remove: async (paths) => { for (const p of paths) files.splice(files.indexOf(`${b}/${p}`), 1); return { data: paths, error: null }; },
+    }) } });
+    const body = stripTypeScriptTypes(`${/const BUCKETS = .*;/.exec(src)[0]}\n${part}\nreturn removePhotos;`.replace('return removePhotos;', 'globalThis.__rp = removePhotos;'));
+    new Function('createClient', 'url', 'Deno', body)(createClient, 'u', { env: { get: () => 'k' } });
+    return globalThis.__rp('oneshop');
+  };
+  const all = () => ['product-images/oneshop/a.jpg', 'product-images/oneshop/menu/b.jpg', 'wa-media/oneshop/m1', 'wa-media/oneshop/m2', 'wa-media/othershop/m3', 'product-images/oneshop2/c.jpg'];
+  let files = all();
+  assert.deepEqual(await run(files), { photos: 4, found: 4, photoError: '' });
+  assert.deepEqual(files, ['wa-media/othershop/m3', 'product-images/oneshop2/c.jpg'], 'other shops keep theirs');
+  files = all();
+  const r = await run(files, 'product-images');
+  assert.deepEqual([r.photos, /no such bucket/.test(r.photoError)], [2, true]);
+  assert.ok(!files.some((f) => f.startsWith('wa-media/oneshop/')));
+  delete globalThis.__rp;
 });
 
 test('Admin: one Delete for good, no restore and no 30-day wait; photos go with it', () => {
