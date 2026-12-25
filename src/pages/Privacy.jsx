@@ -1,5 +1,5 @@
 import {
-  Database, Workflow, Server, Share2, Cookie, KeyRound, ShieldCheck, RefreshCw, Megaphone,
+  Database, Workflow, Server, Share2, Cookie, KeyRound, ShieldCheck, RefreshCw, Megaphone, MessageCircle,
 } from 'lucide-react';
 import LegalPage, { Bullets, Callout } from '../components/legal/LegalPage';
 
@@ -59,7 +59,7 @@ const SECTIONS = [
     content: (
       <p>
         We only share data with the infrastructure providers needed to run the service (e.g. Supabase
-        for the database and storage, and our WhatsApp/messaging partner when you send messages). We
+        for the database and storage, and Meta’s WhatsApp and our messaging partner when messages are sent). We
         never sell your data to advertisers, analytics brokers or data resellers. Our own website uses
         Meta and Google tags to see which of our ads work (see “Cookies &amp; local storage”). If you connect Meta
         to run ads, we share the specific data described in the “Advertising &amp; Meta” section below
@@ -99,6 +99,45 @@ const SECTIONS = [
     ),
   },
   {
+    id: 'whatsapp', title: 'A shop’s own WhatsApp number', icon: MessageCircle,
+    content: (
+      <>
+        <p>
+          A store owner can choose to connect their own <strong>WhatsApp Business</strong> number to PocketLink,
+          through Meta. This is <strong>optional</strong>. This section applies only to shops that have connected
+          their number, and to the customers who write to them.
+        </p>
+        <p className="pt-1"><strong>When a shop connects its number, we receive from Meta:</strong></p>
+        <Bullets items={[
+          'The number, its business name, its quality rating and how many customers it may write to in a day.',
+          'The message templates in that WhatsApp Business account, and whether Meta approved them.',
+          'Messages between the shop and its customers on that number: the customer’s number, WhatsApp name, text, photos and files, and whether a message was delivered and read.',
+          'If the owner agrees while connecting: the contact names and the chats of up to the last 6 months.',
+        ]} />
+        <p className="pt-1"><strong>What we use this for:</strong></p>
+        <Bullets items={[
+          'To show the shop its chats, next to the customer’s orders, so the shop can answer.',
+          'To send the shop’s order messages, replies, reminders and offers from its own number.',
+          'To show the shop how its messages did: sent, delivered, read and answered.',
+        ]} />
+        <p>
+          We handle these chats for the shop. We do not sell them, and we do not use them for advertising.
+        </p>
+        <Callout tone="emerald" title="Your control">
+          <p>
+            <strong>Shop owners</strong> can disconnect the number at any time, from the dashboard or in the
+            WhatsApp Business app. We then delete the access token Meta gave us (we keep it encrypted) and receive
+            no new messages. Chats already in PocketLink stay for the shop until it asks us to delete them.
+          </p>
+          <p>
+            <strong>Customers</strong> can reply <strong>STOP</strong> to a shop’s offers and get no more of them.
+            To have a chat deleted, ask the shop, or see our <a href="/data-deletion">Data Deletion</a> page.
+          </p>
+        </Callout>
+      </>
+    ),
+  },
+  {
     id: 'cookies', title: 'Cookies & local storage', icon: Cookie,
     content: (
       <>
@@ -128,8 +167,9 @@ const SECTIONS = [
     id: 'rights', title: 'Your rights & control', icon: KeyRound,
     content: (
       <Bullets items={[
-        <><strong>Delete your store:</strong> permanently remove your store and its data from the Settings tab in your dashboard.</>,
+        <><strong>Delete your store:</strong> close it from the Settings tab in your dashboard. We keep it for 30 days in case you want it back; ask us to delete it for good at any time.</>,
         <><strong>Disconnect Meta:</strong> revoke our access to your Facebook/Instagram assets at any time from your dashboard.</>,
+        <><strong>Disconnect WhatsApp:</strong> disconnect your own number at any time from your dashboard or the WhatsApp Business app.</>,
         <><strong>Update your data:</strong> edit any of your store details anytime from the dashboard.</>,
         <><strong>Delete your data:</strong> see our <a href="/data-deletion">Data Deletion</a> page for how to remove your data, including data shared with Meta.</>,
         <><strong>Export your data:</strong> contact us to request a copy of the data we hold for you.</>,
@@ -165,7 +205,7 @@ export default function Privacy() {
       title="Privacy Policy"
       lastUpdated={LAST_UPDATED}
       intro="This explains what we collect, why, and what we never do with your data. No jargon, no surprises."
-      summary="We collect only what's needed to run your store, and we never sell your data. Our own website uses Meta and Google tags to see which of our ads work. Running ads for your shop is optional: only if you connect Meta do we create and measure ads for you, sharing hashed event data with Meta. You can disconnect Meta or delete your store and its data anytime."
+      summary="We collect only what's needed to run your store, and we never sell your data. Our own website uses Meta and Google tags to see which of our ads work. Running ads for your shop is optional: only if you connect Meta do we create and measure ads for you, sharing hashed event data with Meta. Connecting your own WhatsApp number is optional too, and its chats are used only to serve your shop. You can disconnect Meta or WhatsApp, or ask us to delete your store and its data, anytime."
       sections={SECTIONS}
       other={{ to: '/terms', label: 'Terms of Service' }}
     />
