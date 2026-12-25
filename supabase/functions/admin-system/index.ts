@@ -40,7 +40,7 @@ export const FUNCTIONS = [
   'payments-create-order', 'payments-link', 'payments-refund', 'payments-verify', 'plan-activate', 'push-send', 'razorpay-webhook', 'review-asks',
   'review-asks-now', 'sales-call', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
   'ship-updates', 'shipping-book', 'shipping-connect', 'shipping-ops', 'shipping-rate', 'shipping-sync',
-  'shipping-webhook', 'site-meta', 'status-sweep', 'subscription-sync', 'verify-razorpay-payment', 'wallet-topup',
+  'shipping-webhook', 'site-meta', 'status-sweep', 'subscription-sync', 'verify-razorpay-payment', 'wa-runner', 'wa-shop', 'wa-webhook', 'wallet-topup',
 ];
 
 // Connection keys the functions read, and what each one is for.
@@ -79,6 +79,11 @@ export const KEYS: [string, string][] = [
   ['AGENTIVE_KEY', 'Phone calls from the CRM (Agentive)'],
   ['AGENTIVE_SECRET', 'Phone calls from the CRM (Agentive)'],
   ['AGENTIVE_WEBHOOK_SECRET', 'Incoming calls and recordings into the CRM (Agentive)'],
+  ['WA_APP_ID', 'Shops’ own WhatsApp numbers (Meta app)'],
+  ['WA_APP_SECRET', 'Shops’ own WhatsApp numbers (Meta app)'],
+  ['WA_VERIFY_TOKEN', 'Messages from Meta to shops’ own WhatsApp numbers'],
+  ['WA_TOKEN_KEY', 'Locks each shop’s WhatsApp access. Never change it: every shop would have to connect again'],
+  ['WA_GRAPH_VERSION', 'WhatsApp API version (optional)'],
   ['META_SITE_CAPI_TOKEN', 'Telling Meta which website leads became paying shops'],
   ['SHADOWFAX_WEBHOOK_SECRET', 'Parcel messages from Shadowfax'],
   ['META_APP_SECRET', 'Facebook lead forms (sales leads)'],

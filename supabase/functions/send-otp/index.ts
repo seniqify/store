@@ -1,5 +1,6 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { ownSender } from '../../../shared/wa-auto.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -455,6 +456,10 @@ serve(async (req: Request) => {
             else if (claim?.ok) claimId = String(claim.id || '');
             else { skipBuyer = true; console.error('order-notify: buyer message skipped', order.id, claim?.reason); }
           }
+          // From the shop's own WhatsApp number when it has one (shared/wa-auto.mjs).
+          const fromOwn = async (auto: string, values: Record<string, string>) => (claimId
+            ? await ownSender(supabase, (k: string) => Deno.env.get(k) ?? '')({ ref: `order_msg:${claimId}`, auto, receiver: cust, values })
+            : null);
           const finishClaim = async (sent: boolean, error: string) => {
             if (!claimId) return;
             const { error: finErr } = await supabase.rpc('order_message_finish', { p_id: claimId, p_sent: sent, p_error: error || null });
@@ -476,10 +481,16 @@ serve(async (req: Request) => {
               '4': String(itemsSummary || 'your items'),
               '5': `order/${token}`,
             };
-            const r = await fetch(paidTrackUrl, { method: 'POST', headers, body: JSON.stringify({ receiver: cust, values }) });
-            const errText = r.ok ? '' : await r.text();
-            if (!r.ok) console.error(`order-notify paid-track ${r.status}: ${errText}`);
-            await finishClaim(r.ok, errText);
+            const own = await fromOwn('paid', values);
+            if (own) {
+              if (!own.sent) console.error(`order-notify paid-track ${own.status}: ${own.error}`);
+              await finishClaim(own.sent, own.error);
+            } else {
+              const r = await fetch(paidTrackUrl, { method: 'POST', headers, body: JSON.stringify({ receiver: cust, values }) });
+              const errText = r.ok ? '' : await r.text();
+              if (!r.ok) console.error(`order-notify paid-track ${r.status}: ${errText}`);
+              await finishClaim(r.ok, errText);
+            }
           } else if (token) {
             // "order confirm": {{1}} buyer, {{2}} store, {{3}} items, {{4}} total,
             // {{5}} = the button's URL suffix → https://www.pocketlink.store/{{5}}.
@@ -497,10 +508,16 @@ serve(async (req: Request) => {
             // /order/<token>, the read-only tracking page (same token; it never
             // confirms). Suffix only, like {{5}}.
             if (confirmTrackUrl) values['6'] = `order/${token}`;
-            const r = await fetch(confirmSend, { method: 'POST', headers, body: JSON.stringify({ receiver: cust, values }) });
-            const errText = r.ok ? '' : await r.text();
-            if (!r.ok) console.error(`order-notify confirm ${r.status}: ${errText}`);
-            await finishClaim(r.ok, errText);
+            const own = await fromOwn('confirm', { ...values, '6': `order/${token}` });
+            if (own) {
+              if (!own.sent) console.error(`order-notify confirm ${own.status}: ${own.error}`);
+              await finishClaim(own.sent, own.error);
+            } else {
+              const r = await fetch(confirmSend, { method: 'POST', headers, body: JSON.stringify({ receiver: cust, values }) });
+              const errText = r.ok ? '' : await r.text();
+              if (!r.ok) console.error(`order-notify confirm ${r.status}: ${errText}`);
+              await finishClaim(r.ok, errText);
+            }
           } else if (customerUrl && cust) {
             const r = await fetch(customerUrl, { method: 'POST', headers, body: JSON.stringify({
               receiver: cust,

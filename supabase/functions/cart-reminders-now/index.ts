@@ -1,5 +1,6 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { ownSender } from '../../../shared/wa-auto.mjs';
 import { marketingAllowed } from '../../../shared/plan-stage.mjs';
 
 // cart-reminders-now — the shop presses "Send reminder" (one cart) or "Send
@@ -55,6 +56,7 @@ serve(async (req: Request) => {
     if (!templateUrl) return json({ error: 'Reminders are not set up yet. Please contact PocketLink.' });
     // The Marathi template, for shops that chose मराठी (optional: English until it exists).
     const mrUrl = Deno.env.get('SENIQIFY_CART_REMINDER_MR_TEMPLATE_URL') ?? '';
+    const fromOwn = ownSender(supabase, (k: string) => Deno.env.get(k) ?? '');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     const apiKey = Deno.env.get('SENIQIFY_API_KEY');
     if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
@@ -96,14 +98,19 @@ serve(async (req: Request) => {
       let status: number | null = null;
       let error = '';
       try {
-        const r = await fetch(useMr ? mrUrl : templateUrl, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ receiver: claim.receiver, values: useMr ? claim.values_mr : claim.values }),
-        });
-        status = r.status;
-        sent = r.ok;
-        if (!r.ok) error = (await r.text()).slice(0, 300);
+        // From the shop's own WhatsApp number when it has one (shared/wa-auto.mjs).
+        const own = await fromOwn({ ref: `cart_reminder:${claim.reminder_id}`, auto: 'cart', lang: useMr ? 'mr' : 'en', receiver: claim.receiver, values: useMr ? claim.values_mr : claim.values });
+        if (own) ({ sent, status, error } = own);
+        else {
+          const r = await fetch(useMr ? mrUrl : templateUrl, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ receiver: claim.receiver, values: useMr ? claim.values_mr : claim.values }),
+          });
+          status = r.status;
+          sent = r.ok;
+          if (!r.ok) error = (await r.text()).slice(0, 300);
+        }
       } catch (e) {
         error = String((e as Error)?.message || 'network error').slice(0, 300);
       }

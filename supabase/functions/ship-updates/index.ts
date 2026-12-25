@@ -1,5 +1,6 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { ownSender } from '../../../shared/wa-auto.mjs';
 
 // ship-updates — automatic WhatsApp shipping updates (Delivery -> WhatsApp).
 //
@@ -73,6 +74,7 @@ serve(async (req: Request) => {
     console.error('ship-updates: no SENIQIFY_SHIP_*_TEMPLATE_URL is set — nothing sent');
     return json({ skipped: 'not_configured' });
   }
+  const fromOwn = ownSender(supabase, (k: string) => Deno.env.get(k) ?? '');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const apiKey = Deno.env.get('SENIQIFY_API_KEY');
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
@@ -102,14 +104,19 @@ serve(async (req: Request) => {
     let status: number | null = null;
     let error = '';
     try {
-      const r = await fetch(templateUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ receiver: claim.receiver, values: claim.values }),
-      });
-      status = r.status;
-      sent = r.ok;
-      if (!r.ok) error = (await r.text()).slice(0, 300);
+      // From the shop's own WhatsApp number when it has one (shared/wa-auto.mjs).
+      const own = await fromOwn({ ref: `ship_update:${claim.message_id}`, auto: row.event, receiver: claim.receiver, values: claim.values });
+      if (own) ({ sent, status, error } = own);
+      else {
+        const r = await fetch(templateUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ receiver: claim.receiver, values: claim.values }),
+        });
+        status = r.status;
+        sent = r.ok;
+        if (!r.ok) error = (await r.text()).slice(0, 300);
+      }
     } catch (e) {
       error = String((e as Error)?.message || 'network error').slice(0, 300);
     }
