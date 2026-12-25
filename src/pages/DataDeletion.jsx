@@ -83,13 +83,17 @@ const SECTIONS = [
   {
     id: 'scope', title: 'What gets deleted', icon: ListChecks,
     content: (
-      <Bullets items={[
-        'Your store configuration — business details, products, pricing and settings.',
-        'Your orders and customer list held for your store.',
+      <><Bullets items={[
+        'Your store page and link, business details, products, pricing and settings.',
         'Any Meta access token and connected Page / ad account / Pixel references we stored.',
         'Any WhatsApp access token, chats and message templates we stored for your number.',
-        'Uploaded images in our cloud storage.',
+        'Uploaded images in our cloud storage, and photos and files from your WhatsApp chats.',
       ]} />
+      <p>
+        <strong>What we keep:</strong> the past orders, parcels and payments of a deleted store, out of sight, for
+        our accounts only. If you want customers’ names, numbers and addresses removed from them too, say so in
+        your email.
+      </p></>
     ),
   },
   {

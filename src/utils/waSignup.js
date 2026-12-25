@@ -32,6 +32,19 @@ export function fromMeta(origin) {
   try { const u = new URL(origin); return u.protocol === 'https:' && (u.hostname === 'facebook.com' || u.hostname.endsWith('.facebook.com')); } catch { return false; }
 }
 
+// Meta's numbers for the reasons a shop can do something about, in plain words.
+// https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/errors
+const WHY = [
+  [[3441045, 3441077], 'Meta says this number is not ready yet. Keep using it normally in WhatsApp Business and try again later.'],
+  [[4563015], 'Update WhatsApp Business on your phone, then start again.'],
+  [[2655095, 2655048, 3441130, 3441069], 'This number is not on the WhatsApp Business app. Move it from WhatsApp to WhatsApp Business on your phone first, then start again.'],
+  [[3441049, 2655094, 3441079, 3441095], 'This number is connected to another service. In WhatsApp Business open Settings, Account, Business Platform and disconnect it. Wait 15 minutes, then start again.'],
+  [[3441093, 3441145, 3441055], 'This number is still being disconnected from another service. That can take a day. Please try again later.'],
+  [[3441107, 3441126, 2655111], 'Meta has not opened this for PocketLink yet. Nothing changed on your number. Please try again later.'],
+  [[3441033, 3441046, 3441151], 'Too many tries. Wait a while, then start again.'],
+];
+export const whyNot = (code) => WHY.find(([codes]) => codes.includes(Number(code)))?.[1] || '';
+
 /** What the window said: { done, waba_ids, phone_number_id, business_id } | { cancelled } | { error } | null. */
 export function readSignup(raw) {
   let m;
@@ -43,7 +56,7 @@ export function readSignup(raw) {
     const ids = [...(Array.isArray(d.messaging_account_ids) ? d.messaging_account_ids : []), ...(Array.isArray(d.waba_ids) ? d.waba_ids : []), d.waba_id].filter(Boolean).map(String);
     return { done: true, waba_ids: [...new Set(ids)], phone_number_id: d.phone_number_id ? String(d.phone_number_id) : '', business_id: d.business_id ? String(d.business_id) : '' };
   }
-  if (event === 'ERROR' || d.error_message) return { error: String(d.error_message || 'Something went wrong in Meta’s window.'), id: d.session_id || null };
+  if (event === 'ERROR' || d.error_message) return { error: whyNot(d.error_code) || `Meta said: ${d.error_message || 'something went wrong in its window.'}`, id: d.session_id || null };
   if (event === 'CANCEL') return { cancelled: true, step: d.current_step || null };
   return null;
 }
@@ -57,7 +70,7 @@ export function openSignup({ configId }, w = window) {
     function hear(e) {
       if (!fromMeta(e.origin)) return;
       const r = readSignup(e.data);
-      if (!r) return;
+      if (!r || (r.cancelled && said?.error)) return;   // closing the window after an error: the error is the reason
       said = r;
       if (r.done && code) finish();
     }
@@ -65,7 +78,7 @@ export function openSignup({ configId }, w = window) {
     w.FB.login((response) => {
       code = response?.authResponse?.code || '';
       if (code) { if (said?.done) finish(); else timer = setTimeout(finish, 4000); return; }   // the server finds the number itself
-      end(reject, new Error(said?.error ? `Meta said: ${said.error}` : 'Meta’s window was closed before the end. You can start again any time.'));
+      end(reject, new Error(said?.error || 'Meta’s window was closed before the end. You can start again any time. If Meta said your number is not ready, keep using it in WhatsApp Business for a while first.'));
     }, { config_id: configId, response_type: 'code', override_default_response_type: true, extras: { version: 'v5' } });
   });
 }

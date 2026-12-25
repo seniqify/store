@@ -14,7 +14,7 @@ const GOOD = [
   [MessageCircle, 'Answer customers here too', 'With their orders beside the chat.'],
 ];
 const SAME = ['Your number, name, contacts and chats', 'Calls, groups, status and catalogue', 'Labels, quick replies and away message'];
-const GONE = ['Broadcast lists on the phone stop working. You send campaigns here instead.', 'Disappearing messages, view once and live location turn off in customer chats.', 'WhatsApp for Windows cannot be linked. You can still link other devices.', 'Open WhatsApp on your phone at least once every 14 days, or the link can drop.'];
+const GONE = ['Broadcast lists on the phone stop working. You send campaigns here instead.', 'Disappearing messages, view once and live location turn off in customer chats.', 'Linked computers and phones are logged out once. Link them again after. WhatsApp for Windows and for watches cannot be linked.', 'Open WhatsApp on your phone at least once every 14 days, or the link can drop.'];
 const ENDED = {
   shop: 'You disconnected your number. Your old chats are kept here for when you connect again.',
   default: 'Your number was disconnected. PocketLink sends your order messages from its own number again. Your old chats are kept here for when you connect again.',
@@ -82,7 +82,7 @@ const CardFacts = () => (
 
 const STEPS = ['Before you start', 'Choose your business', 'On your phone', 'Bringing your chats', 'Your card with Meta'];
 const CHECKS = ['WhatsApp Business is updated on my phone (version 2.24.17 or newer)', 'My phone is with me', 'I understand that broadcast lists on my phone will stop working'];
-const ON_PHONE = [['Open the message from Facebook Business', 'It comes in WhatsApp Business on your phone. Tap Connect.'], ['Choose if you want your old chats here', 'PocketLink can bring the chats of the last 6 months.'], ['Copy the code', 'Your phone shows a code of numbers. Type it in Meta’s window.']];
+const ON_PHONE = [['Open the message from Facebook Business', 'It comes in WhatsApp Business on your phone. Tap Connect. If Meta’s window shows a square code instead, scan it with your phone.'], ['Choose if you want your old chats here', 'PocketLink can bring the chats of the last 6 months. Then tap Confirm.'], ['Finish in Meta’s window', 'If your phone shows a code of numbers, copy it and enter it there.']];
 
 export function ConnectFlow({ onClose }) {
   const { slug, pin, state, refresh, name, config, go, toast } = useWa();
@@ -112,7 +112,8 @@ export function ConnectFlow({ onClose }) {
     () => <div className="space-y-2.5">{CHECKS.map((t, i) => <button key={t} type="button" role="checkbox" aria-checked={ok[i]} onClick={() => setOk((was) => was.map((x, j) => (j === i ? !x : x)))} className={cx('w-full flex items-center gap-3 text-left rounded-2xl border p-4 text-[15px] font-semibold text-gray-900', ok[i] ? 'border-[var(--ac)] bg-[var(--tint)]' : 'border-gray-300')}><span className={cx('w-6 h-6 rounded-md grid place-items-center shrink-0', ok[i] ? 'bg-[var(--ac)] text-white' : 'border-2 border-gray-400')}>{ok[i] ? <Check size={15} strokeWidth={3} /> : null}</span>{t}</button>)}</div>,
     () => <div><p className="text-[14.5px] text-gray-700">This step opens in Meta&rsquo;s own window. You sign in there, so PocketLink never sees your password.</p>
       <div className="mt-4 rounded-2xl border border-gray-300 overflow-hidden"><p className="bg-gray-100 px-4 py-2.5 text-[13px] font-bold text-gray-700">What you choose in Meta&rsquo;s window</p>
-        {[['Business', name], ['How to connect', 'Connect your existing WhatsApp Business app'], ['WhatsApp number', phoneText(config.whatsappNumber) || 'The number on your phone'], ['What PocketLink may do', 'Send messages, make templates, read chats']].map(([x, y]) => <div key={x} className="px-4 py-3 border-t border-gray-200"><p className="text-[13px] text-gray-500">{x}</p><p className="text-[15px] font-bold text-gray-900">{y}</p></div>)}</div></div>,
+        {[['Business', name], ['Phone number', phoneText(config.whatsappNumber) ? `Type your number: ${phoneText(config.whatsappNumber)}` : 'Type your WhatsApp Business number, with +91'], ['What PocketLink may do', 'Send messages, make templates, read chats']].map(([x, y]) => <div key={x} className="px-4 py-3 border-t border-gray-200"><p className="text-[13px] text-gray-500">{x}</p><p className="text-[15px] font-bold text-gray-900">{y}</p></div>)}</div>
+      <p className="mt-4 flex gap-2.5 rounded-2xl bg-amber-50 text-amber-900 p-4 text-[14px]"><AlertTriangle size={18} className="shrink-0" />If Meta wants to send you a code by SMS or phone call, close the window and message us. That way is for numbers that are not on WhatsApp Business.</p></div>,
     () => (step === 2.5
       ? <p role="status" className="py-8 text-center text-[15.5px] font-bold text-gray-900">Connecting your number…</p>
       : <div><p className="text-[14.5px] text-gray-700">Meta&rsquo;s window is open. When it asks for your phone, do these three things.</p>

@@ -101,7 +101,7 @@ test('admin-system: database first, then photos; key values never sent; every fu
   assert.match(f, /if \(!me \|\| !me\.mfa\) return json/);
   assert.match(f, /rpc\('admin_can', \{ p_what: 'delete' \}\)/);
   const rpcAt = f.indexOf("rpc('admin_purge_store'");
-  assert.ok(rpcAt > 0 && rpcAt < f.indexOf('bucket.remove(', rpcAt), 'the database checks and erases before any photo goes');
+  assert.ok(rpcAt > 0 && rpcAt < f.indexOf('await removePhotos(slug)', rpcAt), 'the database checks and erases before any photo goes');
   assert.match(f, /if \(error\) return json\(\{ error: error\.message \}, 400\);/);
   assert.match(f, /set: Boolean\(\(Deno\.env\.get\(name\) \|\| ''\)\.trim\(\)\)/, 'only set / not set');
   assert.match(f, /const SLUG = \/\^\[a-z0-9\]\[a-z0-9-\]\{0,63\}\$\/;/);

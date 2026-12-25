@@ -383,7 +383,7 @@ function Danger({ s, onSaved }) {
             <div className="font-bold text-[14px]">Delete for good</div>
             <p className="m-0 mt-1 mb-2.5 text-[13px] text-[#8fa69a]">
               {st === 'deleted' ? <>Deleted {whenLabel(s.admin_status_at)} (the old way: hidden, link and number still taken). </> : null}
-              Deletes the shop at once and for good: its page, dashboard, products, photos, details, PIN, and connected payment, courier and Facebook accounts.
+              Deletes the shop at once and for good: its page, dashboard, products, photos, WhatsApp chats, details, PIN, and connected payment, courier and Facebook accounts.
               Its link <b className="text-red-200">/{s.slug}</b> and its WhatsApp number become free, so a new sign-up with them starts empty.
               Its orders, reviews, parcels, Coins and plan payments are moved out of sight and kept for PocketLink’s books. There is no restore.
             </p>
