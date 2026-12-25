@@ -37,7 +37,7 @@ const campaign = (s, group = 'all', start = null, extra = {}) => rpc('wa_campaig
 async function campaignNow(s, group = 'all') {
   const at = await val(`select case when now() < ${NOON} then ${NOON} else ${NOON} + interval '1 day' end`);
   const c = await campaign(s, group, at);
-  if (c.ok) await db.query('update wa_campaigns set start_at = now() - interval \'1 hour\', status = \'sending\', created_at = now() - interval \'2 hours\' where id = $1', [c.id]);
+  if (c.ok) await db.query('update wa_campaigns set start_at = least(now(), ' + NOON + ') - interval \'1 hour\', status = \'sending\', created_at = now() - interval \'2 hours\' where id = $1', [c.id]);
   return c;
 }
 const take = (s, limit = 40, at = NOON) => val(`select wa_campaign_take($1, $2, ${at})`, [limit, s.slug]);

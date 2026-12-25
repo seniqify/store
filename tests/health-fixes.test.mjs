@@ -35,6 +35,30 @@ test('the app pages in the sitemap have their own title, words and address', asy
   assert.equal(seen.size, 4);
 });
 
+test('the data deletion page Meta checks is a page of ours, not a shop that is gone', async () => {
+  const { fetchImpl } = makeFetch(BASE, {});
+  const out = await runHandler(render, { host: WWW, url: '/api/render?path=/data-deletion' }, fetchImpl);
+  assert.equal(out.status, 200);
+  assert.match(out.body, /<title>Data deletion \| PocketLink<\/title>/);
+  assert.deepEqual(canonicals(out.body).map(canonicalHref), ['https://www.pocketlink.store/data-deletion']);
+});
+
+test('no page of the app itself is taken for a shop', () => {
+  const reserved = /const RESERVED = new Set\(\[([\s\S]*?)\]\)/.exec(read('api/render.js'))[1];
+  const own = [...read('src/App.jsx').matchAll(/path="\/([a-z][a-z-]*)(?:\/\*)?"/g)].map((m) => m[1]);
+  assert.ok(own.includes('data-deletion') && own.length > 8, own.join());
+  for (const p of own) assert.ok(reserved.includes(`'${p}'`), `/${p} would answer 404`);
+});
+
+test('the policy pages name the real buttons and cover a shop’s own WhatsApp number', () => {
+  const [privacy, deletion, manage, wa] = ['src/pages/Privacy.jsx', 'src/pages/DataDeletion.jsx', 'src/pages/ManageStore.jsx', 'src/components/manage/wa/WaOverview.jsx'].map(read);
+  assert.match(privacy, /id: 'whatsapp'/);
+  assert.match(deletion, /id: 'whatsapp'/);
+  for (const [button, screen] of [['Delete this page', manage], ['Disconnect this number', wa]]) {
+    assert.ok(deletion.includes(button) && screen.includes(button), button);
+  }
+});
+
 test('a shop that is gone is a 404, a paused one is not listed, and a database that cannot answer changes nothing', async () => {
   const ask = async (answer) => {
     const env = { VITE_SUPABASE_URL: 'https://db.test', VITE_SUPABASE_ANON_KEY: 'k' };
