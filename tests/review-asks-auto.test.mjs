@@ -125,7 +125,7 @@ test('the screens: as the mockup, and "Ask all" waits for the approved template'
   const tab = read('src/components/manage/ReviewsTab.jsx');
   assert.match(tab, /<AutoCard auto=\{auto\} ready=\{ready\}/);
   assert.match(tab, /<AutoRow auto=\{auto\}/);
-  assert.match(tab, /onAddCoins=\{\(\) => \{ setAutoOpen\(false\); onGoTab\?\.\('whatsapp'\); \}\}/);
+  assert.match(tab, /onAddCoins=\{\(\) => \{ setAutoOpen\(false\); onGoTab\?\.\('whatsapp:auto'\); \}\}/);
   assert.match(tab, /source=\{askSourceLabel\(asks, r\.order_id\)\}/);
   assert.match(tab, /useEffect\(\(\) => \{ if \(toAsk !== null\) onToAsk\?\.\(toAsk\); \}, \[toAsk, onToAsk\]\);/);
   const asks = read('src/components/manage/ReviewAsks.jsx');
@@ -137,7 +137,7 @@ test('the screens: as the mockup, and "Ask all" waits for the approved template'
   // Stopped part-way: only the rest are offered.
   assert.match(asks, /rows: a\.rows\.filter\(\(r\) => !done\.has\(String\(r\.o\.id\)\)\)/);
   const manage = read('src/pages/ManageStore.jsx');
-  assert.match(manage, /const badges    = \{ orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length \};/);
+  assert.match(manage, /const badges    = \{ orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length, whatsapp: /);
   assert.match(manage, /onToAsk=\{setReviewToAsk\}/);
   assert.match(read('src/components/manage/shell/ManageSidebar.jsx'), /key === 'reviews' \? 'bg-amber-500 text-gray-900'/);
   assert.match(read('src/components/manage/WhatsAppTab.jsx'), /onClick=\{\(\) => onGoTab\?\.\('reviews'\)\}/);

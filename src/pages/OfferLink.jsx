@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Loader2, Store } from 'lucide-react';
 import { fetchOfferLink } from '../utils/cartReminderService';
 import { saveMessageAttribution } from '../utils/messageAttribution';
+import { isWaLink, waOpenLink } from '../utils/waService';
 import { storePath } from '../utils/storeUrls';
 
 /**
@@ -20,10 +21,12 @@ export default function OfferLink() {
 
   useEffect(() => {
     let alive = true;
-    fetchOfferLink(token).then((r) => {
+    // A campaign from the shop's own number (w_...) finds its orders by the customer's number.
+    const own = isWaLink(token);
+    (own ? waOpenLink(token) : fetchOfferLink(token)).then((r) => {
       if (!alive) return;
       if (!r) { setExpired(true); return; }
-      saveMessageAttribution(r.store_slug, 'offer', token);
+      if (!own) saveMessageAttribution(r.store_slug, 'offer', token);
       navigate(storePath(r.store_slug), { replace: true });
     });
     return () => { alive = false; };

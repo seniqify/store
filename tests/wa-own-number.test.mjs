@@ -7,7 +7,8 @@ import { createHmac } from 'node:crypto';
 import { waDb, rpcOver } from './helpers/waDb.mjs';
 import { fakeMeta } from './helpers/fakeMeta.mjs';
 import { makeGraph, sealToken, openToken, signedByMeta, tierLimit } from '../shared/wa-graph.mjs';
-import { shopAction, refreshShop, priceChatOrder } from '../shared/wa-shop.mjs';
+import { shopAction, refreshShop } from '../shared/wa-shop.mjs';
+import { priceChatOrder } from '../shared/wa-price.mjs';
 import { takeHook, readHook, parseHook } from '../shared/wa-hook.mjs';
 import { sendCampaigns, runOnce } from '../shared/wa-run.mjs';
 import { autoSend } from '../shared/wa-auto.mjs';
@@ -402,6 +403,17 @@ test('Meta ended the access: said once in plain words, and everything goes back 
   assert.match((await w.act('text', { chat: await chatId(w, p), text: 'hello' })).error, /connection with Meta ended/);
   const st = await rpc('wa_state', { p_slug: w.slug, p_hashed_pin: 'good' });
   assert.deepEqual([st.account.reason, st.own.order], ['token', false]);
+});
+
+test('the shop leaves: our side is closed even when Meta does not answer, and connecting again works', async () => {
+  const w = await world();
+  w.meta.fail[`DELETE ${w.meta.waba}/subscribed_apps`] = 'drop';
+  assert.equal((await w.act('leave')).ok, true);
+  const st = await rpc('wa_state', { p_slug: w.slug, p_hashed_pin: 'good' });
+  assert.deepEqual([st.account.connected, st.account.reason], [false, 'shop']);
+  assert.equal(await val('select token from wa_accounts where store_slug = $1', [w.slug]), '-');
+  assert.equal((await w.act('connect', { code: 'good-code', phone_number_id: w.meta.phoneId })).ok, true);
+  assert.equal((await rpc('wa_state', { p_slug: w.slug, p_hashed_pin: 'good' })).account.connected, true);
 });
 
 test('the timer: works through what was left, looks at templates, survives a broken shop', async () => {

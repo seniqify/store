@@ -13,9 +13,8 @@
  *
  * Every answer is { ok: true, ... } or { error: 'a sentence for the shop' }.
  */
-import { applyOffersToProducts, applyCartOffers } from './offers.mjs';
-import { priceOrder, calcCartTotals } from './pricing.mjs';
-import { marketingAllowed, shopOffers } from './plan-stage.mjs';
+import { marketingAllowed } from './plan-stage.mjs';
+import { codOff, priceChatOrder, productsToday } from './wa-price.mjs';
 import { AUTO, BTNS, LANGS, checkDraft, confirmMsg, inr, isPaid, orderMsg, orderNo, canPayByLink, payMsg, productMsg, waPhoto, whyMissed, whyRejected, firstWord, oneLine, orderItemsText } from './wa-text.mjs';
 import { CATEGORY, addressed, autoComponents, kindOfCategory, metaName, sessionMessage, templateComponents, templateMessage } from './wa-template.mjs';
 import { isSlowDown, isTokenDead, openToken, sealToken, tierLimit } from './wa-graph.mjs';
@@ -211,12 +210,6 @@ async function sendText(deps, slug, b) {
   return inChat(deps, slug, b.chat, { t });
 }
 
-/** The shop's products with today's sale prices. */
-const productsToday = (config, now = new Date()) => applyOffersToProducts((config.products || []).filter((p) => p && p.id != null), shopOffers(config, now.getTime()), now, 330);
-
-/** Turned off by the shop, which can take money online (src/utils/codChoice.js). */
-const codOff = (config) => config.payments?.codOff === true && Boolean(config.payments?.razorpay);
-
 async function sendProduct(deps, slug, b) {
   const config = await deps.shopConfig(slug);
   const p = productsToday(config).find((x) => String(x.id) === String(b.product_id));
@@ -289,24 +282,6 @@ async function seen(deps, slug, b) {
 }
 
 // ── an order made in the chat ─────────────────────────────────────────────────
-
-/** Price the lines exactly as the shop page would today. PURE. */
-export function priceChatOrder(config, lines, { cod = true } = {}, now = new Date()) {
-  const products = productsToday(config, now);
-  const byId = new Map(products.map((p) => [String(p.id), p]));
-  const r = priceOrder({ ...config, products, coupons: [] }, { lines, paymentMethod: cod ? 'cod' : '' }, now);
-  if (!r.ok) return r;
-  for (const [i, l] of r.lines.entries()) {
-    const p = byId.get(l.productId);
-    const opt = p.variants?.options?.length ? p.variants.options.find((o) => o.name === (lines[i].variant ?? p.variants.options[0].name)) : null;
-    const left = [opt?.stock, p.stock].map((n) => (n == null || n === '' ? NaN : Number(n))).find(Number.isFinite);
-    if (opt?.inStock === false || (left !== undefined && left < l.qty)) return { ok: false, reason: 'stock', productId: l.productId, name: l.name, left: Math.max(0, left || 0) };
-  }
-  const cart = r.lines.map((l) => ({ id: [l.productId, ...(l.variantSelections || []).map((p) => p.name)].join('::'), ...l, category: byId.get(l.productId)?.category, unit: byId.get(l.productId)?.unit }));
-  const applied = applyCartOffers(cart, shopOffers(config, now.getTime()), products, now, 330);
-  const t = calcCartTotals(applied.lines, config.cart || {}, cod ? 'cod' : '');
-  return { ok: true, totals: t, items: applied.lines.map((i) => ({ productId: String(i.id).split('::')[0], name: i.name, price: i.price, qty: i.qty, variant: i.variant || null, size: null, unit: i.unit || null, ...(i.free ? { free: true, offer: i.offerName || null } : {}), ...(i.gift ? { gift: true } : {}) })) };
-}
 
 async function newOrder(deps, slug, b) {
   if (!UUID.test(b.id)) return err('Please try again.');
@@ -412,7 +387,17 @@ async function cardAdded(deps, slug) {
   return { ok: true };
 }
 
-const ACTIONS = { connect, text: sendText, product: sendProduct, pay: sendPay, order: sendOrder, template: sendTemplate, media: showMedia, seen,
+/** The shop has unlinked the number on its phone. Meta stops telling us, and our side is closed whatever Meta answers. */
+async function leave(deps, slug) {
+  try {
+    const a = await account(deps, slug);
+    if (a) await deps.graph.del(`${a.waba_id}/subscribed_apps`, { token: a.token });
+  } catch { /* already gone at Meta */ }
+  await deps.rpc('wa_disconnect', { p_slug: slug, p_reason: 'shop' });
+  return { ok: true };
+}
+
+const ACTIONS = { connect, leave, text: sendText, product: sendProduct, pay: sendPay, order: sendOrder, template: sendTemplate, media: showMedia, seen,
   new_order: newOrder, save_template: saveTemplate, delete_template: deleteTemplate, campaign: makeCampaign, card: cardAdded,
   refresh: (deps, slug) => refreshShop(deps, slug), bring: async (deps, slug) => { await bringOver(deps, slug); return { ok: true }; } };
 const NEEDS_CHAT = new Set(['text', 'product', 'pay', 'order', 'template', 'new_order']);

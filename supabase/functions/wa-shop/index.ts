@@ -28,7 +28,7 @@ serve(async (req: Request) => {
     if (!slug || !pin) return json({ error: 'Please sign in to Manage again.' });
 
     const deps: any = waDeps(createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY')), env);
-    if (await deps.rpc('verify_store_pin', { p_slug: slug, p_hashed_pin: pin }) !== true) return json({ error: 'Wrong PIN. Please sign in to Manage again.' });
+    if (await deps.rpc('verify_store_pin', { p_slug: slug, p_hashed_pin: pin }) !== true) return json({ error: 'Wrong PIN. Please sign in to Manage again.', reason: 'pin' });
     if (body.action === 'connect' && !(await deps.rpc('wa_open_to', { p_slug: slug }))) return json({ error: 'This is not open for your shop yet.' });
     if (!deps.env.appId || !deps.env.appSecret || !deps.env.tokenKey) return json({ error: 'This is not set up yet. Please tell PocketLink.' });
 
