@@ -73,7 +73,7 @@ const SECTION_WORDS = {
   tables: ['table', 'kitchen', 'nfc', 'qr', 'bill', 'dine', 'waiter'],
   payments: ['money', 'razorpay', 'payment link', 'hisaab', 'payout', 'cod'],
   delivery: ['courier', 'shipping', 'shadowfax', 'delhivery', 'parcel', 'awb', 'rto'],
-  whatsapp: ['coins', 'message', 'wallet'],
+  whatsapp: ['coins', 'message', 'wallet', 'chat', 'campaign', 'template'],
   abandoned: ['cart', 'reminder'],
   analytics: ['stats', 'sales', 'report', 'profit', 'visits'],
   insights: ['ai', 'ideas', 'bot'],
@@ -131,8 +131,9 @@ const FOOD_SUBTITLES = {
 };
 
 /** The grey line under a section's name in the computer's top bar. */
-export function sectionSubtitle(key, { isService = false, isRestaurant = false, now = Date.now() } = {}) {
+export function sectionSubtitle(key, { isService = false, isRestaurant = false, ownWhatsApp = false, now = Date.now() } = {}) {
   if (key === 'home') return todayLine(now);
+  if (key === 'whatsapp' && ownWhatsApp) return 'Chats, campaigns and automatic messages';
   if (isRestaurant && FOOD_SUBTITLES[key]) return FOOD_SUBTITLES[key];
   if (key === 'orders' && isService) return 'Reply to every enquiry';
   return SUBTITLES[key] || '';

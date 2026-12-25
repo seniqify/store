@@ -8,7 +8,7 @@
  *  3. After verified → tabs: Products | Categories | Settings
  */
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { canAddProduct, canAddCategory, getPlanLimits, effectivePlan, trialDaysLeft, showBrandBadge, FROM_PER_MONTH } from '../utils/planLimits';
@@ -62,6 +62,7 @@ import CodMoney                                             from '../components/
 import IndiaPostSheet                                       from '../components/manage/IndiaPostSheet';
 import IndiaPostSettings                                    from '../components/manage/IndiaPostSettings';
 import WhatsAppTab                                          from '../components/manage/WhatsAppTab';
+import { useWaState }                                       from '../hooks/useWaState';
 import TablesTab                                            from '../components/manage/TablesTab';
 import MenuLanguages, { MenuLanguagesCard }                 from '../components/manage/MenuLanguages';
 import { spiceGuess }                                       from '../utils/menuText';
@@ -3235,6 +3236,9 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
   );
 }
 
+// A shop's own WhatsApp number: loaded only by the shops it is open for.
+const WaSection = lazy(() => import('../components/manage/wa/WaSection'));
+
 // ── Main ManageStore Page ─────────────────────────────────────────────────────
 // Sections laid out for the full computer width (the rest keep a reading column).
 const WIDE_TABS = new Set(['home', 'orders', 'products', 'delivery', 'whatsapp', 'customers', 'payments',
@@ -3320,8 +3324,12 @@ export default function ManageStore() {
   // Moving between sections. A search hand-off only applies to the section it
   // was made for, so leaving that section drops it.
   const [langsOpen, setLangsOpen] = useState(false);   // Menu › Menu languages (restaurants)
-  const goTab = useCallback((key) => {
+  // 'whatsapp:auto' opens a part of a section (the "Add Coins" buttons).
+  const [waOpen, setWaOpen] = useState('');
+  const goTab = useCallback((to) => {
+    const [key, part = ''] = String(to).split(':');
     setTab(key);
+    setWaOpen(part);
     setLangsOpen(false);
     setSearchSeed((s) => (s.tab && s.tab !== key ? { ...s, tab: '', q: '' } : s));
     setOfferSeed(null);
@@ -3383,6 +3391,10 @@ export default function ManageStore() {
     });
     return () => { alive = false; };
   }, [pinVerified, businessSlug, storePin]);
+
+  // ── Own WhatsApp number: asked once; other shops keep the Coins page ──
+  const wa = useWaState({ slug: businessSlug, pin: storePin, enabled: Boolean(pinVerified && config && config.businessType !== 'service'), near: tab === 'whatsapp' });
+  const ownWhatsApp = wa.state?.available === true;
 
   // ── Own domain: one PIN-checked status read; `domain` is set only while it is live ──
   const domainState = useStoreDomain({ slug: businessSlug, pin: storePin, enabled: pinVerified });
@@ -3693,7 +3705,7 @@ export default function ManageStore() {
 
   // ── The frame: side menu, top bars, search, bell, "More" ───────────────────
   const colors    = shellColors(themeColor);
-  const badges    = { orders: newCount, reviews: reviewToAsk, tables: tableAlerts.waiting.length };
+  const badges    = { orders: newCount, reviews: reviewToAsk, tables: tableAlerts.waiting.length, whatsapp: (ownWhatsApp && wa.state.account?.connected && wa.state.unread) || 0 };
   const viewHref  = publicStoreUrl(businessSlug, {}, liveDomain, window.location.origin);
   const address   = liveDomain || `pocketlink.store/${businessSlug}`;
   // The plan ladder: once a plan has ended (grace, limited, paused) the card says so.
@@ -3742,7 +3754,7 @@ export default function ManageStore() {
     <div className="min-h-screen bg-[#f5f6f5] lg:pl-64">
 
       {/* ── Top bars: computer (search, bell, share, view) and phone ────────── */}
-      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant })}
+      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant, ownWhatsApp })}
         search={<GlobalSearch {...searchProps} />} bell={bell('bar')}
         onShare={shareStore} shared={shared} viewHref={viewHref} colors={colors} />
       {tab !== 'more' && (
@@ -3838,6 +3850,12 @@ export default function ManageStore() {
                           allowed={Boolean(getPlanLimits(effectivePlan(config)).abandonedCarts)}
                           waPhone={config.whatsappNumber} products={config.products || []} />
           </div>
+        ) : tab === 'whatsapp' && ownWhatsApp ? (
+          <Suspense fallback={<p className="py-16 text-center text-sm text-gray-500">Loading…</p>}>
+            <WaSection key={waOpen} slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} name={config.businessName}
+                       wa={wa} open={waOpen} wide={isDesktop} onGoTab={goTab}
+                       cartAllowed={Boolean(getPlanLimits(effectivePlan(config)).abandonedCarts)} />
+          </Suspense>
         ) : tab === 'whatsapp' ? (
           <div className="animate-pl-fade-up">
             <WhatsAppTab slug={businessSlug} pin={storePin} themeColor={themeColor} storeName={config.businessName}

@@ -79,6 +79,8 @@ test('subtitles and dates are in the shop’s time zone', () => {
   assert.equal(sectionSubtitle('orders'), 'Accept, ship and track every order');
   assert.equal(sectionSubtitle('orders', { isService: true }), 'Reply to every enquiry');
   assert.equal(sectionSubtitle('nope'), '');
+  assert.equal(sectionSubtitle('whatsapp'), 'Coins and automatic messages');
+  assert.equal(sectionSubtitle('whatsapp', { ownWhatsApp: true }), 'Chats, campaigns and automatic messages');
 });
 
 test('bell entries name the customer and amount, or say plainly when unknown', () => {
@@ -98,7 +100,7 @@ test('the dashboard uses the new frame and drops the slide-out drawer', () => {
   assert.match(MANAGE, /const lock {6}= \(\) => \{ forgetOwnerReads\(\); setPinVerified\(false\); setStorePin\(''\);/);
   // The new-order count still drives the red Orders badge, now through the bell too.
   // Reviews also carries a number: delivered orders nobody has asked (2026-11-16).
-  assert.match(MANAGE, /const badges {4}= \{ orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length \}/);
+  assert.match(MANAGE, /const badges {4}= \{ orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length, whatsapp: /);
   assert.match(MANAGE, /<AlertsBell newCount=\{newCount\}/);
 });
 

@@ -467,7 +467,7 @@ export default function ReviewsTab({
         <AutoSheet auto={auto} ready={ready} busy={autoBusy} err={autoErr} btn={btn}
           onChange={saveAuto} onClose={() => setAutoOpen(false)}
           onPreview={() => setPreview(auto?.lang === 'mr' ? 'mr' : 'en')}
-          onAddCoins={() => { setAutoOpen(false); onGoTab?.('whatsapp'); }} />
+          onAddCoins={() => { setAutoOpen(false); onGoTab?.('whatsapp:auto'); }} />
       )}
       {preview && (
         <CustomerPreview lang={preview} onLang={setPreview} storeName={businessName} sample={sample} onClose={() => setPreview(null)} />

@@ -375,7 +375,7 @@ export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9
           )}
 
           {usage && (
-            <SideCard title="WhatsApp" action="Add Coins" onAction={() => onGoTab?.('whatsapp')} colors={colors}>
+            <SideCard title="WhatsApp" action="Add Coins" onAction={() => onGoTab?.('whatsapp:auto')} colors={colors}>
               <div className="flex items-baseline gap-2">
                 <Coins size={18} className="text-amber-500 self-center" />
                 <p className="text-[24px] font-extrabold tabular-nums text-gray-900">{formatCoins(coinsOf(usage.balance_paise))}</p>

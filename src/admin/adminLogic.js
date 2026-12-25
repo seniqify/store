@@ -257,6 +257,7 @@ export const SWITCHES = Object.freeze([
 export const JOB_INFO = Object.freeze({
   'pocketlink-cart-reminders': ['Cart reminders', 'WhatsApp reminders to buyers who left a cart'],
   'pocketlink-ship-updates': ['Parcel updates to buyers', 'Shipped, out for delivery and delivered messages'],
+  'pocketlink-wa-runner': ['Shops’ own WhatsApp', 'Sends campaigns and checks each connected number'],
   'pocketlink-status-sweep': ['Order and payment check', 'Brings order and payment states up to date'],
   'pocketlink-review-asks': ['Review requests', 'Asks buyers for a review after delivery'],
   'pocketlink-subscription-sync': ['Renewals check', 'Reads every auto-pay from Razorpay and fixes plan dates'],

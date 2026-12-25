@@ -1,5 +1,6 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { ownSender } from '../../../shared/wa-auto.mjs';
 import { marketingAllowed } from '../../../shared/plan-stage.mjs';
 
 // review-asks-now — "Ask all N on WhatsApp" in Manage → Reviews
@@ -71,6 +72,7 @@ serve(async (req: Request) => {
     if (!templateUrl) {
       return json({ error: 'This starts when WhatsApp approves the review message.', not_ready: true });
     }
+    const fromOwn = ownSender(supabase, (k: string) => Deno.env.get(k) ?? '');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     const apiKey = Deno.env.get('SENIQIFY_API_KEY');
     if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
@@ -102,14 +104,19 @@ serve(async (req: Request) => {
       let status: number | null = null;
       let error = '';
       try {
-        const r = await fetch(useMr ? mrUrl : templateUrl, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ receiver: claim.receiver, values: templateValues(claim as Claim, useMr) }),
-        });
-        status = r.status;
-        sent = r.ok;
-        if (!r.ok) error = (await r.text()).slice(0, 300);
+        // From the shop's own WhatsApp number when it has one (shared/wa-auto.mjs).
+        const own = await fromOwn({ ref: `review_ask:${claim.send_id}`, auto: 'review', lang: useMr ? 'mr' : 'en', receiver: claim.receiver, values: templateValues(claim as Claim, useMr) });
+        if (own) ({ sent, status, error } = own);
+        else {
+          const r = await fetch(useMr ? mrUrl : templateUrl, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ receiver: claim.receiver, values: templateValues(claim as Claim, useMr) }),
+          });
+          status = r.status;
+          sent = r.ok;
+          if (!r.ok) error = (await r.text()).slice(0, 300);
+        }
       } catch (e) {
         error = String((e as Error)?.message || 'network error').slice(0, 300);
       }

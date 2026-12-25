@@ -31,6 +31,15 @@ const READ_RPCS = new Set([
   'store_primary_host',
   'dine_off',
   'dine_log_list',
+  // The WhatsApp page asks these every few seconds while it is open.
+  'wa_state',
+  'wa_chat_list',
+  'wa_chat_get',
+  'wa_mark_read',
+  'wa_template_list',
+  'wa_campaign_list',
+  'wa_campaign_get',
+  'wa_groups',
 ]);
 
 export function isReadRpc(name) {

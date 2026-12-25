@@ -133,6 +133,10 @@ const CHANGES_THE_DATABASE = [
   'supabase/stock-back-forward.sql',
   'supabase/stock-back-verify.sql',
   'supabase/stock-back-ROLLBACK.sql',
+  'supabase/wa-own-number-forward.sql',
+  'supabase/wa-own-number-verify.sql',
+  'supabase/wa-own-number-ROLLBACK.sql',
+  'supabase/wa-own-number-schedule.sql',
 ];
 
 for (const file of CHANGES_THE_DATABASE) {
