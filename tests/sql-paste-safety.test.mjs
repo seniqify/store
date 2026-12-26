@@ -14,6 +14,11 @@ const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.ur
 const CHANGES_THE_DATABASE = [
   'supabase/service-bookings-forward.sql',
   'supabase/service-bookings-ROLLBACK.sql',
+  'supabase/service-quotes-forward.sql',
+  'supabase/service-quotes-ROLLBACK.sql',
+  'supabase/service-messages-forward.sql',
+  'supabase/service-messages-schedule.sql',
+  'supabase/service-messages-ROLLBACK.sql',
   'supabase/orders-one-call-forward.sql',
   'supabase/orders-one-call-ROLLBACK.sql',
   'supabase/orders-phone-index-forward.sql',

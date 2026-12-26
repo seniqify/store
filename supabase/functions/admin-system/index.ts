@@ -25,6 +25,7 @@
 // ===========================================================================
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { BOOKING_EVENTS, BOOKING_LANGS, templateSecret } from '../../../shared/booking-messages.mjs';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -35,13 +36,17 @@ const json = (body: unknown, status = 200) =>
 
 // Every server function in supabase/functions (this one excluded).
 export const FUNCTIONS = [
-  'admin-billing', 'admin-people', 'admin-salary', 'advance-remind', 'agentive-webhook', 'booking-pay', 'cart-reminders', 'cart-reminders-now', 'console-assistant', 'console-team',
+  'admin-billing', 'admin-people', 'admin-salary', 'advance-remind', 'agentive-webhook', 'booking-messages', 'booking-pay', 'booking-photo', 'cart-reminders', 'cart-reminders-now', 'console-assistant', 'console-team',
   'create-razorpay-subscription', 'invoice-pdf', 'invoice-send', 'meta-capi', 'meta-insights-snapshot', 'order-create', 'payments-connect',
   'payments-create-order', 'payments-link', 'payments-refund', 'payments-verify', 'plan-activate', 'push-send', 'razorpay-webhook', 'review-asks',
   'review-asks-now', 'sales-call', 'sales-lead-in', 'sales-report', 'sales-staff', 'send-campaign', 'send-offer', 'send-otp',
   'ship-updates', 'shipping-book', 'shipping-connect', 'shipping-ops', 'shipping-rate', 'shipping-sync',
   'shipping-webhook', 'site-meta', 'status-sweep', 'subscription-sync', 'verify-razorpay-payment', 'wa-runner', 'wa-shop', 'wa-webhook', 'wallet-topup',
 ];
+
+// The automatic WhatsApp messages of service shops: a template for each language.
+const BOOKING_USE: Record<string, string> = { confirmed: 'booking confirmed', going: 'on the way', extra: 'extra work needs a yes', bill: 'work done, the bill', price: 'the price is ready', due: 'time for the next service' };
+const LANG_NAME: Record<string, string> = { en: 'English', hi: 'Hindi', mr: 'Marathi' };
 
 // Connection keys the functions read, and what each one is for.
 export const KEYS: [string, string][] = [
@@ -65,6 +70,7 @@ export const KEYS: [string, string][] = [
   ['SENIQIFY_ADVANCE_REMIND_TEMPLATE_URL', 'Advance payment reminder (English)'],
   ['SENIQIFY_ADVANCE_REMIND_HI_TEMPLATE_URL', 'Advance payment reminder (Hindi)'],
   ['SENIQIFY_ADVANCE_REMIND_MR_TEMPLATE_URL', 'Advance payment reminder (Marathi)'],
+  ...BOOKING_EVENTS.flatMap((e) => BOOKING_LANGS.map((l): [string, string] => [templateSecret(e, l), `Bookings: ${BOOKING_USE[e]} (${LANG_NAME[l]})`])),
   ['SENIQIFY_CART_REMINDER_TEMPLATE_URL', 'Cart reminders (English)'],
   ['SENIQIFY_CART_REMINDER_MR_TEMPLATE_URL', 'Cart reminders (Marathi)'],
   ['SENIQIFY_REVIEW_ASK_TEMPLATE_URL', 'Review requests (English)'],
@@ -96,7 +102,7 @@ export const KEYS: [string, string][] = [
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // Where a shop's files are, each in a folder with the shop's link: its photos,
 // and the photos and files of its own WhatsApp chats (private).
-const BUCKETS = ['product-images', 'wa-media'];
+const BUCKETS = ['product-images', 'wa-media', 'booking-photos'];
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

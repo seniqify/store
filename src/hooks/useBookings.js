@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { svcAdd, svcAlerts, svcBoard, svcBreakOff, svcSet, svcTeamSave } from '../utils/bookingService';
+import { removePhoto, svcAdd, svcAddEvent, svcAlerts, svcBoard, svcBreakOff, svcListsSave, svcQuoteSet, svcSet, svcTeamSave } from '../utils/bookingService';
 import { alertKey } from '../utils/booking';
 import { alertNewOrder } from '../utils/notifySound';
 
@@ -79,8 +79,15 @@ export function useBookings({ slug, pin, enabled = false, near = false, onFresh 
       add: (kind, p) => svcAdd(slug, pin, kind, p).then(whole),
       breakOff: (id) => svcBreakOff(slug, pin, id).then(whole),
       team: (action, p) => svcTeamSave(slug, pin, action, p).then(whole),
+      /** A price: resolves to the board with `opened` (its id) and `added` (the booking a yes made). */
+      quote: (id, action, p) => svcQuoteSet(slug, pin, id, action, p).then((b) => { whole(b); look(true); return b; }),
+      event: (p) => svcAddEvent(slug, pin, p).then(whole),
+      lists: (p) => svcListsSave(slug, pin, p).then(whole),
+      /** Who adds a photo to this booking, for PhotoAdd. */
+      photoBy: (id) => ({ by: 'shop', key: slug, id, pin }),
+      photoOff: (id, file) => removePhoto({ by: 'shop', key: slug, id, pin }, file).then(load),
     };
-  }, [slug, pin, look]);
+  }, [slug, pin, look, load]);
 
   return { board, alerts, error, reload: load, ...actions };
 }

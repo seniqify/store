@@ -1,26 +1,40 @@
 // Above Customers: who is due again. The shop sets "needed again after" on a
 // service; svc_due finds everybody whose last time is that long ago.
 import { useCallback, useEffect, useState } from 'react';
-import { Check, MessageCircle, Plus } from 'lucide-react';
-import { atIndia, dueMessage, firstName, monthShort, dayNum, priceKind, waTo } from '../../../utils/booking';
-import { svcDue, svcDueSent } from '../../../utils/bookingService';
-import { Btn, Card, Face, Field, Pill, Problem, Sheet } from '../../booking/parts';
+import { Check, MessageCircle, Plus, Send } from 'lucide-react';
+import { atIndia, dueMessage, firstName, messageReady, monthShort, dayNum, priceKind, waTo } from '../../../utils/booking';
+import { svcDue, svcDueSend, svcDueSent, svcMsgInfo } from '../../../utils/bookingService';
+import { Btn, Card, Face, Field, Pill, Problem, Sheet, Switch } from '../../booking/parts';
 import { inputCls } from '../../booking/ui';
 import { useBook } from './ctx';
 
 export default function DueCards() {
-  const { slug, pin, services, shopName, pageUrl, go, say } = useBook();
+  const { slug, pin, services, shopName, pageUrl, go, say, parts, config, onSaveWith, vars, locked } = useBook();
   const [due, setDue] = useState(null);
   const [sent, setSent] = useState(() => new Set());
   const [all, setAll] = useState('');
   const [adding, setAdding] = useState(false);
+  const [info, setInfo] = useState(null);             // Coins, and whether WhatsApp approved the words
+  const [ask, setAsk] = useState(null);               // the service whose people get a reminder now
+  const [busy, setBusy] = useState(false);
+  const back = parts.back;
   const load = useCallback(() => svcDue(slug, pin).then((d) => setDue(Array.isArray(d) ? d : []), () => setDue([])), [slug, pin]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (back) { load(); svcMsgInfo(slug, pin).then(setInfo, () => {}); } }, [load, back, slug, pin]);
+  const ready = info ? messageReady(info, 'due', config.booking?.msg?.lang || 'en') !== 'no' : false;
+  const auto = Boolean(config.booking?.msg?.due);
+  async function sendAll() {
+    setBusy(true);
+    try {
+      const r = await svcDueSend(slug, pin, ask.id);
+      if (r.ok) { say(r.sent === 1 ? '1 reminder is going now.' : `${r.sent} reminders are going now.`); setAsk(null); await load(); } else if (r.why === 'coins') { say(`This needs ${r.need} Coins, you have ${r.have}. Add Coins in WhatsApp.`, true); setAsk(null); } else { say(r.why === 'template' ? 'WhatsApp has not approved these words yet. Send them one by one for now.' : 'Nobody can get this reminder now.', true); setAsk(null); }
+    } catch (e) { say(e.message, true); }
+    setBusy(false);
+  }
   const on = services.some((s) => Number(s.again) > 0);
   // WhatsApp opens from the link itself; the database notes it, so the same
   // person is not shown again for 30 days.
   const note = (s, p) => { setSent((x) => new Set(x).add(`${s.id}|${p.phone}`)); svcDueSent(slug, pin, p.phone, s.id).catch(() => say('This reminder could not be noted. They may show again.', true)); };
-  if (due === null) return null;
+  if (!back || due === null) return null;
   return (
     <div className="mb-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -40,10 +54,23 @@ export default function DueCards() {
                     {done ? <span className="inline-flex items-center gap-1 text-[14px] font-bold text-emerald-700"><Check size={16} />Opened</span> : <Btn size="sm" icon={MessageCircle} href={waTo(p.phone, dueMessage(p, s, shopName, pageUrl))} onClick={() => note(s, p)}>Remind</Btn>}</li>;
                 })}
               </ul>
+              {ready && s.people.length > 1 ? <div className="px-5 pb-4 pt-1"><Btn icon={Send} className="w-full" onClick={() => setAsk(s)}>Send a reminder to {s.people.length}</Btn></div> : null}
               {s.people.length > 5 && all !== s.id ? <button type="button" onClick={() => setAll(s.id)} className="w-full min-h-[44px] border-t border-gray-100 text-[14.5px] font-bold text-[var(--tx)]">Show all {s.people.length}</button> : null}
             </Card>
           ))}
         </div>
+      ) : null}
+      {on ? (
+        <Card className="mt-3.5 px-5 py-3 flex items-center gap-3">
+          <div className="flex-1"><p className="text-[15.5px] font-bold">Send these by themselves</p><p className="text-[14px] text-gray-700">On the day the next service is due, 3 Coins each.{info && !ready ? ' Starts when WhatsApp approves the words.' : ''}</p></div>
+          <Switch on={auto} disabled={busy || locked} label="Send reminders by themselves" onClick={async () => { setBusy(true); if (await onSaveWith({ booking: { ...config.booking, msg: { ...(config.booking?.msg || {}), due: !auto } } })) say(auto ? 'Switched off.' : 'Switched on.'); setBusy(false); }} />
+        </Card>
+      ) : null}
+      {ask ? (
+        <Sheet title={`Send a reminder to ${ask.people.length}`} vars={vars} onClose={() => setAsk(null)} foot={<><Btn kind="line" onClick={() => setAsk(null)}>Not now</Btn><Btn className="flex-1" busy={busy} onClick={sendAll}>Send, {Math.min(100, ask.people.length) * 3} Coins</Btn></>}>
+          <p className="text-[15.5px]">Everyone who is due for <b>{ask.name}</b> gets one WhatsApp message with a button to choose a time. It costs 3 Coins each. You have {info?.coins ?? 0} Coins.</p>
+          <p className="mt-2 text-[14px] text-gray-700">Nobody gets it twice in 30 days.</p>
+        </Sheet>
       ) : null}
       {adding ? <OldSheet onClose={() => setAdding(false)} onSaved={load} /> : null}
     </div>

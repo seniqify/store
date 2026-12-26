@@ -19,7 +19,7 @@ import {
   Percent, Sparkles, Users, Bot, Search, Lock,
   Truck, ShoppingCart, LayoutDashboard, LayoutGrid,
   Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle, UtensilsCrossed, ListChecks,
-  CalendarDays, CalendarCheck, CalendarClock, Wrench, UsersRound,
+  CalendarDays, CalendarCheck, CalendarClock, Wrench, UsersRound, FileText,
 } from 'lucide-react';
 import { openStorePoster } from '../utils/storePoster';
 import { isValidUpiVpa } from '../utils/upiLink';
@@ -84,7 +84,7 @@ import { useNewOrders }                                    from '../hooks/useNew
 import { useTableAlerts }                                  from '../hooks/useTableAlerts';
 import { alertWords }                                      from '../utils/tableAlerts';
 import { useBookings }                                     from '../hooks/useBookings';
-import { alertKey, alertWords as bookingWords, bookingMode, todayIndia } from '../utils/booking';
+import { alertKey, alertTab, alertWords as bookingWords, bookingMode, bookingParts, bookingRules, todayIndia } from '../utils/booking';
 import BookingIntroCard                                    from '../components/manage/booking/IntroCard';
 import { restaurantDeliveryMode, restaurantModes, sendsParcels } from '../utils/dine';
 import { fetchReviewAskAuto }                              from '../utils/reviewService';
@@ -3245,12 +3245,12 @@ const WaSection = lazy(() => import('../components/manage/wa/WaSection'));
 // Bookings, calendar and team: loaded only by service shops.
 const BookingArea = lazy(() => import('../components/manage/booking/BookingArea'));
 // The sections BookingArea draws once a service shop takes bookings.
-const BOOKING_TABS = new Set(['home', 'bookings', 'calendar', 'payments', 'products', 'team', 'rules', 'customers']);
+const BOOKING_TABS = new Set(['home', 'bookings', 'calendar', 'quotes', 'payments', 'products', 'team', 'rules', 'customers', 'whatsapp']);
 
 // ── Main ManageStore Page ─────────────────────────────────────────────────────
 // Sections laid out for the full computer width (the rest keep a reading column).
 const WIDE_TABS = new Set(['home', 'orders', 'products', 'delivery', 'whatsapp', 'customers', 'payments',
-  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'tables', 'bookings', 'calendar', 'team']);
+  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'tables', 'bookings', 'calendar', 'quotes', 'team']);
 // Assistant and Settings keep a reading column, as in the prototype.
 // True on a computer-sized screen (the side menu shows from Tailwind's lg, 1024px).
 function useIsDesktop() {
@@ -3267,7 +3267,7 @@ function useIsDesktop() {
 }
 
 // Sections a link may open with ?tab= (alerts, the app icon's shortcuts).
-const LINKABLE_TABS = new Set(['home', 'tables', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers', 'bookings', 'calendar']);
+const LINKABLE_TABS = new Set(['home', 'tables', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers', 'bookings', 'calendar', 'quotes']);
 function initialTab() {
   try {
     const want = new URLSearchParams(window.location.search).get('tab');
@@ -3359,12 +3359,12 @@ export default function ManageStore() {
   // one, rings on every section too (src/hooks/useBookings.js).
   const booking = Boolean(bookingMode(config));
   const [bookToast, setBookToast] = useState(null);     // one alert, as svc_alerts gives it
-  const [bookOpen,  setBookOpen]  = useState(null);     // { id }: the booking an alert opens
-  const handleBookingAlert = useCallback((a) => { if (tabRef.current !== 'bookings') setBookToast(a); }, []);
+  const [bookOpen,  setBookOpen]  = useState(null);     // { id, quote }: the booking or price an alert opens
+  const handleBookingAlert = useCallback((a) => { if (tabRef.current !== alertTab(a)) setBookToast(a); }, []);
   const books = useBookings({
     slug: businessSlug, pin: storePin, enabled: pinVerified && booking, near: BOOKING_TABS.has(tab), onFresh: handleBookingAlert,
   });
-  const openBooking = useCallback((id) => { setBookOpen({ id }); setBookToast(null); goTab('bookings'); }, [goTab]);
+  const openBooking = useCallback((a) => { const to = alertTab(a); setBookOpen({ id: a.id, quote: to === 'quotes' }); setBookToast(null); goTab(to); }, [goTab]);
   useEffect(() => {
     if (!bookToast) return undefined;
     const id = setTimeout(() => setBookToast(null), 8000);
@@ -3688,22 +3688,33 @@ export default function ManageStore() {
   // data, lead-flavored vocabulary (see OrdersTab mode="leads").
   const isService = config.businessType === 'service';
   const isRestaurant = config.businessType === 'restaurant';
+  // The parts of the bookings dashboard this shop uses (Settings of bookings).
+  const bookParts = bookingParts(config);
+  const quoting   = bookingMode(config) === 'quote';
+  const bookRules = bookingRules(config);
+  // Requests from before the Quotes section: shown only while there are some.
+  const oldLeads  = !booking || !bookParts.quotes || Boolean(books.board?.leads) || newCount > 0 || tab === 'orders';
   const TABS = [
     { key: 'home',       label: 'Home',        icon: LayoutDashboard },
     // Restaurants: the floor (tables, kitchen, table bills). See TablesTab.
     ...(isRestaurant ? [{ key: 'tables', label: 'Tables', icon: UtensilsCrossed }] : []),
     // Service shops with a calendar (src/components/manage/booking).
-    ...(booking ? [{ key: 'bookings', label: 'Bookings', icon: CalendarCheck }, { key: 'calendar', label: 'Calendar', icon: CalendarDays }, { key: 'team', label: 'Team', icon: UsersRound }] : []),
+    ...(booking ? [
+      { key: 'bookings', label: 'Bookings', icon: CalendarCheck },
+      ...(bookParts.calendar ? [{ key: 'calendar', label: 'Calendar', icon: CalendarDays }] : []),
+      ...(bookParts.quotes ? [{ key: 'quotes', label: 'Quotes', icon: FileText }] : []),
+      ...(bookParts.team ? [{ key: 'team', label: quoting ? 'Teams' : 'Team', icon: UsersRound }] : []),
+    ] : []),
     ...(isService ? [{ key: 'rules', label: booking ? 'Booking rules' : 'Take bookings', icon: CalendarClock }] : []),
     { key: 'assistant',  label: 'Assistant',   icon: Bot },
-    { key: 'orders',     label: booking ? 'Price requests' : isService ? 'Leads' : 'Orders', icon: booking ? MessageCircle : ShoppingBag },
+    ...(oldLeads ? [{ key: 'orders', label: booking ? (bookParts.quotes ? 'Earlier requests' : 'Price requests') : isService ? 'Leads' : 'Orders', icon: booking ? MessageCircle : ShoppingBag }] : []),
     ...(isService && !booking ? [] : [{ key: 'payments', label: 'Payments', icon: Wallet }]),
     ...(isService ? [] : [{ key: 'abandoned', label: 'Abandoned carts', icon: ShoppingCart }]),
-    ...(isService ? [] : [{ key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }]),
+    ...(isService && !booking ? [] : [{ key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }]),
     { key: 'customers',  label: 'Customers',   icon: Users },
     { key: 'analytics',  label: 'Stats',       icon: BarChart3 },
     { key: 'insights',   label: 'AI Insights', icon: Sparkles  },
-    ...(isService ? [] : [{ key: 'ads', label: 'Ads', icon: Megaphone }]),
+    ...(isService && !booking ? [] : [{ key: 'ads', label: 'Ads', icon: Megaphone }]),
     { key: 'reviews',    label: 'Reviews',     icon: Star      },
     { key: 'products',   label: booking ? 'Services' : isRestaurant ? 'Menu' : 'Products', icon: booking ? Wrench : Package  },
     // Coupons work in the cart, and a booking has no cart.
@@ -3735,8 +3746,9 @@ export default function ManageStore() {
   ] : booking ? [
     { key: 'home',      label: 'Home',     Icon: LayoutDashboard },
     { key: 'bookings',  label: 'Bookings', Icon: CalendarCheck },
-    { key: 'calendar',  label: 'Calendar', Icon: CalendarDays },
-    { key: 'payments',  label: 'Payments', Icon: Wallet },
+    ...(bookParts.calendar ? [{ key: 'calendar', label: 'Calendar', Icon: CalendarDays }] : []),
+    ...(quoting || (bookParts.quotes && !bookParts.calendar) ? [{ key: 'quotes', label: 'Quotes', Icon: FileText }] : []),
+    ...(quoting && bookParts.calendar ? [] : [{ key: 'payments', label: 'Payments', Icon: Wallet }]),
   ] : [
     { key: 'home',      label: 'Home',                         Icon: LayoutDashboard },
     { key: 'orders',    label: isService ? 'Leads' : 'Orders', Icon: ShoppingBag },
@@ -3749,7 +3761,8 @@ export default function ManageStore() {
 
   // ── The frame: side menu, top bars, search, bell, "More" ───────────────────
   const colors    = shellColors(themeColor);
-  const badges    = { orders: newCount, reviews: reviewToAsk, tables: tableAlerts.waiting.length, whatsapp: (ownWhatsApp && wa.state.account?.connected && wa.state.unread) || 0, bookings: books.alerts.length };
+  const quoteNews = books.alerts.filter((a) => alertTab(a) === 'quotes').length;
+  const badges    = { quotes: quoteNews, orders: newCount, reviews: reviewToAsk, tables: tableAlerts.waiting.length, whatsapp: (ownWhatsApp && wa.state.account?.connected && wa.state.unread) || 0, bookings: books.alerts.length - quoteNews };
   const viewHref  = publicStoreUrl(businessSlug, {}, liveDomain, window.location.origin);
   const address   = liveDomain || `pocketlink.store/${businessSlug}`;
   // The plan ladder: once a plan has ended (grace, limited, paused) the card says so.
@@ -3791,8 +3804,8 @@ export default function ManageStore() {
   };
   const bell = (variant) => (booking ? (
     <AlertsBell newCount={newCount} arrivals={arrivals} noun={ordersNoun} variant={variant} onOpenOrders={() => goTab('orders')}
-                tables={books.alerts.map((a) => ({ ...a, key: alertKey(a) }))} waitWords={(a) => bookingWords(a, todayIndia())} waitNoun="booking" emptyNoun="booking"
-                onOpenTables={(a) => openBooking(a.id)} />
+                tables={books.alerts.map((a) => ({ ...a, key: alertKey(a) }))} waitWords={(a) => bookingWords(a, todayIndia(), bookRules.mode)} waitNoun={quoteNews ? 'customer' : 'booking'} emptyNoun={quoting ? 'request' : 'booking'}
+                onOpenTables={openBooking} />
   ) : (
     <AlertsBell newCount={newCount} arrivals={arrivals} noun={ordersNoun} variant={variant}
                 onOpenOrders={() => goTab('orders')} tables={tableAlerts.waiting} onOpenTables={() => goTab('tables')} />
@@ -3805,7 +3818,7 @@ export default function ManageStore() {
     <div className="min-h-screen bg-[#f5f6f5] lg:pl-64">
 
       {/* ── Top bars: computer (search, bell, share, view) and phone ────────── */}
-      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant, ownWhatsApp, booking })}
+      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant, ownWhatsApp, booking, quoting })}
         search={<GlobalSearch {...searchProps} />} bell={bell('bar')}
         onShare={shareStore} shared={shared} viewHref={viewHref} colors={colors} />
       {tab !== 'more' && (
@@ -4047,7 +4060,7 @@ export default function ManageStore() {
         <div className="max-w-lg mx-auto px-1.5 flex">
           {bottomTabs.map(({ key, label, Icon }) => {
             const active = tab === key;
-            const badge  = key === 'orders' ? newCount : key === 'tables' ? tableAlerts.waiting.length : key === 'bookings' ? books.alerts.length : 0;
+            const badge  = key === 'orders' ? newCount : key === 'tables' ? tableAlerts.waiting.length : key === 'bookings' || key === 'quotes' ? badges[key] : 0;
             return (
               <button key={key} type="button" onClick={() => goTab(key)}
                 aria-label={badge > 0 ? `${label}, ${badge} ${key === 'orders' ? 'new' : 'waiting'}` : label} aria-current={active ? 'page' : undefined}
@@ -4088,8 +4101,8 @@ export default function ManageStore() {
 
       {bookToast && (
         <NewOrderToast
-          key={alertKey(bookToast)} words={bookingWords(bookToast, todayIndia())} themeColor={themeColor}
-          onView={() => openBooking(bookToast.id)}
+          key={alertKey(bookToast)} words={bookingWords(bookToast, todayIndia(), bookRules.mode)} themeColor={themeColor}
+          onView={() => openBooking(bookToast)}
           onClose={() => setBookToast(null)}
         />
       )}

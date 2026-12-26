@@ -22,7 +22,7 @@ const RESERVED = new Set([
   'start', 'plans', 'register', 'onboarding', 'checkout', 'terms', 'privacy', 'data-deletion',
   'sell', 'marketplace', 'explore', 'hub', 'crm', 'admin', 'console',
   'demo', 'sitemap.xml', 'robots.txt', 'llms.txt', 'favicon.svg', 'apple-touch-icon.png', 'og-image.jpg',
-  'icons.svg', 'pocketlink-logo.svg', 'pocketlink-logo-white.svg', 'assets', 'api', 'manage', 'booking', 'work',
+  'icons.svg', 'pocketlink-logo.svg', 'pocketlink-logo-white.svg', 'assets', 'api', 'manage', 'booking', 'quote', 'work',
   // The public website (src/site/paths.mjs).
   'pricing', 'product', 'business', 'restaurants', 'meta-partner', 'about', 'contact', 'blog', 'site', 'mr', 'for', 'cod-calculator',
 ]);

@@ -100,7 +100,7 @@ test('the dashboard uses the new frame and drops the slide-out drawer', () => {
   assert.match(MANAGE, /const lock {6}= \(\) => \{ forgetOwnerReads\(\); setPinVerified\(false\); setStorePin\(''\);/);
   // The new-order count still drives the red Orders badge, now through the bell too.
   // Reviews also carries a number: delivered orders nobody has asked (2026-11-16).
-  assert.match(MANAGE, /const badges {4}= \{ orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length, whatsapp: /);
+  assert.match(MANAGE, /const badges {4}= \{ quotes: quoteNews, orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length, whatsapp: /);
   assert.match(MANAGE, /<AlertsBell newCount=\{newCount\}/);
 });
 

@@ -1,11 +1,12 @@
 // The page of a service shop that takes bookings (config.booking.mode): choose
-// the work, a free time, your details. Free times, prices and the booking itself
-// come from the database (svc_*); nothing here decides who is free or what it
-// costs. Mockup BSpJX275KfnnkhHrVUZ8CD, approved 26 December 2026. A service
-// shop without a mode keeps the quote page (ServiceTemplate).
+// the work, a free time, your details; or, in a shop that quotes, the date and
+// what you like, and the price comes (AskFlow). Free times, prices and the
+// booking itself come from the database (svc_*); nothing here decides who is
+// free or what it costs. Mockup BSpJX275KfnnkhHrVUZ8CD, approved 26 December
+// 2026. A service shop without a mode keeps the old page (ServiceTemplate).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CalendarDays, Check, ChevronRight, Clock, MapPin, MessageCircle, Phone, Star, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, ChevronRight, Clock, FileText, MapPin, MessageCircle, Phone, Star, Users } from 'lucide-react';
 import { useBusinessConfig } from '../contexts/BusinessContext';
 import { whatsappLink } from '../utils/theme';
 import { fetchReviews, reviewStats } from '../utils/reviewService';
@@ -13,27 +14,34 @@ import { openServiceInquiry } from '../utils/whatsappEngine';
 import { saveLead } from '../utils/orderService';
 import { formatINR } from '../utils/currency';
 import { hostMode } from '../utils/hostMode';
-import { svcBook, svcBooking, svcShop } from '../utils/bookingService';
-import { PAGE, STATUS, bookingRules, brandVars, canDo, dayLong, dayName, durText, firstName, hoursText, isShown, priceKind, priceText, serviceMins, timeText } from '../utils/booking';
+import { svcBook, svcBooking, svcQuote, svcShop } from '../utils/bookingService';
+import { PAGE, STATUS, asksPrice, bookingParts, bookingRules, brandVars, canDo, dayLong, dayName, dayNum, dayShort, durText, firstName, hoursText, isShown, leftOn, monthShort, priceKind, priceText, shopPlace, serviceMins, timeText, todayIndia, weekendDays } from '../utils/booking';
 import PromoBanner from '../components/PromoBanner';
+import AskFlow from '../components/booking/AskFlow';
+import { PhotoPick } from '../components/booking/photos';
+import { sendPhotos } from '../components/booking/sendPhotos';
 import { Btn, Face, Field, Problem, Sheet, Step, TimePicker } from '../components/booking/parts';
 import { cx } from '../components/booking/ui';
 
 // This customer's own details and last booking here, kept on their phone.
 const memory = (slug) => `pl_booking_${slug}`;
 const remember = (slug) => { try { return JSON.parse(localStorage.getItem(memory(slug))) || {}; } catch { return {}; } };
-const keep = (slug, v) => { try { localStorage.setItem(memory(slug), JSON.stringify(v)); } catch { /* private mode */ } };
+const keep = (slug, v) => { try { localStorage.setItem(memory(slug), JSON.stringify({ ...remember(slug), ...v })); } catch { /* private mode */ } };
 
 const HOW = {
   visit: [['Choose the work and a time', 'You see only the times when we are free.'], ['We come to you', 'You see who is coming, and when they are on the way.'], ['Pay after the work', 'Anything extra is done only after your yes.']],
   shop: [['Choose the service and a time', 'You see only the times when we are free.'], ['Come at your time', 'Your place is kept for you, no waiting.'], ['Pay after the service', 'The bill opens on your phone.']],
+  event: [['Tell us the event', 'Date, guests and what you like.'], ['Get your price', 'Every item listed, on WhatsApp.'], ['Lock your date', 'Pay a small part now, the rest later.']],
+  work: [['Tell us the work', 'The day and what you need.'], ['Get your price', 'Every item listed, on WhatsApp.'], ['Say yes, and it is fixed', 'Pay a small part now, the rest after the work.']],
 };
+const REQUEST = { ask: 'price is coming', sent: 'price is ready', late: 'ask for a new price', paying: 'pay to lock your date' };
 
 export default function BookingTemplate({ onCartCountChange }) {
   const config = useBusinessConfig();
   const { slug, businessName, tagline, logo, logoEmoji, coverImage, whatsappNumber, theme, city } = config;
   const rules = useMemo(() => bookingRules(config), [config]);
-  const visit = rules.mode === 'visit';
+  const visit = rules.mode === 'visit'; const quote = rules.mode === 'quote';
+  const quotesOn = bookingParts(config).quotes;
   const vars = useMemo(() => brandVars(theme?.primary, theme?.primaryDark, theme?.mode === 'dark'), [theme]);
   const services = useMemo(() => (config.products || []).filter((s) => s?.name && isShown(s)), [config.products]);
   const navigate = useNavigate();
@@ -41,8 +49,14 @@ export default function BookingTemplate({ onCartCountChange }) {
   const [shop, setShop] = useState(undefined);         // undefined: asking; null: no answer
   const [rating, setRating] = useState(null);
   const [mine, setMine] = useState(null);              // a booking made on this phone
+  const [request, setRequest] = useState(null);        // a price asked for on this phone
   const [cat, setCat] = useState('');
-  const [cart, setCart] = useState([]);
+  // ?again=<service>: the link in "it is time for your next service".
+  const [params, setParams] = useSearchParams();
+  const repeat = services.find((s) => String(s.id) === params.get('again')) || null;
+  const [cart, setCart] = useState(() => (repeat && !asksPrice(repeat, rules.mode) ? [String(repeat.id)] : []));
+  const [draft, setDraft] = useState(() => ({ service: repeat && asksPrice(repeat, rules.mode) ? String(repeat.id) : '', d: null, guests: 100, wants: [], budget: '', note: '', photos: [] }));
+  const [photos, setPhotos] = useState([]);
   const [who, setWho] = useState(null);
   const [time, setTime] = useState(null);
   const [again, setAgain] = useState(0);
@@ -53,19 +67,28 @@ export default function BookingTemplate({ onCartCountChange }) {
   const list = useRef(null);
 
   // The step is in the address, so the phone's Back button goes one step back.
-  const [params, setParams] = useSearchParams();
-  const step = cart.length ? params.get('book') : null;
-  const go = (to) => setParams((p) => { const n = new URLSearchParams(p); if (to) n.set('book', to); else n.delete('book'); return n; });
+  const step = cart.length ? params.get('book') || (repeat ? 'when' : null) : null;
+  const asks = params.get('ask') || (repeat && draft.service && !cart.length ? '1' : null);
+  const to = (k, v) => setParams((p) => { const n = new URLSearchParams(p); ['book', 'ask', 'again'].forEach((x) => n.delete(x)); if (v) n.set(k, v); return n; });
+  const go = (v) => to('book', v);
+  const back = () => (repeat || !(window.history.state?.idx > 0) ? to('book', null) : navigate(-1));
 
   useEffect(() => { onCartCountChange?.(0); }, [onCartCountChange]);
-  useEffect(() => { document.title = `${businessName}: book a time`; return () => { document.title = 'PocketLink'; }; }, [businessName]);
+  useEffect(() => { document.title = `${businessName}: ${quote ? 'get a price' : 'book a time'}`; return () => { document.title = 'PocketLink'; }; }, [businessName, quote]);
   useEffect(() => {
     if (!slug) return undefined;
     let alive = true;
     svcShop(slug).then((s) => { if (alive) setShop(s); }, () => { if (alive) setShop(null); });
     fetchReviews(slug).then((r) => { if (alive) setRating(reviewStats(r)); }).catch(() => {});
-    const { token } = remember(slug);
-    if (token) svcBooking(token).then((b) => { if (alive && b && !['cancelled', 'expired'].includes(b.st) && !(b.st === 'done' && !b.toPay)) setMine({ token, b }); }).catch(() => {});
+    const { token, ask } = remember(slug);
+    const see = (t) => svcBooking(t).then((b) => { if (alive && b && !['cancelled', 'expired'].includes(b.st) && !(b.st === 'done' && !b.toPay)) setMine({ token: t, b }); }).catch(() => {});
+    if (token) see(token);
+    if (ask) {
+      svcQuote(ask, true).then((q) => {
+        if (!alive || !q) return;
+        if (REQUEST[q.st]) setRequest({ token: ask, st: q.st }); else if (q.st === 'yes' && q.booking) see(q.booking);
+      }).catch(() => {});
+    }
     return () => { alive = false; };
   }, [slug]);
 
@@ -83,26 +106,32 @@ export default function BookingTemplate({ onCartCountChange }) {
   const able = team.filter((w) => canDo(w, cart));
   const person = able.find((w) => w.id === who) || null;
 
+  function ask(s, d = null) {
+    setDraft((q) => ({ ...q, service: s ? String(s.id) : q.service, d: d || q.d }));
+    to('ask', '1');
+  }
   function toggle(s) {
-    if (priceKind(s) === 'q') { setAsking(s); return; }
+    if (asksPrice(s, rules.mode)) { if (quotesOn) ask(s); else setAsking(s); return; }
     const id = String(s.id);
     setTime(null); setError('');
     setCart((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < 8 ? [...c, id] : c));
   }
 
-  // The booking page lives on PocketLink, also for a shop with its own domain.
-  function openBooking(token, more = '') {
-    const path = `/booking/${token}${more}`;
+  // These pages live on PocketLink, also for a shop with its own domain.
+  function open(path) {
     if (hostMode().mode === 'merchant') window.location.assign(PAGE + path);
     else navigate(path);
   }
+  const openBooking = (token, more = '') => open(`/booking/${token}${more}`);
 
   async function book() {
     setBusy(true); setError('');
     try {
       const b = await svcBook(slug, { ids: cart, ...time, worker: person?.id || null, name: form.name, phone: form.phone, addr: visit ? form.addr : '', note: form.note });
       keep(slug, { name: form.name.trim(), phone: form.phone, addr: form.addr.trim(), token: b.token });
-      openBooking(b.token, b.st === 'unpaid' ? '?pay=1' : '');
+      const sent = await sendPhotos({ by: 'booking', key: b.token }, photos);
+      const q = [b.st === 'unpaid' ? 'pay=1' : '', sent ? '' : 'photos=0'].filter(Boolean).join('&');
+      openBooking(b.token, q ? `?${q}` : '');
     } catch (e) {
       setError(e.message);
       if (e.taken) { setTime(null); setAgain((n) => n + 1); go('when'); }
@@ -116,6 +145,17 @@ export default function BookingTemplate({ onCartCountChange }) {
   const ready = form.name.trim().length > 1 && phoneOk && (!visit || form.addr.trim().length > 7);
   const input = (k) => ({ value: form[k], onChange: (e) => setForm((f) => ({ ...f, [k]: k === 'phone' ? e.target.value.replace(/\D/g, '').slice(-10) : e.target.value })) });
   const round = 'w-11 h-11 rounded-full grid place-items-center bg-white text-gray-900 shadow';
+  const today = todayIndia();
+  const fair = quote && rules.event ? weekendDays(shop?.days, today, 6) : [];
+  const faq = [...rules.faq.map((x) => [x.q, x.a]), ...(quote ? [
+    ['How do I keep my date?', shop?.online ? 'Say yes to the price and pay the small part shown there. Your date is locked at once.' : 'Say yes to the price. Your date is locked at once, and the page shows how to pay the small part.'],
+    ['When do I pay the rest?', 'After the work is done.'],
+    ['What if something extra is needed?', 'We send you the price first. It is done only if you say yes.'],
+  ] : [
+    ['Can I change or cancel my time?', `Yes, on your booking page, ${rules.change ? `up to ${rules.change} ${rules.change === 1 ? 'hour' : 'hours'} before` : 'until your time starts'}. After that, please call us.`],
+    ['When do I pay?', adv || (rules.adv && shop?.online) ? `${formatINR(rules.adv)} when you book, the rest after the ${visit ? 'work' : 'service'}.` : `After the ${visit ? 'work' : 'service'} is done.`],
+    ['What if something extra is needed?', 'We send you the price first. It is done only if you say yes.'],
+  ])];
 
   return (
     <div className="w-full bg-white" style={vars}>
@@ -147,7 +187,28 @@ export default function BookingTemplate({ onCartCountChange }) {
       </header>
 
       <div className="relative -mt-7 rounded-t-[28px] bg-white pt-5"><div className="max-w-5xl mx-auto px-5">
-        <button type="button" onClick={() => (cart.length ? go('when') : list.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
+        {quote ? (
+          <div>
+            {fair.length ? (
+              <>
+                <p className="text-[17px] font-extrabold text-gray-900">Is your date free?</p>
+                <div className="mt-3 mb-4 flex gap-2 overflow-x-auto scrollbar-hide -mx-5 px-5">
+                  {fair.map((d) => {
+                    const n = leftOn(shop.days, d);
+                    return (
+                      <button key={d} type="button" disabled={!n} onClick={() => ask(null, d)} aria-label={`${dayLong(d)}, ${n === 0 ? 'booked' : n === 1 ? '1 team left' : 'free'}`}
+                        className={cx('w-[86px] shrink-0 rounded-2xl py-3 text-center border', n === 0 ? 'bg-gray-50 border-gray-200 text-gray-600' : n === 1 ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-300 bg-emerald-50 text-emerald-900')}>
+                        <span className="block text-[13px]">{dayShort(d)}</span><b className="block text-[19px] leading-tight">{dayNum(d)}</b><span className="block text-[13px]">{monthShort(d)}</span>
+                        <span className="block text-[12.5px] font-bold mt-1">{n === 0 ? 'Booked' : n === 1 ? '1 team left' : 'Free'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : null}
+            <Btn size="lg" className="w-full" disabled={!services.length} onClick={() => ask(null)}>Get a price</Btn>
+          </div>
+        ) : <button type="button" onClick={() => (cart.length ? go('when') : list.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
           className="w-full text-left rounded-2xl p-4 flex items-center gap-3.5 bg-[var(--tint)]">
           <span className="w-11 h-11 rounded-full grid place-items-center bg-[var(--bt)] text-white shrink-0"><Clock size={20} /></span>
           <span className="flex-1">
@@ -155,7 +216,14 @@ export default function BookingTemplate({ onCartCountChange }) {
             <b className="block text-[17px] leading-tight text-gray-900">{next ? `${dayName(next.d)}, ${timeText(next.m)}` : shop === undefined ? 'Looking' : 'Ask us on WhatsApp'}</b>
           </span>
           <ChevronRight size={19} className="text-gray-700" />
-        </button>
+        </button>}
+        {request ? (
+          <button type="button" onClick={() => open(`/quote/${request.token}`)} className="mt-3 w-full rounded-2xl border border-gray-200 p-3.5 flex items-center gap-3 text-left">
+            <FileText size={19} className="text-[var(--tx)]" />
+            <span className="flex-1 text-[15px] font-bold text-gray-900">Your request: {REQUEST[request.st]}</span>
+            <ChevronRight size={17} className="text-gray-700" />
+          </button>
+        ) : null}
         {mine ? (
           <button type="button" onClick={() => openBooking(mine.token)}
             className="mt-3 w-full rounded-2xl border border-gray-200 p-3.5 flex items-center gap-3 text-left">
@@ -178,7 +246,7 @@ export default function BookingTemplate({ onCartCountChange }) {
           ) : null}
           <ul className="grid md:grid-cols-2 md:gap-x-10">
             {shown.map((s) => {
-              const on = cart.includes(String(s.id)); const ask = priceKind(s) === 'q';
+              const on = cart.includes(String(s.id)); const price = asksPrice(s, rules.mode);
               return (
                 <li key={s.id} className="flex gap-3.5 py-4 border-b border-gray-100 last:border-b-0 md:last:border-b">
                   {s.image ? <img src={s.image} alt="" loading="lazy" className="w-[92px] h-[92px] rounded-2xl object-cover shrink-0" /> : null}
@@ -187,12 +255,12 @@ export default function BookingTemplate({ onCartCountChange }) {
                     {s.description ? <p className="text-[14px] text-gray-600 leading-snug mt-1 line-clamp-3">{s.description}</p> : null}
                     <div className="flex items-end gap-2 mt-auto pt-2">
                       <div className="flex-1">
-                        <p className="text-[15.5px] font-extrabold leading-tight text-gray-900">{priceText(s)}</p>
-                        {ask ? null : <p className="text-[13px] text-gray-600">{durText(serviceMins(s))}</p>}
+                        <p className="text-[15.5px] font-extrabold leading-tight text-gray-900">{quote && priceKind(s) === 'f' ? 'From ' : ''}{priceText(s)}</p>
+                        {price ? null : <p className="text-[13px] text-gray-600">{durText(serviceMins(s))}</p>}
                       </div>
-                      <button type="button" aria-pressed={ask ? undefined : on} aria-label={`${on ? 'Remove' : ask ? 'Get a price for' : 'Add'} ${s.name}`} onClick={() => toggle(s)}
+                      <button type="button" aria-pressed={price ? undefined : on} aria-label={`${on ? 'Remove' : price ? 'Get a price for' : 'Add'} ${s.name}`} onClick={() => toggle(s)}
                         className={cx('min-h-[42px] px-4 rounded-xl text-[14.5px] font-extrabold inline-flex items-center gap-1.5', on ? 'bg-[var(--bt)] text-white' : 'bg-[var(--tint)] text-[var(--tx)]')}>
-                        {on ? <><Check size={16} strokeWidth={3} />Added</> : ask ? 'Get price' : 'Add'}
+                        {on ? <><Check size={16} strokeWidth={3} />Added</> : price ? 'Get price' : 'Add'}
                       </button>
                     </div>
                   </div>
@@ -216,7 +284,7 @@ export default function BookingTemplate({ onCartCountChange }) {
         ) : null}
         <h2 className="text-[24px] font-extrabold leading-tight">How it works</h2>
         <ol className="mt-4 grid gap-4 sm:grid-cols-3">
-          {HOW[rules.mode].map(([t, d], i) => (
+          {HOW[quote ? (rules.event ? 'event' : 'work') : rules.mode].map(([t, d], i) => (
             <li key={t} className="flex gap-3.5"><span className="w-9 h-9 rounded-full bg-white/15 grid place-items-center font-extrabold shrink-0">{i + 1}</span>
               <span><b className="block text-[16px]">{t}</b><span className="block text-[14.5px] text-white/85">{d}</span></span></li>
           ))}
@@ -224,14 +292,12 @@ export default function BookingTemplate({ onCartCountChange }) {
       </div></div>
 
       <div className="max-w-5xl mx-auto px-5 pt-7 pb-6 grid gap-7 sm:grid-cols-2 text-gray-900">
-        {visit && rules.areas.length ? <div><h2 className="text-[20px] font-extrabold">Areas we visit</h2><p className="mt-2 text-[15.5px] text-gray-700">{rules.areas.join(', ')}</p></div> : null}
-        {!visit && config.address ? <div><h2 className="text-[20px] font-extrabold">Where we are</h2><p className="mt-2 text-[15.5px] text-gray-700">{[config.address, city].filter(Boolean).join(', ')}</p></div> : null}
+        {rules.mode !== 'shop' && rules.areas.length ? <div><h2 className="text-[20px] font-extrabold">{quote ? 'Areas we work in' : 'Areas we visit'}</h2><p className="mt-2 text-[15.5px] text-gray-700">{rules.areas.join(', ')}</p></div> : null}
+        {!visit && config.address ? <div><h2 className="text-[20px] font-extrabold">Where we are</h2><p className="mt-2 text-[15.5px] text-gray-700">{shopPlace(config.address, city)}</p></div> : null}
         <div><h2 className="text-[20px] font-extrabold">Open</h2><p className="mt-2 text-[15.5px] text-gray-700">{hoursText(rules)}</p></div>
         <div className="sm:col-span-2"><h2 className="text-[20px] font-extrabold">Questions</h2>
-          {[['Can I change or cancel my time?', `Yes, on your booking page, ${rules.change ? `up to ${rules.change} ${rules.change === 1 ? 'hour' : 'hours'} before` : 'until your time starts'}. After that, please call us.`],
-            ['When do I pay?', adv || (rules.adv && shop?.online) ? `${formatINR(rules.adv)} when you book, the rest after the ${visit ? 'work' : 'service'}.` : `After the ${visit ? 'work' : 'service'} is done.`],
-            ['What if something extra is needed?', 'We send you the price first. It is done only if you say yes.']].map(([q, a]) => (
-            <details key={q} className="border-b border-gray-200 py-3.5"><summary className="text-[15.5px] font-bold cursor-pointer">{q}</summary><p className="mt-2 text-[15px] text-gray-700">{a}</p></details>
+          {faq.map(([q, a]) => (
+            <details key={q} className="border-b border-gray-200 py-3.5"><summary className="text-[15.5px] font-bold cursor-pointer">{q}</summary><p className="mt-2 text-[15px] text-gray-700 whitespace-pre-line">{a}</p></details>
           ))}
         </div>
       </div>
@@ -250,7 +316,7 @@ export default function BookingTemplate({ onCartCountChange }) {
       ) : null}
 
       {step === 'when' ? (
-        <Step title="Choose a time" vars={vars} onBack={() => navigate(-1)}
+        <Step title="Choose a time" vars={vars} onBack={back}
           foot={<Btn size="lg" className="w-full" disabled={!time} onClick={() => go('details')}>{time ? <>{dayName(time.d)}, {timeText(time.m)}<ArrowRight size={18} /></> : 'Pick a time'}</Btn>}>
           <p className="text-[15px] text-gray-700">{chosen.map((s) => s.name).join(' + ')} <b className="text-gray-900">({durText(mins)})</b></p>
           {error ? <div className="mt-3"><Problem>{error}</Problem></div> : null}
@@ -272,7 +338,7 @@ export default function BookingTemplate({ onCartCountChange }) {
       ) : null}
 
       {step === 'details' && time ? (
-        <Step title="Your details" vars={vars} onBack={() => navigate(-1)}
+        <Step title="Your details" vars={vars} onBack={back}
           foot={<Btn size="lg" className="w-full" busy={busy} disabled={!ready} onClick={book}>{adv ? `Pay ${formatINR(adv)} and book` : 'Book now'}</Btn>}>
           <div className="rounded-2xl p-4 text-white" style={{ background: 'var(--deep)' }}>
             <p className="text-[19px] font-extrabold leading-tight">{dayLong(time.d)}, {timeText(time.m)}</p>
@@ -284,6 +350,7 @@ export default function BookingTemplate({ onCartCountChange }) {
             <Field id="bk-phone" label="WhatsApp number" inputMode="numeric" autoComplete="tel-national" placeholder="10 digits" {...input('phone')} />
             {visit ? <Field id="bk-addr" label="Address" area autoComplete="street-address" maxLength={300} placeholder="House or flat, building, area" {...input('addr')} /> : null}
             <Field id="bk-note" label="Anything we should know? (optional)" area maxLength={300} {...input('note')} />
+            {visit ? <PhotoPick photos={photos} onChange={setPhotos} label="Add a photo of the problem" /> : null}
           </div>
           <div className="mt-6 border-t border-gray-200 pt-4 space-y-2 text-[15.5px]">
             {chosen.map((s) => <div key={s.id} className="flex gap-3 text-gray-700"><span className="flex-1">{s.name}</span><span>{priceText(s)}</span></div>)}
@@ -294,6 +361,11 @@ export default function BookingTemplate({ onCartCountChange }) {
         </Step>
       ) : null}
 
+      {asks && quotesOn && (asks === '1' || draft.service) ? (
+        <AskFlow step={asks} go={(v) => to('ask', v)} back={back} slug={slug} rules={rules} shop={shop} vars={vars} form={form} input={input} draft={draft} setDraft={setDraft}
+          services={services.filter((s) => asksPrice(s, rules.mode))} guests={rules.event && config.booking?.guests !== false}
+          onSent={(token, ok) => { keep(slug, { name: form.name.trim(), phone: form.phone, addr: form.addr.trim(), ask: token }); open(`/quote/${token}${ok ? '' : '?photos=0'}`); }} />
+      ) : null}
       {asking ? <AskSheet service={asking} services={services} config={config} vars={vars} form={form} input={input} onClose={() => setAsking(null)} /> : null}
     </div>
   );

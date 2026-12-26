@@ -12,6 +12,7 @@ export const DEMO_SHOP_SLUGS = Object.freeze([
   'textiles-demo',
   'homeservice-demo',   // bookings: home visits and a salon, 26 December 2026
   'salon-demo',
+  'decorator-demo',     // prices and events
 ]);
 
 export const isDemoShop = (slug) => DEMO_SHOP_SLUGS.includes(slug);

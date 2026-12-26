@@ -260,6 +260,7 @@ export const JOB_INFO = Object.freeze({
   'pocketlink-wa-runner': ['Shops’ own WhatsApp', 'Sends campaigns and checks each connected number'],
   'pocketlink-status-sweep': ['Order and payment check', 'Brings order and payment states up to date'],
   'pocketlink-review-asks': ['Review requests', 'Asks buyers for a review after delivery'],
+  'pocketlink-booking-messages': ['Booking messages', 'Confirmations, bills, prices and service reminders of service shops'],
   'pocketlink-subscription-sync': ['Renewals check', 'Reads every auto-pay from Razorpay and fixes plan dates'],
   'sales-rotate-slow-leads': ['Move uncalled leads', 'Gives a lead to another caller when nobody called it'],
   'sales-incentive-check': ['Incentive 30-day check', 'Confirms incentives for shops still paying after 30 days'],

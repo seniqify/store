@@ -28,8 +28,34 @@ export const svcSlots   = (slug, ids, { worker = null, from = null, days = 14, t
   call('svc_slots', { p_slug: slug, p_ids: ids, p_worker: worker, p_from: from, p_days: days, p_token: token });
 export const svcBook    = (slug, p) => call('svc_book', { p_slug: slug, p });
 export const svcBooking = (token) => call('svc_booking', { p_token: token });
-/** 'move' {d,m} | 'cancel' {why} | 'extra' {k,yes} | 'said' {how} | 'review' {stars,words} */
+/** 'move' {d,m} | 'cancel' {why} | 'extra' {k,yes} | 'said' {how} | 'saidadv' | 'review' {stars,words} */
 export const svcChange  = (token, action, p = {}) => call('svc_change', { p_token: token, p_action: action, p });
+
+// A price instead of a time (supabase/service-quotes-forward.sql).
+/** Free dates: { from, left: [teams free, day by day] } */
+export const svcDays   = (slug, { from = null, days = 70, service = null } = {}) =>
+  call('svc_days', { p_slug: slug, p_from: from, p_days: days, p_service: service });
+/** The request as the customer sees it, with its `token`. */
+export const svcAsk    = (slug, p) => call('svc_ask', { p_slug: slug, p });
+/** `peek`: only look how far it is; the price does not count as read. */
+export const svcQuote  = (token, peek = false) => call('svc_quote', { p_token: token, p_peek: peek });
+/** 'yes' {total} | 'change' {text} */
+export const svcQuoteAnswer = (token, action, p = {}) => call('svc_quote_answer', { p_token: token, p_action: action, p });
+
+// ── Photos of a job (supabase/functions/booking-photo) ───────────────────────
+export const photoUrl = (file) => supabase.storage.from('booking-photos').getPublicUrl(file).data.publicUrl;
+async function photo(body) {
+  const { data, error } = await supabase.functions.invoke('booking-photo', { body });
+  if (error || data?.error) throw new Error(data?.error || 'The photo did not go through. Please try again.');
+  return data;
+}
+/**
+ * who: { by: 'booking' | 'quote', key: token } | { by: 'work', key, id } |
+ *      { by: 'shop', key: slug, id, pin } (pin raw, hashed here)
+ */
+const keyOf = async (who) => (who.by === 'shop' ? { ...who, pin: await hashPin(who.pin) } : who);
+export const addPhoto    = async (who, image, kind) => photo({ action: 'add', ...await keyOf(who), image, kind });
+export const removePhoto = async (who, file) => photo({ action: 'remove', ...await keyOf(who), file });
 
 // ── Owner ────────────────────────────────────────────────────────────────────
 const owner = async (fn, slug, pin, args = {}) => call(fn, { p_slug: slug, p_hashed_pin: await hashPin(pin), ...args });
@@ -43,6 +69,15 @@ export const svcBreakOff = (slug, pin, id) => owner('svc_break_off', slug, pin, 
 export const svcTeamSave = (slug, pin, action, p) => owner('svc_team_save', slug, pin, { p_action: action, p });
 export const svcDue      = (slug, pin) => owner('svc_due', slug, pin);
 export const svcDueSent  = (slug, pin, phone, service) => owner('svc_due_sent', slug, pin, { p_phone: phone, p_service: service });
+/** 'new' | 'save' | 'send' | 'nudge' | 'yes' | 'no' {why} | 'open' | 'seen' -> the board, with `opened` and `added` */
+export const svcQuoteSet = (slug, pin, id, action, p = {}) => owner('svc_quote_set', slug, pin, { p_id: id, p_action: action, p });
+export const svcAddEvent = (slug, pin, p) => owner('svc_add_event', slug, pin, { p });
+/** { picks: [{ name, price, ask }], extras: [{ name, price }] } */
+export const svcListsSave = (slug, pin, p) => owner('svc_lists_save', slug, pin, { p });
+// Automatic WhatsApp (supabase/service-messages-forward.sql).
+export const svcMsgInfo  = (slug, pin) => owner('svc_msg_info', slug, pin);
+/** { ok, sent } or { ok: false, why: 'template' | 'nobody' | 'coins', need, have } */
+export const svcDueSend  = (slug, pin, service) => owner('svc_due_send', slug, pin, { p_service: service });
 
 // ── The person doing the work ────────────────────────────────────────────────
 export const svcWork     = (key) => call('svc_work', { p_key: key });

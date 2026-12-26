@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Star, X } from 'lucide-react';
 import { useScrollLock } from '../../hooks/useScrollLock';
-import { STATUS, addDays, dayNum, dayParts, dayShort, monthShort, timeText, todayIndia } from '../../utils/booking';
+import { STATUS, addDays, dayNum, dayParts, dayShort, monthShort, stepLabel, timeText, todayIndia } from '../../utils/booking';
 import { svcSlots } from '../../utils/bookingService';
 import { cx, inputCls, useInView } from './ui';
 
@@ -28,7 +28,7 @@ export function Btn({ kind = 'main', size = 'md', icon: Icon, busy = false, href
 
 const TONES = { green: 'bg-emerald-50 text-emerald-800', amber: 'bg-amber-50 text-amber-800', red: 'bg-red-50 text-red-700', gray: 'bg-gray-100 text-gray-700', teal: 'bg-[var(--tint)] text-[var(--tx)]', blue: 'bg-sky-50 text-sky-800' };
 export const Chip = ({ tone = 'gray', children }) => <span className={cx('inline-flex items-center rounded-full px-2.5 h-6 text-[12px] font-bold whitespace-nowrap', TONES[tone])}>{children}</span>;
-export const StatusChip = ({ st }) => <Chip tone={STATUS[st]?.tone}>{STATUS[st]?.label || st}</Chip>;
+export const StatusChip = ({ st, event = false }) => <Chip tone={STATUS[st]?.tone}>{stepLabel(st, event)}</Chip>;
 export const Card = ({ className, children, ...p }) => <div className={cx('bg-white rounded-2xl border border-gray-200/80 shadow-sm', className)} {...p}>{children}</div>;
 export const Pill = ({ on, children, ...p }) => <button type="button" aria-pressed={on} className={cx('min-h-[44px] px-4 rounded-full text-[14.5px] font-bold border-2 transition disabled:opacity-45', on ? 'border-[var(--bt)] bg-[var(--tint)] text-[var(--tx)]' : 'border-gray-200 bg-white text-gray-800')} {...p}>{children}</button>;
 export function Switch({ on, label, onClick, disabled }) {
