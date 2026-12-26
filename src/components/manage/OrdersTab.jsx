@@ -4,6 +4,7 @@ import {
   Bike, Link2, RotateCcw, AlertTriangle, CheckCircle2, ShieldAlert,
 } from 'lucide-react';
 import { fetchOrders, peekOrders, setOrderStatus, setOrderPaid, markSelfDelivered, waiveAdvance, refundAdvance } from '../../utils/orderService';
+import { isBookingRow } from '../../utils/booking';
 import AskAdvanceSheet from './AskAdvanceSheet';
 import { advanceState, balanceDue, advanceReasonText, advanceSettings, canAskAdvance, advanceAskMessage, advanceRefundOptions } from '../../../shared/advance.mjs';
 import { shipmentOp } from '../../utils/shippingConnect';
@@ -107,19 +108,23 @@ const NO_PAY_INFO = {};
 const NO_STORE = {};
 const ALL_MODES = 'dinein,takeaway,delivery';   // a restaurant's ways of ordering, as one string (a stable prop)
 
-export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null, modes = ALL_MODES, onOpenTables }) {
+// A service shop's bookings have their own section: a paid one is an order for
+// Stats and Customers, and is left out of the price requests.
+const rowsOf = (raw, hideBookings) => { const rows = listableRows(raw); return hideBookings ? rows.filter((o) => !isBookingRow(o)) : rows; };
+
+export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null, modes = ALL_MODES, onOpenTables, hideBookings = false, leadWord = 'lead' }) {
   const leads   = mode === 'leads';
   // Delivery → Ship: the same cards, only the orders still to send.
   const shipOnly = mode === 'ship';
   const STATUS  = leads ? STATUS_LEADS : STATUS_ORDERS;
   const FILTERS = leads ? FILTERS_LEADS : FILTERS_ORDERS;
-  const noun    = leads ? 'lead' : 'order';
+  const noun    = leads ? leadWord : 'order';
 
   // null = loading. Opening the tab shows the orders another tab already read
   // (only if nothing changed since), then refreshes them.
   const [loaded,     setOrders]     = useState(() => {
     const seen = peekOrders(slug, { includeAbandoned: true });
-    return seen ? listableRows(seen) : null;
+    return seen ? rowsOf(seen, hideBookings) : null;
   });
   // The list always opens on All (founder, 2026-10-05); the stage tabs narrow it.
   const [filter,     setFilter]     = useState(shipOnly ? 'to_ship' : 'all');
@@ -175,12 +180,12 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
     const raw = reuse
       ? await fetchOrders(slug, pin, { includeAbandoned: true, reuse })
       : await fetchOrders(slug, pin, { includeAbandoned: true, history: showAll ? 'all' : 'recent', fresh: !shared, onFirstPage: onFirst });
-    const rows = listableRows(raw);
+    const rows = rowsOf(raw, hideBookings);
     setListPartial(isPartialList(raw));
     if (!reuse) setWin(raw.window ?? null);
     setLoadedAt(Date.now());
     return rows;
-  }, [slug, pin, showAll]);
+  }, [slug, pin, showAll, hideBookings]);
 
   // Restaurants: the tables that ordered and have not paid yet (they are no
   // order until the bill is paid). A failed look keeps what is on screen.
@@ -200,14 +205,14 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
     const onFirst = (first) => {
       if (shownRef.current.rows) return;
       early = true;
-      setOrders(listableRows(first));
+      setOrders(rowsOf(first, hideBookings));
       setLoadedAt(Date.now());
       setLoadingOlder(true);
     };
     const rows = await take({ shared: true, onFirst });
     setOrders(rows);
     if (early || showAll) setLoadingOlder(false);
-  }, [take, showAll, lookAtTables]);
+  }, [take, showAll, lookAtTables, hideBookings]);
   // "Show older orders": the whole history (one request when the server can).
   // Changing showAll re-runs load() through its effect.
   const showOlder = useCallback(() => {
@@ -396,7 +401,7 @@ export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName
             {leads
               ? <MessageCircle size={18} style={{ color: themeColor }} />
               : <ShoppingBag size={18} style={{ color: themeColor }} />}
-            {leads ? 'Leads' : shipOnly ? (food ? 'To send' : 'To ship') : 'Orders'}
+            {leads ? `${noun[0].toUpperCase()}${noun.slice(1)}s` : shipOnly ? (food ? 'To send' : 'To ship') : 'Orders'}
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
             {orders.length === 0 ? `No ${noun}s yet`

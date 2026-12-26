@@ -88,7 +88,7 @@ export function RenewPopup({ config, themeColor, numbers, onClose }) {
 }
 
 /** The dashboard of a paused shop: closed for customers, renew, or look at old orders. */
-export function PausedScreen({ config, themeColor, onOrders }) {
+export function PausedScreen({ config, themeColor, onOrders, what = 'orders' }) {
   const s = planStage(config);
   return (
     <div className="space-y-4">
@@ -101,7 +101,7 @@ export function PausedScreen({ config, themeColor, onOrders }) {
         <Packages config={config} themeColor={themeColor} />
       </div>
       <button type="button" onClick={onOrders} className="w-full h-11 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-800">
-        See your old orders
+        See your old {what}
       </button>
     </div>
   );

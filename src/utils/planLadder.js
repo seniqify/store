@@ -66,8 +66,8 @@ export function last30(facts, now = Date.now()) {
 
 /** Tabs a limited shop cannot open (the rest open as usual). */
 export const LIMITED_LOCKED_TABS = Object.freeze(['analytics', 'insights', 'ads', 'offers', 'abandoned', 'assistant']);
-/** Tabs a paused shop can still open: its orders, their delivery and the money. */
-export const PAUSED_OPEN_TABS = Object.freeze(['orders', 'delivery', 'payments']);
+/** Tabs a paused shop can still open: its orders or bookings, their delivery and the money. */
+export const PAUSED_OPEN_TABS = Object.freeze(['orders', 'delivery', 'payments', 'bookings', 'calendar']);
 
 /** Checkout knows the shop by its WhatsApp number, as on every renew link. */
 export function rememberPhone(config) {
