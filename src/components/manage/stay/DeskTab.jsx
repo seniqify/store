@@ -30,7 +30,7 @@ export default function DeskTab() {
   const due = lists.leaving.reduce((a, b) => a + b.bill.due, 0);
   const paid = Object.entries(cash.by).filter(([, v]) => v).map(([k, v]) => `${PAID_BY[k]} ${formatINR(v)}`).join(', ');
   const tiles = [
-    ['Rooms with guests', <>{full} <small className="text-[15px] font-semibold opacity-80">of {all.length}</small></>, BedDouble, () => { setOnly(''); go('rooms'); }, many(freeTonight(board, rules).length, 'room') + ' free tonight'],
+    ['Rooms with guests', <>{full} <small className="text-[15px] font-semibold opacity-80">of {all.length}</small></>, BedDouble, () => { setOnly(''); go('rooms'); }, many(freeTonight(board, rules).length, 'room') + ' ready now'],
     ['Coming today', lists.arriving.length, LogIn, () => { setOnly('coming'); go('rooms'); }, `${lists.tomorrow.length} tomorrow`],
     ['Leaving today', lists.leaving.length, LogOut, () => { setOnly('leaving'); go('rooms'); }, due ? `${formatINR(due)} to collect` : 'Nothing to collect'],
     ['Money in today', formatINR(cash.sum), IndianRupee, () => go('payments'), paid || 'Nothing yet'],
