@@ -14,8 +14,8 @@ const RESERVED = new Set([
   // /bill/<token>: a restaurant table's bill.
   'bill',
   // /booking/<token>, /quote/<token> and /work/<key>: a service shop's booking,
-  // a price asked for, a worker's list.
-  'booking', 'quote', 'work',
+  // a price asked for, a worker's list. /stay/<token>: a guest's hotel stay.
+  'booking', 'quote', 'work', 'stay',
   // The public website (src/site/paths.mjs) and the app's own first words.
   'pricing', 'product', 'business', 'restaurants', 'metapartner', 'about', 'contact', 'blog', 'site', 'mr', 'for', 'codcalculator',
   'start', 'plans', 'checkout', 'marketplace', 'explore', 'sell', 'register', 'hub', 'crm', 'console', 'assets',

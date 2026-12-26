@@ -25,6 +25,7 @@ import { setPageApp } from './pwa/pwa.js';
 import { shortName } from './pwa/manifest.mjs';
 import { mergeLiveStock } from './utils/stockCount.js';
 import { bookingMode } from './utils/booking.js';
+import { hotelView } from './utils/stay.js';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
 const Start      = lazy(() => import('./pages/Start'));
@@ -49,6 +50,8 @@ const WaiterPage  = lazy(() => import('./pages/WaiterPage'));
 const DineBill    = lazy(() => import('./pages/DineBill'));
 // Service shops: the customer's booking, and the work list of one team member.
 const BookingPage = lazy(() => import('./pages/BookingPage'));
+// Hotels: a guest's booking, room page and bill.
+const StayPage = lazy(() => import('./pages/StayPage'));
 const QuotePage   = lazy(() => import('./pages/QuotePage'));
 const WorkPage    = lazy(() => import('./pages/WorkPage'));
 const NotFound   = lazy(() => import('./pages/NotFound'));
@@ -152,6 +155,7 @@ function DemoShell() {
 // (hostMode), never from the URL. On PocketLink it is the /:businessSlug param.
 function BusinessShell({ slug } = {}) {
   const params = useParams();
+  const place = useLocation();
   const businessSlug = slug ?? params.businessSlug;
   // SSR'd pages embed the config — start hydrated, zero loading frames.
   const pre0 = (typeof window !== 'undefined'
@@ -254,23 +258,25 @@ function BusinessShell({ slug } = {}) {
   if (notFound || config?.adminStatus === 'deleted') return slug ? <StoreNotFound /> : <NotFound slug={businessSlug} />;
   // Paused in Admin, or the plan ended more than 30 days ago (shared/plan-stage.mjs).
   if (config?.adminStatus === 'paused' || planPaused(config)) return <ShopClosed config={config} />;
+  const hotel = hotelView(config, place);
 
   return (
     <BusinessProvider config={config} refresh={refreshShop}>
       <ThemeApplier />
       <div className="min-h-screen flex flex-col bg-[#f8fafc] overflow-x-hidden w-full">
-        {/* A shop that takes bookings brings its own top: photo, name, chat, call. */}
-        {!bookingMode(config) && <Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} />}
-        {!bookingMode(config) && <StoreStatus />}
+        {/* A shop that takes bookings brings its own top: photo, name, chat, call.
+            A hotel's rooms page brings its reviews and its end as well. */}
+        {!bookingMode(config) && !hotel && <Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} />}
+        {!bookingMode(config) && !hotel && <StoreStatus />}
         <main className="flex-1">
           <TemplateRenderer
             externalCartOpen={cartOpen}
             onExternalCartClose={() => setCartOpen(false)}
             onCartCountChange={handleCartCountChange}
           />
-          <StoreReviews />
+          {!hotel && <StoreReviews />}
         </main>
-        <Footer />
+        {!hotel && <Footer />}
       </div>
     </BusinessProvider>
   );
@@ -452,6 +458,7 @@ export default function App() {
             {/* Service shops: a customer's booking, a price asked for, and one team member's work list. */}
             <Route path="/booking/:token"        element={<ErrorBoundary><BookingPage /></ErrorBoundary>} />
             <Route path="/quote/:token"          element={<ErrorBoundary><QuotePage /></ErrorBoundary>} />
+            <Route path="/stay/:token"           element={<ErrorBoundary><StayPage /></ErrorBoundary>} />
             <Route path="/work/:key"             element={<ErrorBoundary><WorkPage /></ErrorBoundary>} />
             {/* The Sales CRM (crm.pocketlink.store). /crm/* on the main site
                 serves it too, for preview builds; the old Hub sends people there. */}

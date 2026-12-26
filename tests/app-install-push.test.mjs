@@ -250,7 +250,7 @@ test('Manage: the app is the dashboard; Home has the two cards; Settings has Not
   assert.match(m, /<NotificationSettings config=\{config\} pin=\{pin\}/);
   assert.match(m, /onSave=\{\(alerts\) => \{ onSaveWith\(\{ alerts \}\); setDirty\(false\); \}\}/);
   assert.match(m, /useState\(initialTab\)/);
-  assert.match(m, /if \(pinVerified && \(tab === 'orders' \|\| tab === 'bookings'\)\) clearAppBadge\(\);/);
+  assert.match(m, /if \(pinVerified && \(tab === 'orders' \|\| tab === 'bookings' \|\| tab === 'desk'\)\) clearAppBadge\(\);/);
   assert.match(read('src/main.jsx'), /captureInstallPrompt\(\)/);
 });
 

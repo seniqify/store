@@ -44,7 +44,7 @@
 import { classifyOrder, paymentState, dayKeyInZone } from './commerceMetrics.js';
 import { unitCostForItem, hasAnyCost } from './variants.js';
 import { collectedChannel, KIND_LABEL } from './paymentsLedger.js';
-import { isPickup, isTableBill, tablePaidBy } from './orderKind.js';
+import { isPickup, isStayBill, isTableBill, paidWhere, tablePaidBy } from './orderKind.js';
 import { advancePaidPaise, advanceRefundedPaise, advanceKeptPaise } from './advanceMoney.js';
 
 /** The merchant's clock. Every day and month on this screen is theirs. */
@@ -195,9 +195,11 @@ export function orderEconomics(o, { byName, packagingCost = 0, deliveryCost = 0 
   const advanceKept = advanceKeptPaise(o);
   const lost = returned ? total - advanceKept : 0;
   const charge = Number(o?.shipping_cost);
+  // Nobody packs or drives a hotel night.
+  const stay = isStayBill(o);
   const courier = Number.isFinite(charge) && charge > 0 ? paise(charge)
-    : Number(deliveryCost) > 0 ? paise(deliveryCost) : 0;
-  const packing = Number(packagingCost) > 0 ? paise(packagingCost) : 0;
+    : Number(deliveryCost) > 0 && !stay ? paise(deliveryCost) : 0;
+  const packing = Number(packagingCost) > 0 && !stay ? paise(packagingCost) : 0;
 
   const lines = [];
   for (const it of Array.isArray(o?.items) ? o.items : []) {
@@ -669,7 +671,7 @@ export function hisaabCsv({ hisaab, orders = [], expenses = [], timeZone = HISAA
   for (const { o, key } of sales) {
     lines.push([key, 'Sale', `Order from ${o.customer_name || 'Customer'}`,
       lower(o.payment_method) === 'online' ? 'Online'
-        : isTableBill(o) ? `${tablePaidBy(o) || 'Paid'} at the table`
+        : isTableBill(o) ? `${tablePaidBy(o) || 'Paid'} ${paidWhere(o)}`
         : isPickup(o) && !(advanceKeptPaise(o) > 0) ? 'At the counter'
         : advanceKeptPaise(o) > 0 ? `Cash on delivery, ${rupees(advanceKeptPaise(o)).toFixed(2)} advance paid online` : 'Cash on delivery',
       STATE_WORD[paymentState(o)] || '', rupees(paise(o.total)).toFixed(2)].map(cell).join(','));

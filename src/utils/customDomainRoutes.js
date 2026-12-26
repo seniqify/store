@@ -30,9 +30,9 @@ const PL_EXACT = new Set([
   '/hub', '/console', '/marketplace', '/explore', '/sell',
 ]);
 // PocketLink pages with one path segment after a fixed prefix: checkout, the
-// transactional token links (order / confirm / review / booking / quote / work) and the
+// transactional token links (order / confirm / review / booking / quote / work / stay) and the
 // demo stores.
-const PL_ONE_SEGMENT = /^\/(checkout|confirm|order|review|demo|booking|quote|work)\/[^/]{1,200}\/?$/;
+const PL_ONE_SEGMENT = /^\/(checkout|confirm|order|review|demo|booking|quote|work|stay)\/[^/]{1,200}\/?$/;
 
 /**
  * Where a PocketLink-only path on a merchant's domain goes, or null if the path

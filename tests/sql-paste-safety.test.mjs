@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 
 const CHANGES_THE_DATABASE = [
+  'supabase/hotel-rooms-forward.sql',
+  'supabase/hotel-rooms-ROLLBACK.sql',
   'supabase/service-bookings-forward.sql',
   'supabase/service-bookings-ROLLBACK.sql',
   'supabase/service-quotes-forward.sql',

@@ -8,6 +8,7 @@ import {
   rangeLabel, dateLabel, daysBetween, PAY_FILTERS, KIND_FILTERS,
 } from '../../../utils/salesStatement';
 import { openStatement } from '../../../utils/statementPdf';
+import { isStayBill } from '../../../utils/orderKind';
 import { downloadCsv } from '../../../utils/exportCustomers';
 
 /**
@@ -132,6 +133,7 @@ export default function SalesStatement({
   const [range, setRange] = useState(() => ({ from: presets[0]?.from || today, to: presets[0]?.to || today }));
   const [pay, setPay] = useState('all');
   const food = store.businessType === 'restaurant';   // tables, takeaway and delivery instead of the payment mode
+  const hasStays = useMemo(() => food && orders.some(isStayBill), [food, orders]);   // a hotel: its rooms too
   const [kind, setKind] = useState('all');
   const [showCosts, setShowCosts] = useState(true);
   const [withExpenses, setWithExpenses] = useState(false);
@@ -241,7 +243,7 @@ export default function SalesStatement({
       <section className="rounded-2xl border border-gray-100 bg-white shadow-sm px-4 pt-4 pb-1">
         <p className="text-xs font-bold uppercase tracking-widest text-gray-500">{food ? 'Kind of order' : 'Payment mode'}</p>
         <div className="flex flex-wrap gap-2 mt-2.5">
-          {food ? KIND_FILTERS.map((k) => (
+          {food ? KIND_FILTERS.filter((k) => k.key !== 'stay' || hasStays).map((k) => (
             <button key={k.key} type="button" aria-pressed={kind === k.key} onClick={() => setKind(k.key)} className={chip(kind === k.key)}>{k.label}</button>
           )) : PAY_FILTERS.map((p) => (
             <button key={p.key} type="button" aria-pressed={pay === p.key} onClick={() => setPay(p.key)} className={chip(pay === p.key)}>{p.label}</button>

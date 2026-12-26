@@ -22,14 +22,16 @@ const TABS = [
   { key: 'settings', label: 'Settings' },
 ];
 
-test('menu groups: same four groups, only the tabs a shop has, empty groups dropped', () => {
-  assert.deepEqual(NAV_GROUPS.map((g) => g.title), ['Run', 'Grow', 'Understand', 'Set up']);
+test('menu groups: the hotel’s own group first, only the tabs a shop has, empty groups dropped', () => {
+  assert.deepEqual(NAV_GROUPS.map((g) => g.title), ['Hotel', 'Run', 'Grow', 'Understand', 'Set up']);
   const g = navGroups(TABS);
   assert.deepEqual(g.map((x) => x.title), ['Run', 'Grow', 'Understand', 'Set up']);
   assert.deepEqual(g[0].items.map((t) => t.key), ['home', 'orders', 'payments', 'delivery']);
   // A service shop has no delivery, payments, WhatsApp, ads or carts.
   const service = navGroups([{ key: 'home' }, { key: 'orders' }, { key: 'settings' }]);
   assert.deepEqual(service.map((x) => x.title), ['Run', 'Set up']);
+  const hotel = navGroups([{ key: 'home' }, { key: 'rooms' }, { key: 'desk' }, { key: 'settings' }]);
+  assert.deepEqual(hotel.map((x) => [x.title, x.items.map((t) => t.key)]), [['Hotel', ['desk', 'rooms']], ['Run', ['home']], ['Set up', ['settings']]]);
   assert.deepEqual(navGroups([]), []);
 });
 
@@ -94,8 +96,9 @@ test('the dashboard uses the new frame and drops the slide-out drawer', () => {
   assert.ok(!/menuOpen|setMenuOpen|GroupedNav/.test(MANAGE), 'no drawer state left behind');
   // "More" in the phone's bottom bar opens the tiles screen.
   assert.match(MANAGE, /onClick=\{\(\) => goTab\('more'\)\} aria-label="More sections"/);
-  // A computer never stays on the phone-only "More" screen.
-  assert.match(MANAGE, /if \(isDesktop && tab === 'more'\) setTab\('home'\);/);
+  // A computer never stays on the phone-only "More" screen. 'start' = the front desk of a hotel, Home for the rest.
+  assert.match(MANAGE, /if \(isDesktop && tab === 'more'\) setTab\('start'\);/);
+  assert.match(MANAGE, /const tab = tabNow === 'start' \? \(hotel \? 'desk' : 'home'\)/);
   // Lock still clears the PIN, so the PIN screen comes back.
   assert.match(MANAGE, /const lock {6}= \(\) => \{ forgetOwnerReads\(\); setPinVerified\(false\); setStorePin\(''\);/);
   // The new-order count still drives the red Orders badge, now through the bell too.

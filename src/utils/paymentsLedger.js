@@ -25,7 +25,7 @@ import { classifyOrder, paymentState, dayKeyInZone } from './commerceMetrics.js'
 import { comingInBucket, COMING_IN_KEYS, NOT_PAID_RECENT_DAYS } from './paymentsMetrics.js';
 import { isPaymentIncomplete, isPaymentUnconfirmed } from './orderState.js';
 import { classifyBucket } from './deliveryStatus.js';
-import { isPickup, isTableBill } from './orderKind.js';
+import { isPickup, isStayBill, isTableBill } from './orderKind.js';
 import { advanceKeptPaise, advancePaidPaise, afterAdvancePaise } from './advanceMoney.js';
 // The same backend fact Orders names: get_store_orders returns at most 500 rows.
 import { DETAILED_ORDER_CAP, orderRowCount, isPartialList } from './ordersView.js';
@@ -39,6 +39,7 @@ export function collectedChannel(o) {
   if (via === 'razorpay') return 'online';
   if (via === 'payment_link') return 'link';
   // A restaurant: a bill settled at the table, a takeaway paid when collected.
+  if (isStayBill(o)) return 'stay';
   if (isTableBill(o)) return 'table';
   if (isPickup(o) && (via === 'cod_delivery' || (!via && String(o?.payment_method ?? '').toLowerCase().trim() === 'cod'))) return 'counter';
   if (via === 'cod_delivery') return 'cod_collected';
@@ -52,6 +53,7 @@ export const KIND_LABEL = {
   link:          'Paid by payment link',
   cod_collected: 'COD collected on delivery',
   table:         'Paid at the table',
+  stay:          'Paid at the front desk',
   counter:       'Paid at the counter',
   marked:        'Recorded as paid',
   advance:       'Advance paid online',

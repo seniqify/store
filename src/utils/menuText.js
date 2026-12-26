@@ -177,7 +177,7 @@ export const TEXT = {
   en: {
     lang: 'English', pickLang: 'Choose your language', pickHint: 'You can change it any time from the top of the menu.', changeLang: 'Change language',
     back: 'Back', fewer: 'One less', moreOne: 'One more',
-    table: 'Table {n}', room: 'Room {n}', welcome: 'Welcome', homeLine: 'Order from your phone. Pay at the end.', openMenu: 'See the menu',
+    table: 'Table {n}', room: 'Room {n}', welcome: 'Welcome', homeLine: 'Order from your phone. Pay at the end.', openMenu: 'See the menu', toRoom: 'Back to my room',
     callWaiter: 'Call a waiter', waiterOn: 'A waiter is coming', waiterSent: 'Waiter called', waiterAgain: 'Call again', popular: 'Most ordered here', fromMenu: 'From our menu', soFar: 'Orders so far', paidSee: 'Paid {amt}. See your bill.',
     menu: 'Menu', search: 'Find a dish', clear: 'Clear', veg: 'Veg', most: 'Most ordered', fresh: 'New', limited: 'Limited stock', dish1: 'dish', dishN: 'dishes', seeOrder: 'See order', soldOut: 'Sold out', from: 'from {amt}', noMatch: 'No such dish found.', other: 'More',
     allergy: 'Allergic to something? Tell a waiter.', gstBefore: '{n}% GST is extra.',
@@ -207,7 +207,7 @@ export const TEXT = {
   mr: {
     lang: 'मराठी', pickLang: 'भाषा निवडा', pickHint: 'मेनूच्या वर भाषा कधीही बदलता येते.', changeLang: 'भाषा बदला',
     back: 'मागे', fewer: 'एक कमी', moreOne: 'एक जास्त',
-    table: 'टेबल {n}', room: 'रूम {n}', welcome: 'स्वागत आहे', homeLine: 'फोनवरून ऑर्डर करा. पैसे शेवटी द्या.', openMenu: 'मेनू बघा',
+    table: 'टेबल {n}', room: 'रूम {n}', welcome: 'स्वागत आहे', homeLine: 'फोनवरून ऑर्डर करा. पैसे शेवटी द्या.', openMenu: 'मेनू बघा', toRoom: 'माझ्या रूमकडे परत',
     callWaiter: 'वेटरला बोलवा', waiterOn: 'वेटर येत आहे', waiterSent: 'वेटरला कळवले', waiterAgain: 'पुन्हा बोलवा', popular: 'इथे सर्वात जास्त मागवतात', fromMenu: 'आमच्या मेनूमधून', soFar: 'आतापर्यंतची ऑर्डर', paidSee: '{amt} मिळाले. बिल बघा.',
     menu: 'मेनू', search: 'पदार्थ शोधा', clear: 'पुसा', veg: 'व्हेज', most: 'सर्वात जास्त मागणी', fresh: 'नवीन', limited: 'थोडेच शिल्लक', dish1: 'पदार्थ', dishN: 'पदार्थ', seeOrder: 'ऑर्डर बघा', soldOut: 'संपले', from: '{amt} पासून', noMatch: 'असा पदार्थ सापडला नाही.', other: 'इतर',
     allergy: 'कशाची ॲलर्जी असेल तर वेटरला सांगा.', gstBefore: '{n}% GST वेगळा लागेल.',
@@ -237,7 +237,7 @@ export const TEXT = {
   hi: {
     lang: 'हिन्दी', pickLang: 'भाषा चुनें', pickHint: 'मेनू के ऊपर से भाषा कभी भी बदल सकते हैं।', changeLang: 'भाषा बदलें',
     back: 'पीछे', fewer: 'एक कम', moreOne: 'एक और',
-    table: 'टेबल {n}', room: 'रूम {n}', welcome: 'स्वागत है', homeLine: 'फ़ोन से ऑर्डर करें। पैसे आख़िर में दें।', openMenu: 'मेनू देखें',
+    table: 'टेबल {n}', room: 'रूम {n}', welcome: 'स्वागत है', homeLine: 'फ़ोन से ऑर्डर करें। पैसे आख़िर में दें।', openMenu: 'मेनू देखें', toRoom: 'मेरे रूम पर वापस',
     callWaiter: 'वेटर को बुलाएँ', waiterOn: 'वेटर आ रहा है', waiterSent: 'वेटर को बता दिया', waiterAgain: 'फिर से बुलाएँ', popular: 'यहाँ सबसे ज़्यादा मँगाते हैं', fromMenu: 'हमारे मेनू से', soFar: 'अब तक का ऑर्डर', paidSee: '{amt} मिल गए। बिल देखें।',
     menu: 'मेनू', search: 'डिश खोजें', clear: 'मिटाएँ', veg: 'वेज', most: 'सबसे ज़्यादा माँग', fresh: 'नया', limited: 'थोड़ा ही बचा है', dish1: 'डिश', dishN: 'डिश', seeOrder: 'ऑर्डर देखें', soldOut: 'ख़त्म', from: '{amt} से', noMatch: 'ऐसी कोई डिश नहीं मिली।', other: 'अन्य',
     allergy: 'किसी चीज़ से एलर्जी हो तो वेटर को बताएँ।', gstBefore: '{n}% GST अलग से लगेगा।',
@@ -267,7 +267,7 @@ export const TEXT = {
   kn: {
     lang: 'ಕನ್ನಡ', pickLang: 'ಭಾಷೆ ಆರಿಸಿ', pickHint: 'ಮೆನುವಿನ ಮೇಲೆ ಭಾಷೆಯನ್ನು ಯಾವಾಗ ಬೇಕಾದರೂ ಬದಲಿಸಬಹುದು.', changeLang: 'ಭಾಷೆ ಬದಲಿಸಿ',
     back: 'ಹಿಂದೆ', fewer: 'ಒಂದು ಕಡಿಮೆ', moreOne: 'ಇನ್ನೊಂದು',
-    table: 'ಟೇಬಲ್ {n}', room: 'ರೂಮ್ {n}', welcome: 'ಸ್ವಾಗತ', homeLine: 'ಫೋನ್‌ನಿಂದ ಆರ್ಡರ್ ಮಾಡಿ. ಕೊನೆಯಲ್ಲಿ ಹಣ ಕೊಡಿ.', openMenu: 'ಮೆನು ನೋಡಿ',
+    table: 'ಟೇಬಲ್ {n}', room: 'ರೂಮ್ {n}', welcome: 'ಸ್ವಾಗತ', homeLine: 'ಫೋನ್‌ನಿಂದ ಆರ್ಡರ್ ಮಾಡಿ. ಕೊನೆಯಲ್ಲಿ ಹಣ ಕೊಡಿ.', openMenu: 'ಮೆನು ನೋಡಿ', toRoom: 'ನನ್ನ ರೂಮ್‌ಗೆ ಹಿಂತಿರುಗಿ',
     callWaiter: 'ವೇಟರ್ ಕರೆಯಿರಿ', waiterOn: 'ವೇಟರ್ ಬರುತ್ತಿದ್ದಾರೆ', waiterSent: 'ವೇಟರ್‌ಗೆ ತಿಳಿಸಲಾಗಿದೆ', waiterAgain: 'ಮತ್ತೆ ಕರೆಯಿರಿ', popular: 'ಇಲ್ಲಿ ಹೆಚ್ಚು ಆರ್ಡರ್ ಆಗುವವು', fromMenu: 'ನಮ್ಮ ಮೆನುವಿನಿಂದ', soFar: 'ಇಲ್ಲಿಯವರೆಗಿನ ಆರ್ಡರ್', paidSee: '{amt} ಪಾವತಿಯಾಗಿದೆ. ಬಿಲ್ ನೋಡಿ.',
     menu: 'ಮೆನು', search: 'ತಿನಿಸು ಹುಡುಕಿ', clear: 'ಅಳಿಸಿ', veg: 'ವೆಜ್', most: 'ಹೆಚ್ಚು ಬೇಡಿಕೆ', fresh: 'ಹೊಸದು', limited: 'ಸ್ವಲ್ಪವೇ ಉಳಿದಿದೆ', dish1: 'ತಿನಿಸು', dishN: 'ತಿನಿಸುಗಳು', seeOrder: 'ಆರ್ಡರ್ ನೋಡಿ', soldOut: 'ಖಾಲಿಯಾಗಿದೆ', from: '{amt} ರಿಂದ', noMatch: 'ಅಂಥ ತಿನಿಸು ಸಿಗಲಿಲ್ಲ.', other: 'ಇತರೆ',
     allergy: 'ಯಾವುದಕ್ಕಾದರೂ ಅಲರ್ಜಿ ಇದ್ದರೆ ವೇಟರ್‌ಗೆ ತಿಳಿಸಿ.', gstBefore: '{n}% GST ಪ್ರತ್ಯೇಕ.',
@@ -297,7 +297,7 @@ export const TEXT = {
   te: {
     lang: 'తెలుగు', pickLang: 'భాష ఎంచుకోండి', pickHint: 'మెనూ పైన భాషను ఎప్పుడైనా మార్చవచ్చు.', changeLang: 'భాష మార్చండి',
     back: 'వెనక్కి', fewer: 'ఒకటి తక్కువ', moreOne: 'ఇంకొకటి',
-    table: 'టేబుల్ {n}', room: 'రూమ్ {n}', welcome: 'స్వాగతం', homeLine: 'ఫోన్ నుండి ఆర్డర్ చేయండి. చివర్లో చెల్లించండి.', openMenu: 'మెనూ చూడండి',
+    table: 'టేబుల్ {n}', room: 'రూమ్ {n}', welcome: 'స్వాగతం', homeLine: 'ఫోన్ నుండి ఆర్డర్ చేయండి. చివర్లో చెల్లించండి.', openMenu: 'మెనూ చూడండి', toRoom: 'నా రూమ్‌కి తిరిగి',
     callWaiter: 'వెయిటర్‌ను పిలవండి', waiterOn: 'వెయిటర్ వస్తున్నారు', waiterSent: 'వెయిటర్‌కు తెలియజేశాం', waiterAgain: 'మళ్లీ పిలవండి', popular: 'ఇక్కడ ఎక్కువగా ఆర్డర్ చేసేవి', fromMenu: 'మా మెనూ నుండి', soFar: 'ఇప్పటివరకు ఆర్డర్', paidSee: '{amt} చెల్లించారు. బిల్ చూడండి.',
     menu: 'మెనూ', search: 'వంటకం వెతకండి', clear: 'తుడిచేయండి', veg: 'వెజ్', most: 'ఎక్కువ ఆర్డర్లు', fresh: 'కొత్తది', limited: 'కొంచెమే ఉంది', dish1: 'వంటకం', dishN: 'వంటకాలు', seeOrder: 'ఆర్డర్ చూడండి', soldOut: 'అయిపోయింది', from: '{amt} నుండి', noMatch: 'అలాంటి వంటకం దొరకలేదు.', other: 'ఇతరాలు',
     allergy: 'దేనికైనా అలర్జీ ఉంటే వెయిటర్‌కు చెప్పండి.', gstBefore: '{n}% GST అదనం.',
@@ -327,7 +327,7 @@ export const TEXT = {
   ta: {
     lang: 'தமிழ்', pickLang: 'மொழியைத் தேர்வு செய்யுங்கள்', pickHint: 'மெனுவின் மேலே மொழியை எப்போது வேண்டுமானாலும் மாற்றலாம்.', changeLang: 'மொழியை மாற்ற',
     back: 'பின்னால்', fewer: 'ஒன்று குறைவு', moreOne: 'இன்னொன்று',
-    table: 'டேபிள் {n}', room: 'ரூம் {n}', welcome: 'வரவேற்கிறோம்', homeLine: 'போனிலிருந்து ஆர்டர் செய்யுங்கள். கடைசியில் பணம் செலுத்துங்கள்.', openMenu: 'மெனு பாருங்கள்',
+    table: 'டேபிள் {n}', room: 'ரூம் {n}', welcome: 'வரவேற்கிறோம்', homeLine: 'போனிலிருந்து ஆர்டர் செய்யுங்கள். கடைசியில் பணம் செலுத்துங்கள்.', openMenu: 'மெனு பாருங்கள்', toRoom: 'என் ரூமுக்குத் திரும்பு',
     callWaiter: 'வெயிட்டரை அழைக்கவும்', waiterOn: 'வெயிட்டர் வருகிறார்', waiterSent: 'வெயிட்டரிடம் சொல்லிவிட்டோம்', waiterAgain: 'மீண்டும் அழைக்கவும்', popular: 'இங்கு அதிகம் ஆர்டர் செய்பவை', fromMenu: 'எங்கள் மெனுவிலிருந்து', soFar: 'இதுவரை ஆர்டர்', paidSee: '{amt} செலுத்தப்பட்டது. பில்லைப் பாருங்கள்.',
     menu: 'மெனு', search: 'உணவைத் தேடுங்கள்', clear: 'அழி', veg: 'வெஜ்', most: 'அதிகம் விரும்புவது', fresh: 'புதியது', limited: 'கொஞ்சமே உள்ளது', dish1: 'உணவு', dishN: 'உணவுகள்', seeOrder: 'ஆர்டர்', soldOut: 'தீர்ந்தது', from: '{amt} முதல்', noMatch: 'அப்படி ஒரு உணவு இல்லை.', other: 'மற்றவை',
     allergy: 'எதற்காவது அலர்ஜி இருந்தால் வெயிட்டரிடம் சொல்லுங்கள்.', gstBefore: '{n}% GST தனி.',

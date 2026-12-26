@@ -74,7 +74,10 @@ export function storeSeo(config, slug, origin, rating = null, section = null, it
   else if (cat && city) title = `${name} — ${cat} in ${city}`;
   else if (city)   title = `${name} in ${city}`;
   else if (cat)    title = `${name} — ${cat}`;
-  title += ' | Order on WhatsApp';
+  // A hotel or lodge (config.stay, src/utils/stay.js): the page books rooms.
+  const hotel = config.stay?.on === true && !item && !section;
+  if (hotel) title = city ? `${name} in ${city}` : name;
+  title += hotel ? ' | Book a room' : ' | Order on WhatsApp';
 
   // Build a description that's UNIQUE per store even when the owner never wrote
   // a custom tagline (otherwise every page gets a near-identical meta description
@@ -101,7 +104,12 @@ export function storeSeo(config, slug, origin, rating = null, section = null, it
     : genericTagline
       ? `${name}${cat ? ` — ${cat}` : ''}${city ? ` in ${city}` : ''}.`
       : tagline.replace(/\.?$/, '.');
-  const description = [
+  const kinds = hotel && Array.isArray(config.stay.types) ? config.stay.types.filter((t) => t && Number(t.price) > 0) : [];
+  const description = hotel ? [
+    genericTagline ? `Rooms at ${name}${city ? `, ${city}` : ''}.` : tagline.replace(/\.?$/, '.'),
+    kinds.length ? `${kinds.slice(0, 4).map((t) => t.name).join(', ')}. From ₹${Math.min(...kinds.map((t) => Number(t.price))).toLocaleString('en-IN')} a night.` : '',
+    'See which rooms are free and book on this page.',
+  ].filter(Boolean).join(' ').slice(0, 300) : [
     lead,
     // On a product page the other products are noise — the reader is looking at
     // one thing.
@@ -130,7 +138,7 @@ export function storeSeo(config, slug, origin, rating = null, section = null, it
   const hasRating = rating && rating.count > 0 && rating.avg > 0;
 
   const business = {
-    '@type': TYPE_SCHEMA[config.businessType] || 'LocalBusiness',
+    '@type': (config.stay?.on === true && TYPE_SCHEMA.hotel) || TYPE_SCHEMA[config.businessType] || 'LocalBusiness',
     '@id': `${url}#business`,
     name,
     description,

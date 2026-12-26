@@ -262,7 +262,7 @@ export default function MoneyHome({ acc, range, setRange, themeColor = '#0d9488'
           <p className="text-[11px] font-bold uppercase tracking-widest text-gray-500">How you got paid</p>
           <div className="space-y-3 mt-3">
             {[[food ? 'Delivery and takeaway, paid in person' : 'Cash on delivery', paid.cod.amount], ['Online (UPI, cards)', paid.online.amount],
-              [food ? 'Table bills and orders you marked paid' : 'Marked paid by you', paid.other.amount]]
+              [food ? 'Bills and orders you marked paid' : 'Marked paid by you', paid.other.amount]]
               .filter(([, v]) => v > 0)
               .map(([label, v]) => (
                 <div key={label}>

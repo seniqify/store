@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { Search, ShoppingBag, Users, ChevronLeft, CornerDownLeft, CalendarCheck } from 'lucide-react';
+import { Search, ShoppingBag, Users, ChevronLeft, CornerDownLeft, CalendarCheck, BedDouble } from 'lucide-react';
 import { searchSuggestions } from '../../../utils/dashboardShell';
 import { isImageSrc } from '../../../utils/pinGate';
 import { formatINR } from '../../../utils/currency';
@@ -15,6 +15,7 @@ import { formatINR } from '../../../utils/currency';
 export default function GlobalSearch({ tabs = [], products = [], onFind, onSection, variant = 'bar', onClose }) {
   const page = variant === 'page';
   const booking = tabs.some((t) => t.key === 'bookings');
+  const hotel = tabs.some((t) => t.key === 'guests');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(page);
   const [active, setActive] = useState(0);
@@ -28,6 +29,7 @@ export default function GlobalSearch({ tabs = [], products = [], onFind, onSecti
     const custTab = tabs.find((t) => t.key === 'customers');
     const out = [];
     if (booking) out.push({ key: 'bookings', Icon: CalendarCheck, title: `Find “${s.find}” in Bookings`, sub: 'Name, phone, work or booking number', run: () => onFind('bookings', s.find) });
+    if (hotel) out.push({ key: 'guests', Icon: BedDouble, title: `Find “${s.find}” in Guests`, sub: 'Name, phone, room or booking number', run: () => onFind('guests', s.find) });
     if (ordersTab) out.push({ key: 'orders', Icon: ShoppingBag, title: `Find “${s.find}” in ${ordersTab.label}`, sub: 'Name, phone, order number or item', run: () => onFind('orders', s.find) });
     if (custTab) out.push({ key: 'customers', Icon: Users, title: `Find “${s.find}” in Customers`, sub: 'Name or phone number', run: () => onFind('customers', s.find) });
     s.products.forEach((p) => {
@@ -37,7 +39,7 @@ export default function GlobalSearch({ tabs = [], products = [], onFind, onSecti
     });
     s.sections.forEach((t) => out.push({ key: `s-${t.key}`, Icon: t.icon, title: t.label, sub: 'Open this section', run: () => onSection(t.key) }));
     return out;
-  }, [q, tabs, products, booking, onFind, onSection]);
+  }, [q, tabs, products, booking, hotel, onFind, onSection]);
 
   const choose = (row) => { row.run(); setQ(''); setOpen(false); inputRef.current?.blur(); onClose?.(); };
   const onKeyDown = (e) => {
@@ -51,7 +53,7 @@ export default function GlobalSearch({ tabs = [], products = [], onFind, onSecti
     <div role="listbox" aria-label="Search results">
       {rows.length === 0 ? (
         <p className="px-4 py-6 text-sm text-gray-500 text-center">
-          {q.trim() ? 'Press Enter to search' : `Type a customer name, phone number, ${booking ? 'booking number or service' : 'order number or product'}`}
+          {q.trim() ? 'Press Enter to search' : `Type a customer name, phone number, ${booking ? 'booking number or service' : hotel ? 'room or dish' : 'order number or product'}`}
         </p>
       ) : rows.map((r, i) => (
         <button key={r.key} type="button" role="option" aria-selected={i === active}
@@ -75,7 +77,7 @@ export default function GlobalSearch({ tabs = [], products = [], onFind, onSecti
       onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
       onFocus={() => setOpen(true)} onBlur={() => { if (!page) setTimeout(() => setOpen(false), 120); }}
       onKeyDown={onKeyDown}
-      placeholder={booking ? 'Search bookings, customers, services' : 'Search orders, customers, products'} aria-label="Search the dashboard"
+      placeholder={booking ? 'Search bookings, customers, services' : hotel ? 'Search guests, rooms, orders' : 'Search orders, customers, products'} aria-label="Search the dashboard"
       className="w-full h-10 pl-10 pr-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400
                  focus:outline-none focus:border-gray-400 focus:ring-4 focus:ring-gray-200/70" />
   );

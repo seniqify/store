@@ -4,6 +4,8 @@ import { hmacHex, sameText, toPaise, paymentOf, readRequest } from '../../../sha
 
 // Pays a BOOKING of a service shop online, on the shop's OWN Razorpay account:
 // the advance while the time is being kept, or the bill when the work is done.
+// With stay: true it is a hotel stay instead (stay_pay_info and so on), in the
+// same steps.
 //
 //   { action: 'start',  token }                 opens a Razorpay order
 //   { action: 'verify', token, payment... }     the customer has just paid
@@ -29,7 +31,8 @@ serve(async (req) => {
     if (!ask) return json({ error: 'This booking link is not right.' });
 
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const { data: info, error } = await supabase.rpc('svc_pay_info', { p_token: ask.token });
+    const of = ask.stay ? 'stay' : 'svc';
+    const { data: info, error } = await supabase.rpc(`${of}_pay_info`, { p_token: ask.token });
     if (error || !info) return json({ error: 'We could not find this booking.' });
 
     const { data: acct } = await supabase
@@ -48,9 +51,9 @@ serve(async (req) => {
     };
     /** Write a captured payment down. True when the booking has it. */
     const record = async (rzOrder: unknown, paymentId: string) => {
-      const p = paymentOf(rzOrder, info);
+      const p = paymentOf(rzOrder, info, ask.stay);
       if (!p) return false;
-      const { data } = await supabase.rpc('svc_paid_online', { p_id: info.id, p_kind: p.kind, p_amount: p.rupees, p_ref: paymentId });
+      const { data } = await supabase.rpc(`${of}_paid_online`, { p_id: info.id, p_kind: p.kind, p_amount: p.rupees, p_ref: paymentId });
       return data?.ok === true;
     };
     /** Was this Razorpay order paid? Asks Razorpay itself. */
@@ -78,7 +81,7 @@ serve(async (req) => {
           if (await settle(data)) return json({ paid: true });
         }
         if (ask.action === 'start' && data.status !== 'paid' && info.kind && info.rz_kind === info.kind && Number(data.amount) === toPaise(info.amount)) {
-          await supabase.rpc('svc_pay_started', { p_id: info.id, p_kind: info.kind, p_order: data.id });
+          await supabase.rpc(`${of}_pay_started`, { p_id: info.id, p_kind: info.kind, p_order: data.id });
           return json({ order_id: data.id, key_id: acct.key_id, amount: data.amount, currency: data.currency, kind: info.kind });
         }
       }
@@ -90,12 +93,12 @@ serve(async (req) => {
     const { data } = await razorpay('orders', {
       method: 'POST',
       body: JSON.stringify({
-        amount, currency: 'INR', receipt: `booking_${info.no}`,
-        notes: { store_slug: info.slug, booking_id: info.id, booking_no: String(info.no), purpose: `booking_${info.kind}` },
+        amount, currency: 'INR', receipt: `${ask.stay ? 'stay' : 'booking'}_${info.no}`,
+        notes: { store_slug: info.slug, booking_id: info.id, booking_no: String(info.no), purpose: `${ask.stay ? 'stay' : 'booking'}_${info.kind}` },
       }),
     });
     if (!data?.id) return json({ error: data?.error?.description ?? 'Could not start the payment. Please try again.' });
-    await supabase.rpc('svc_pay_started', { p_id: info.id, p_kind: info.kind, p_order: data.id });
+    await supabase.rpc(`${of}_pay_started`, { p_id: info.id, p_kind: info.kind, p_order: data.id });
     return json({ order_id: data.id, key_id: acct.key_id, amount: data.amount, currency: data.currency, kind: info.kind });
   } catch (err) {
     console.error('booking-pay:', (err as Error).message);

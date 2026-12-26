@@ -4,6 +4,7 @@ import { UtensilsCrossed, BedDouble, ShoppingBag, Bike } from 'lucide-react';
 const LOOK = {
   table:    { Icon: UtensilsCrossed, color: '#9a3412', bg: '#ffedd5' },
   room:     { Icon: BedDouble,       color: '#9a3412', bg: '#ffedd5' },
+  stay:     { Icon: BedDouble,       color: '#115e59', bg: '#ccfbf1' },
   takeaway: { Icon: ShoppingBag,     color: '#6b21a8', bg: '#f3e8ff' },
   delivery: { Icon: Bike,            color: '#075985', bg: '#e0f2fe' },
 };
