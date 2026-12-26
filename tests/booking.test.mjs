@@ -94,7 +94,8 @@ test('colours mix', () => assert.equal(B.mix('#ffffff', '#000000', 0.5), '#80808
 test('booking-pay: only a real token, a real payment, and our own order for this booking', async () => {
   const token = '3f2b8c1e-1111-4222-8333-444455556666';
   assert.equal(readRequest(null), null); assert.equal(readRequest({ action: 'start', token: 'x' }), null); assert.equal(readRequest({ action: 'refund', token }), null);
-  assert.deepEqual(readRequest({ action: 'check', token, amount: 1 }), { action: 'check', token });
+  assert.deepEqual(readRequest({ action: 'check', token, amount: 1 }), { action: 'check', token, stay: false });
+  assert.equal(readRequest({ action: 'start', token, stay: true }).stay, true, 'a hotel stay'); assert.equal(readRequest({ action: 'start', token, stay: 'yes' }).stay, false);
   const ok = { action: 'verify', token, razorpay_order_id: 'order_ABCdef123', razorpay_payment_id: 'pay_ABCdef123', razorpay_signature: 'a'.repeat(64) };
   assert.equal(readRequest(ok).paymentId, 'pay_ABCdef123');
   assert.equal(readRequest({ ...ok, razorpay_payment_id: '../orders' }), null);
@@ -102,6 +103,8 @@ test('booking-pay: only a real token, a real payment, and our own order for this
   assert.deepEqual(paymentOf({ amount: 20000, notes: { booking_id: 'b1', purpose: 'booking_advance' } }, info), { kind: 'advance', rupees: 200 });
   assert.equal(paymentOf({ amount: 20000, notes: { booking_id: 'b2', purpose: 'booking_advance' } }, info), null, 'another booking’s payment');
   assert.equal(paymentOf({ amount: 20000, notes: { order_row_id: 'b1' } }, info), null, 'an order of the shop, not a booking');
+  assert.deepEqual(paymentOf({ amount: 45000, notes: { booking_id: 'b1', purpose: 'stay_bill' } }, info, true), { kind: 'bill', rupees: 450 });
+  assert.equal(paymentOf({ amount: 45000, notes: { booking_id: 'b1', purpose: 'stay_bill' } }, info), null, 'a hotel stay is not a job'); assert.equal(paymentOf({ amount: 1, notes: { booking_id: 'b1', purpose: 'booking_bill' } }, info, true), null);
   assert.equal(await hmacHex('s', 'm'), createHmac('sha256', 's').update('m').digest('hex'));
   assert.ok(sameText('ab', 'AB')); assert.ok(!sameText('ab', 'ac')); assert.ok(!sameText('ab', 'abc'));
   assert.equal(toPaise(399.5), 39950);

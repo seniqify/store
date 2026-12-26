@@ -9,21 +9,29 @@
  *
  * `destination` tells them apart. It is written by us, never typed:
  *   dine_bill_order    'Table 5 · Dine-in' | 'Room 101 · Room service'
+ *   stay_order         'Room 101 · Hotel stay' | 'Rooms 101, 102 · Hotel stay' (a hotel guest who left)
  *   CustomerDetailsForm '🥡 Takeaway' (restaurants) | '🏪 Pickup' (other shops)
  * Anything else is an address. Only the START counts: "Near Pickup Point, MG
  * Road" is an address.
  */
 const lower = (v) => String(v ?? '').toLowerCase().trim();
 const BILL = /^(table|room) (.+) · (dine-in|room service)$/i;
+const STAY = /^(rooms?) (.+) · hotel stay$/i;
 const PICKUP = /^[^\p{L}\p{N}]*(takeaway|pickup)\b/iu;
 
 /** The customer collects it: "🥡 Takeaway" (restaurants) or "🏪 Pickup". */
 export const isPickup = (o) => PICKUP.test(String(o?.destination || ''));
-/** A table's or a room's bill, written when it was paid ("Table 5 · Dine-in"). */
-export const isTableBill = (o) => BILL.test(String(o?.destination || ''));
+/** The bill of a hotel guest: nights, food and all ("Room 101 · Hotel stay"). It lives on the front desk, not in Orders. */
+export const isStayBill = (o) => STAY.test(String(o?.destination || ''));
+/** A table's, a room's or a hotel guest's bill, written when it was paid ("Table 5 · Dine-in"): nothing is sent anywhere. */
+export const isTableBill = (o) => BILL.test(String(o?.destination || '')) || isStayBill(o);
+/** Where such a bill was paid. */
+export const paidWhere = (o) => (isStayBill(o) ? 'at the front desk' : 'at the table');
 
-/** { key, group, label }: 'table' | 'room' | 'takeaway' | 'delivery'. Rooms are in the tables' group. */
+/** { key, group, label }: 'table' | 'room' | 'stay' | 'takeaway' | 'delivery'. Rooms are in the tables' group. */
 export function orderKind(o) {
+  const stay = STAY.exec(String(o?.destination || ''));
+  if (stay) return { key: 'stay', group: 'stay', label: `${lower(stay[1]) === 'room' ? 'Room' : 'Rooms'} ${stay[2]}, stay` };
   const bill = BILL.exec(String(o?.destination || ''));
   if (bill) {
     const room = lower(bill[1]) === 'room';
@@ -34,10 +42,10 @@ export function orderKind(o) {
   return { key: 'delivery', group: 'delivery', label: 'Delivery' };
 }
 
-/** How a table's bill was paid: 'Cash' | 'UPI' | 'Card' | 'Online' ('' when not known). */
+/** How a table's bill was paid: 'Cash' | 'UPI' | 'Card' | 'Bank' | 'Online' ('' when not known). */
 export function tablePaidBy(o) {
   if (['razorpay', 'payment_link'].includes(lower(o?.paid_via))) return 'Online';
-  return { cash: 'Cash', upi: 'UPI', card: 'Card', online: 'Online' }[lower(o?.payment_method)] || '';
+  return { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank', online: 'Online' }[lower(o?.payment_method)] || '';
 }
 
 /**
@@ -46,7 +54,7 @@ export function tablePaidBy(o) {
  * does not use shows only when it still has orders.
  */
 export function kindTabs(rows, modes = ['dinein', 'takeaway', 'delivery']) {
-  const n = { table: 0, takeaway: 0, delivery: 0 };
+  const n = { table: 0, takeaway: 0, delivery: 0, stay: 0 };
   let rooms = 0;
   for (const o of Array.isArray(rows) ? rows : []) {
     const k = orderKind(o);

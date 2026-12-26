@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { fetchOrders, setOrderStatus } from '../../utils/orderService';
 import { paymentChip, withKitchen, foodPill } from '../../utils/orderCard';
-import { orderKind } from '../../utils/orderKind';
+import { isStayBill, orderKind } from '../../utils/orderKind';
 import OrderKindTag from './OrderKindTag';
 import { stageOf, orderRef } from '../../utils/homeOrders';
 import { priceFlagged } from '../../utils/priceCheck';
@@ -58,7 +58,7 @@ export default function HomeLatestOrders({ slug, pin, products = [], colors, onO
   // Read the newest page; the answer lands in a promise callback, so a slow
   // read for an old slug/PIN can never overwrite a newer one.
   const read = () => fetchOrders(slug, pin, { reuse: [] }).then((list) => ({ list, at: Date.now() }));
-  const land = ({ list, at }) => { setLoadedAt(at); setRows(Array.isArray(list) ? list : false); };
+  const land = ({ list, at }) => { setLoadedAt(at); setRows(Array.isArray(list) ? list.filter((o) => !isStayBill(o)) : false); };
   useEffect(() => {
     let alive = true;
     fetchOrders(slug, pin, { reuse: [] }).then((list) => { if (alive) land({ list, at: Date.now() }); });

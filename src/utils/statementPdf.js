@@ -84,7 +84,7 @@ export function statementHtml(st, {
       ${withExpenses ? `${st.expenses.map((x) => `<tr class="sub"><td>${esc(dm(x.day))} · ${esc(x.label)}</td><td>−${rs(x.amount)}</td></tr>`).join('') || '<tr class="sub"><td>No shop expenses in these dates</td><td>—</td></tr>'}
         <tr class="sum"><td>You kept after shop expenses</td><td>${rs(t.kept)}</td></tr>` : ''}
     </table>${t.coupons ? `<p class="note">Already taken off sales: ${rs(t.coupons)} in coupons on ${plural(t.couponCount, 'order', 'orders')}.</p>` : ''}</div>` : '';
-  const where_ = food && st.kinds.length ? `<h4>Tables, takeaway and delivery</h4><table class="ledger">
+  const where_ = food && st.kinds.length ? `<h4>${st.kinds.some((k) => k.key === 'stay') ? 'Rooms, tables, takeaway and delivery' : 'Tables, takeaway and delivery'}</h4><table class="ledger">
       ${st.kinds.map((k) => `<tr><td>${esc(k.label)} · ${k.count}</td><td>${rs(k.amount)}</td></tr>`).join('')}
     </table>` : '';
   const how = `<div class="blk">${where_}<h4${where_ ? ' class="gap"' : ''}>How customers paid</h4><table class="ledger">
@@ -130,7 +130,7 @@ export function statementHtml(st, {
     `Money received counts the orders paid so far. Cash on delivery counts when the parcel was delivered.${t.advanceCount ? ' An advance counts when it was paid, also on a parcel that came back.' : ''}`,
   ].filter(Boolean).map((n) => `<span>${esc(n)}</span>`).join('');
 
-  const showing = `Showing <b>${esc(food ? (kindWord === 'All' ? 'tables, takeaway and delivery' : `${kindWord} only`) : payWord === 'All' ? 'every payment mode' : payWord)}</b>.`
+  const showing = `Showing <b>${esc(food ? (kindWord === 'All' ? `${st.kinds.some((k) => k.key === 'stay') ? 'rooms, ' : ''}tables, takeaway and delivery` : `${kindWord} only`) : payWord === 'All' ? 'every payment mode' : payWord)}</b>.`
     + ` Cancelled orders are not counted${st.cancelled.length ? ` (${st.cancelled.length} listed at the end)` : ''}.`
     + (st.includesToday ? ` Today's orders are counted up to ${esc(madeAt.replace(/^.*, /, ''))}.` : '');
 

@@ -84,21 +84,22 @@ export const svcWork     = (key) => call('svc_work', { p_key: key });
 export const svcWorkSet  = (key, id, action, p = {}) => call('svc_work_set', { p_key: key, p_id: id, p_action: action, p });
 
 // ── Paying online (supabase/functions/booking-pay) ───────────────────────────
+// `stay`: the token is a hotel stay's (utils/stayService.js), not a job's.
 const pay = async (body) => {
   const { data, error } = await supabase.functions.invoke('booking-pay', { body });
   if (error) throw new Error('Could not start the payment. Check your internet and try again.');
   return data || {};
 };
 /** The page was closed while paying: ask Razorpay what happened. Never throws. */
-export const checkBookingPaid = (token) => pay({ action: 'check', token }).then((d) => d.paid === true, () => false);
+export const checkBookingPaid = (token, stay = false) => pay({ action: 'check', token, stay }).then((d) => d.paid === true, () => false);
 
 /**
  * Pay what is due on this booking now: the server says what and how much.
  * Resolves true once the money is in, false when the customer closed the sheet.
  */
-export async function payBooking({ token, name, phone, shopName, color }) {
+export async function payBooking({ token, name, phone, shopName, color, stay = false }) {
   if (!await loadRazorpayScript()) throw new Error('Could not load the payment screen. Check your internet.');
-  const o = await pay({ action: 'start', token });
+  const o = await pay({ action: 'start', token, stay });
   if (o.paid) return true;
   if (!o.order_id) throw new Error(o.error || 'Could not start the payment.');
   return new Promise((resolve, reject) => {
@@ -108,7 +109,7 @@ export async function payBooking({ token, name, phone, shopName, color }) {
       prefill: { name: name || '', contact: phone || '' }, theme: { color: color || '#0d9488' },
       modal: { ondismiss: () => resolve(false) },
       // The money is taken by now: if our own check stumbles, the page asks again.
-      handler: (r) => pay({ action: 'verify', token, ...r }).then(() => resolve(true), () => resolve(true)),
+      handler: (r) => pay({ action: 'verify', token, stay, ...r }).then(() => resolve(true), () => resolve(true)),
     });
     rz.on('payment.failed', (r) => reject(new Error(r.error?.description || 'The payment did not go through. Please try again.')));
     rz.open();

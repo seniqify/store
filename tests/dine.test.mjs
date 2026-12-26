@@ -206,10 +206,10 @@ test('the bill row goes through the orders guard, then becomes delivered; counte
 });
 
 test('Manage: a Tables section for restaurants only, in the Run group and the phone bar', () => {
-  assert.match(MANAGE, /\.\.\.\(isRestaurant \? \[\{ key: 'tables', label: 'Tables', icon: UtensilsCrossed \}\] : \[\]\)/);
+  assert.match(MANAGE, /\.\.\.\(isRestaurant \? \[\{ key: 'tables', label: hotel \? 'Kitchen and tables' : 'Tables', icon: UtensilsCrossed \}\] : \[\]\)/);
   assert.match(MANAGE, /tab === 'tables' && isRestaurant \?/);
-  assert.match(MANAGE, /const bottomTabs = isRestaurant \? \[/);
-  assert.ok(NAV_GROUPS[0].keys.includes('tables'));
+  assert.match(MANAGE, /\] : isRestaurant \? \[/);
+  assert.ok(NAV_GROUPS.find((g) => g.title === 'Run').keys.includes('tables'));
   const g = navGroups([{ key: 'home' }, { key: 'tables' }, { key: 'orders' }]);
   assert.deepEqual(g[0].items.map((t) => t.key), ['home', 'tables', 'orders']);
   assert.deepEqual(navGroups([{ key: 'home' }, { key: 'orders' }])[0].items.map((t) => t.key), ['home', 'orders'], 'shops without tables are unchanged');

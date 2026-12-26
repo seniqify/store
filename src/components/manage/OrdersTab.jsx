@@ -27,7 +27,7 @@ import {
   STAGE_TABS, orderStage, stageTab, tabCounts, orderSteps, nextStep, needsCallFirst, courierProgress, paymentChip, paymentShort,
   withKitchen, foodPill, foodSteps, isPickup, isTableBill, FOOD_TAB_LABEL,
 } from '../../utils/orderCard';
-import { orderKind, kindTabs, openTables } from '../../utils/orderKind';
+import { isStayBill, orderKind, kindTabs, openTables } from '../../utils/orderKind';
 import { priceFlagged, priceNote } from '../../utils/priceCheck';
 import { stockWentBack } from '../../utils/stockCount';
 import { dineBoard } from '../../utils/dineService';
@@ -109,8 +109,9 @@ const NO_STORE = {};
 const ALL_MODES = 'dinein,takeaway,delivery';   // a restaurant's ways of ordering, as one string (a stable prop)
 
 // A service shop's bookings have their own section: a paid one is an order for
-// Stats and Customers, and is left out of the price requests.
-const rowsOf = (raw, hideBookings) => { const rows = listableRows(raw); return hideBookings ? rows.filter((o) => !isBookingRow(o)) : rows; };
+// Stats and Customers, and is left out of the price requests. A hotel guest's
+// bill is on the front desk in the same way.
+const rowsOf = (raw, hideBookings) => { const rows = listableRows(raw).filter((o) => !isStayBill(o)); return hideBookings ? rows.filter((o) => !isBookingRow(o)) : rows; };
 
 export default function OrdersTab({ slug, pin, themeColor = '#0d9488', storeName = '', mode = 'orders', riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null, modes = ALL_MODES, onOpenTables, hideBookings = false, leadWord = 'lead' }) {
   const leads   = mode === 'leads';

@@ -25,7 +25,7 @@ import { classifyOrder, paymentState, shipmentState, isShippedOrDelivered, dayKe
 import {
   orderEconomics, productsByName, expenseOccurrences, daysInMonth, shiftMonth, CATEGORY_LABEL, HISAAB_TZ,
 } from './hisaabMetrics.js';
-import { isPickup, isTableBill, orderKind, tablePaidBy } from './orderKind.js';
+import { isPickup, isTableBill, orderKind, paidWhere, tablePaidBy } from './orderKind.js';
 import { advancePaidPaise, advanceRefundedPaise, advanceKeptPaise } from './advanceMoney.js';
 
 const paise = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) : 0; };
@@ -50,6 +50,7 @@ export const KIND_FILTERS = Object.freeze([
   { key: 'table', label: 'Tables' },
   { key: 'takeaway', label: 'Takeaway' },
   { key: 'delivery', label: 'Delivery' },
+  { key: 'stay', label: 'Room stays' },
 ]);
 
 const METHOD_LABEL = { cod: 'Cash on delivery', online: 'Online (Razorpay)', upi: 'UPI', qr: 'QR code', bank: 'Bank transfer' };
@@ -60,7 +61,7 @@ export function methodLabel(method) {
 function orderMethodLabel(o) {
   if (isTableBill(o)) {
     const by = tablePaidBy(o);
-    return by === 'Online' ? METHOD_LABEL.online : by ? `${by} at the table` : 'At the table';
+    return by === 'Online' ? METHOD_LABEL.online : by ? `${by} ${paidWhere(o)}` : paidWhere(o).replace('at', 'At');
   }
   if (isPickup(o) && lower(o?.payment_method) === 'cod') return 'At the counter';
   return methodLabel(o?.payment_method);
@@ -208,7 +209,7 @@ const whoOf = (o) => String(o?.customer_phone ?? '').replace(/\D/g, '').slice(-1
  * today is read as today), with the totals the statement prints.
  *
  * pay: 'all' | 'cod' | 'prepaid' (everything that is not cash on delivery).
- * kind: 'all' | 'table' | 'takeaway' | 'delivery' (restaurants, KIND_FILTERS).
+ * kind: 'all' | 'table' | 'takeaway' | 'delivery' | 'stay' (restaurants, KIND_FILTERS).
  */
 export function buildStatement({
   orders = [], expenses = [], products = [], packagingCost = 0, deliveryCost = 0,

@@ -5,6 +5,7 @@ import { fetchOrders, fetchOrderFacts, peekOrders, peekOrderFacts } from '../../
 import { buildStatsMetrics, chartDayLabel } from '../../utils/statsMetrics';
 import { fetchViewStats } from '../../utils/viewService';
 import { formatINR } from '../../utils/currency';
+import { isStayBill } from '../../utils/orderKind';
 import { unitCostForItem, hasAnyCost } from '../../utils/variants';
 import { pinColors } from '../../utils/pinGate';
 
@@ -219,16 +220,19 @@ export default function AnalyticsTab({ slug, pin, themeColor = '#0d9488', enable
   // delivery — comparing the two surfaces a hidden delivery loss. ──
   const pkgPer  = Number(packagingCost) > 0 ? Number(packagingCost) : 0;
   const dlvFlat = Number(deliveryCost)  > 0 ? Number(deliveryCost)  : 0;
+  let stays = 0;   // a hotel stay is neither packed nor sent
   let deliverySpend = 0, deliveryKnown = 0, deliveryCharged = 0, codCharged = 0, pkgCharged = 0;
   for (const o of valid) {
+    const stay = isStayBill(o);
+    if (stay) stays += 1;
     const sc = Number(o.shipping_cost);
     if (Number.isFinite(sc) && sc > 0) { deliverySpend += sc; deliveryKnown++; }
-    else if (dlvFlat > 0)              { deliverySpend += dlvFlat; }
+    else if (dlvFlat > 0 && !stay)              { deliverySpend += dlvFlat; }
     deliveryCharged += Number(o.shipping)  || 0;   // delivery fee the customer paid
     codCharged      += Number(o.cod_fee)   || 0;   // COD fee the customer paid
     pkgCharged      += Number(o.packaging) || 0;   // packaging fee the customer paid
   }
-  const packagingSpend = pkgPer * count;
+  const packagingSpend = pkgPer * Math.max(0, count - stays);
   const operatingCosts = packagingSpend + deliverySpend;
   const hasOpCostsSet  = hasCostData && operatingCosts > 0;
   // Fees the customer pays on top of the goods (delivery + COD + packaging) are

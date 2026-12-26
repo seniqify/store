@@ -1,11 +1,14 @@
 import { lazy, Suspense } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useBusinessConfig } from '../contexts/BusinessContext';
 import ProductTemplate from '../pages/Home';
 import { bookingMode } from '../utils/booking';
+import { hotelView } from '../utils/stay';
 
 // Lazy-load non-product templates — only downloaded when needed
 const ServiceTemplate    = lazy(() => import('./ServiceTemplate'));
 const BookingTemplate    = lazy(() => import('./BookingTemplate'));
+const HotelTemplate      = lazy(() => import('./HotelTemplate'));
 
 const TEMPLATES = {
   product: ProductTemplate,
@@ -27,9 +30,11 @@ function TemplateFallback() {
  */
 export default function TemplateRenderer(props) {
   const config       = useBusinessConfig();
+  const place        = useLocation();
   const businessType = config.businessType ?? 'product';
   // A service shop that takes bookings (Manage > Booking rules) has its own page.
-  const Template     = bookingMode(config) ? BookingTemplate : TEMPLATES[businessType] ?? ProductTemplate;
+  // A restaurant with rooms (Manage > Hotel rooms) shows its rooms first.
+  const Template     = bookingMode(config) ? BookingTemplate : hotelView(config, place) ? HotelTemplate : TEMPLATES[businessType] ?? ProductTemplate;
 
   return (
     <Suspense fallback={<TemplateFallback />}>

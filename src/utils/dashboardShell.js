@@ -6,10 +6,11 @@ import { pinColors } from './pinGate.js';
 
 /** Side-menu groups. Only tabs the shop actually has are shown. */
 export const NAV_GROUPS = [
+  { title: 'Hotel',      keys: ['desk', 'rooms', 'roomcal', 'guests', 'prices'] },
   { title: 'Run',        keys: ['home', 'tables', 'bookings', 'calendar', 'quotes', 'orders', 'payments', 'products', 'team', 'delivery'] },
   { title: 'Grow',       keys: ['whatsapp', 'customers', 'reviews', 'offers', 'ads', 'abandoned'] },
   { title: 'Understand', keys: ['analytics', 'insights', 'assistant'] },
-  { title: 'Set up',     keys: ['setup', 'rules', 'settings'] },
+  { title: 'Set up',     keys: ['stay', 'setup', 'rules', 'settings'] },
 ];
 
 /** The groups with the tabs this shop has, empty groups dropped. */
@@ -85,6 +86,12 @@ const SECTION_WORDS = {
   calendar: ['time', 'slot', 'break', 'holiday'],
   quotes: ['price', 'estimate', 'quotation', 'enquiry'],
   team: ['staff', 'worker', 'technician', 'day off'],
+  desk: ['today', 'arrival', 'check in', 'check out', 'checkin', 'checkout', 'reception', 'needs'],
+  rooms: ['key', 'clean', 'housekeeping', 'free room'],
+  roomcal: ['booking', 'dates', 'tape'],
+  guests: ['register', 'id', 'aadhaar', 'police', 'excel'],
+  prices: ['hotel', 'tariff', 'rate', 'gst', 'season', 'rules', 'photos'],
+  stay: ['room', 'lodge', 'rooms', 'booking'],
   rules: ['booking', 'appointment', 'hours', 'advance', 'calendar', 'photos', 'areas', 'questions'],
 };
 
@@ -135,6 +142,17 @@ const FOOD_SUBTITLES = {
   reviews: 'What guests say about your restaurant',
 };
 
+// A hotel or lodge: the front desk, and other words for the kitchen's sections.
+const HOTEL_SUBTITLES = {
+  rooms: 'A key on the tile means the room is free',
+  roomcal: 'Every room, every night',
+  guests: 'Your guest register',
+  prices: 'Kinds of rooms, prices, rules and what your page shows',
+  tables: 'Food for the rooms and the tables',
+  orders: 'Food for delivery and takeaway',
+  payments: 'Room bills, food and online payments',
+};
+
 // A service shop that takes bookings.
 const BOOKING_SUBTITLES = {
   bookings: 'Every booking, and what to do next',
@@ -156,8 +174,10 @@ const QUOTE_SUBTITLES = {
 };
 
 /** The grey line under a section's name in the computer's top bar. */
-export function sectionSubtitle(key, { isService = false, isRestaurant = false, ownWhatsApp = false, booking = false, quoting = false, now = Date.now() } = {}) {
-  if (key === 'home') return todayLine(now);
+export function sectionSubtitle(key, { isService = false, isRestaurant = false, ownWhatsApp = false, booking = false, quoting = false, hotel = false, now = Date.now() } = {}) {
+  if (key === 'home' || key === 'desk') return todayLine(now);
+  if (hotel && HOTEL_SUBTITLES[key]) return HOTEL_SUBTITLES[key];
+  if (key === 'stay') return 'Let guests book a room on your page';
   if (key === 'whatsapp' && ownWhatsApp) return 'Chats, campaigns and automatic messages';
   if (isRestaurant && FOOD_SUBTITLES[key]) return FOOD_SUBTITLES[key];
   if (booking && quoting && QUOTE_SUBTITLES[key]) return QUOTE_SUBTITLES[key];

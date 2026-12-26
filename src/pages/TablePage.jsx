@@ -7,7 +7,7 @@
 // functions); this page only shows them.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { BellRing, Check, ChevronRight, ExternalLink, Lock, Plus, Receipt, Star, Truck } from 'lucide-react';
+import { BellRing, Check, ChevronLeft, ChevronRight, ExternalLink, Lock, Plus, Receipt, Star, Truck } from 'lucide-react';
 import StatusScreen from '../components/dine/GuestStatus';
 import { LangScreen, HomeScreen, MenuScreen, DishScreen } from '../components/dine/GuestMenu';
 import { ExtrasCard } from '../components/dine/GuestExtras';
@@ -95,6 +95,8 @@ export default function TablePage() {
   const view = here.state?.v || 'home';
   const depth = here.state?.n || 0;
   const path = here.pathname + here.search;
+  // A hotel guest who came from their room page (pages/StayPage.jsx) goes back there.
+  const stay = /^[0-9a-f-]{36}$/i.exec(new URLSearchParams(here.search).get('stay') || '')?.[0];
   const go = useCallback((v, { dish = null, replace = false } = {}) => {
     navigate(path, { replace, state: { v, dish, n: replace ? depth : depth + 1 } });
   }, [navigate, path, depth]);
@@ -240,6 +242,7 @@ export default function TablePage() {
   return (
     <div className="min-h-screen bg-gray-100" lang={lang || 'en'} style={{ fontFamily: GUEST_FONT }}>
       <div className="max-w-md mx-auto min-h-screen bg-white relative">
+        {stay && ['home', 'status', 'done'].includes(shown) && <a href={`/stay/${stay}`} className="min-h-[48px] px-4 flex items-center gap-1.5 text-base font-bold text-gray-900 bg-white border-b border-gray-200"><ChevronLeft size={22} />{t.toRoom}</a>}
         {screen}
         {lang && dish && <DishScreen key={dish.id} p={dish} {...ctx} />}
       </div>

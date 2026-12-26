@@ -138,7 +138,7 @@ test('the renew pop-up: grace and limited, once a day', () => {
 
 test('locked and open tabs', () => {
   assert.deepEqual([...LIMITED_LOCKED_TABS], ['analytics', 'insights', 'ads', 'offers', 'abandoned', 'assistant']);
-  assert.deepEqual([...PAUSED_OPEN_TABS], ['orders', 'delivery', 'payments', 'bookings', 'calendar', 'quotes']);
+  assert.deepEqual([...PAUSED_OPEN_TABS], ['orders', 'delivery', 'payments', 'bookings', 'calendar', 'quotes', 'desk', 'rooms', 'roomcal', 'guests']);
   assert.ok(!LIMITED_LOCKED_TABS.includes('orders') && !LIMITED_LOCKED_TABS.includes('delivery'), 'orders still ship');
 });
 
