@@ -49,6 +49,7 @@ const WaiterPage  = lazy(() => import('./pages/WaiterPage'));
 const DineBill    = lazy(() => import('./pages/DineBill'));
 // Service shops: the customer's booking, and the work list of one team member.
 const BookingPage = lazy(() => import('./pages/BookingPage'));
+const QuotePage   = lazy(() => import('./pages/QuotePage'));
 const WorkPage    = lazy(() => import('./pages/WorkPage'));
 const NotFound   = lazy(() => import('./pages/NotFound'));
 const StoreNotFound = lazy(() => import('./pages/StoreNotFound'));
@@ -448,8 +449,9 @@ export default function App() {
             <Route path="/review/:token"         element={<ReviewInvite />} />
             {/* A restaurant table's bill (the guest gets the link once paid). */}
             <Route path="/bill/:token"           element={<DineBill />} />
-            {/* Service shops: a customer's booking, and one team member's work list. */}
+            {/* Service shops: a customer's booking, a price asked for, and one team member's work list. */}
             <Route path="/booking/:token"        element={<ErrorBoundary><BookingPage /></ErrorBoundary>} />
+            <Route path="/quote/:token"          element={<ErrorBoundary><QuotePage /></ErrorBoundary>} />
             <Route path="/work/:key"             element={<ErrorBoundary><WorkPage /></ErrorBoundary>} />
             {/* The Sales CRM (crm.pocketlink.store). /crm/* on the main site
                 serves it too, for preview builds; the old Hub sends people there. */}

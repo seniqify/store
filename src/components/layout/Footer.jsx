@@ -103,7 +103,9 @@ export default function Footer() {
         ? `🚚 Delivery ₹${cartCfg.shippingCharge}`
         : '🚚 Free delivery on all orders';
   const quickInfo = {
-    service:    bookingMode(config)
+    service:    bookingMode(config) === 'quote'
+      ? ['🗓️ A price made for you', '✅ Every item and its price first', '💬 Questions on WhatsApp']
+      : bookingMode(config)
       ? ['🗓️ Choose your own time', '✅ The price before the work', '💬 Questions on WhatsApp']
       : ['💬 Free consultation on WhatsApp', '✅ Trusted local professional', '🗓️ Flexible scheduling'],
     restaurant: [deliveryPerk, '🍳 Freshly cooked to order', '🌿 Quality ingredients'],

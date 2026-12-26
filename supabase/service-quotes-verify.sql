@@ -23,8 +23,8 @@ with fn as (
          (select count(*) = 6 from information_schema.columns c where c.table_schema = 'public' and c.table_name = 'svc_bookings'
              and c.column_name in ('title', 'disc', 'photos', 'quote_id', 'adv_how', 'adv_said_at'))
   union all
-  select 'Q3', '18 new functions, and every one of bookings has a fixed search_path',
-         (select count(*) = 18 from fn f where f.name in ('svc_sum', 'svc_quote_sum', 'svc_items', 'svc_tell', 'svc_left', 'svc_days', 'svc_quote_json', 'svc_ask', 'svc_quote',
+  select 'Q3', '19 new functions, and every one of bookings has a fixed search_path',
+         (select count(*) = 19 from fn f where f.name in ('svc_sum', 'svc_first', 'svc_quote_sum', 'svc_items', 'svc_tell', 'svc_left', 'svc_days', 'svc_quote_json', 'svc_ask', 'svc_quote',
             'svc_quote_book', 'svc_quote_answer', 'svc_quote_set', 'svc_lists_save', 'svc_add_event', 'svc_due_rows', 'svc_photo_who', 'svc_photo_add', 'svc_photo_off'))
          and (select bool_and(coalesce(array_to_string(f.cfg, ',') like '%search_path=%', false)) from fn f)
   union all

@@ -651,6 +651,85 @@ begin
 end;
 $fn$;
 
+create or replace function public.svc_work_set(p_key text, p_id uuid, p_action text, p jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  w public.svc_team%rowtype;
+begin
+  select * into w from public.svc_team x where x.link_key = p_key and x.active;
+  if not found then raise exception 'This work link is not right any more. Ask the shop for a new one.' using errcode = 'P0002'; end if;
+  perform public.svc_lock(w.store_slug);
+  perform public.svc_do(p_id, p_action, coalesce(p, '{}'::jsonb), split_part(w.name, ' ', 1), w.id);
+  return public.svc_work(p_key);
+end;
+$fn$;
+
+create or replace function public.svc_team_save(p_slug text, p_hashed_pin text, p_action text, p jsonb)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  w       public.svc_team%rowtype;
+  v_name  text := btrim(regexp_replace(coalesce(p ->> 'name', ''), '\s+', ' ', 'g'));
+  v_phone text := right(regexp_replace(coalesce(p ->> 'phone', ''), '\D', '', 'g'), 10);
+  v_skill jsonb;
+  v_day   date;
+  v_n     integer;
+begin
+  if not coalesce(public.verify_store_pin(p_slug, p_hashed_pin), false) then return public.dine_refused(); end if;
+  perform public.svc_lock(p_slug);
+  if p_action <> 'add' then
+    select * into w from public.svc_team x where x.id = (p ->> 'id')::uuid and x.store_slug = p_slug and x.active for update;
+    if not found then raise exception 'This person is not in your team now.' using errcode = 'P0002'; end if;
+  end if;
+  if p_action in ('add', 'set') then
+    if char_length(v_name) not between 1 and 40 then raise exception 'Write a name (up to 40 letters).' using errcode = 'P0001'; end if;
+    if v_phone <> '' and v_phone !~ '^[6-9][0-9]{9}$' then raise exception 'The mobile number needs 10 digits.' using errcode = 'P0001'; end if;
+    if jsonb_typeof(p -> 'skills') = 'array' and jsonb_array_length(p -> 'skills') > 0 then
+      select jsonb_agg(distinct left(x.value, 80)) into v_skill from jsonb_array_elements_text(p -> 'skills') x;
+    end if;
+  end if;
+  if p_action = 'add' then
+    if (select count(*) from public.svc_team x where x.store_slug = p_slug and x.active) >= 30 then
+      raise exception 'Up to 30 people. Please talk to PocketLink for more.' using errcode = 'P0001';
+    end if;
+    insert into public.svc_team (store_slug, name, job, phone, skills) values (p_slug, v_name, left(btrim(coalesce(p ->> 'job', '')), 40), v_phone, v_skill);
+  elsif p_action = 'set' then
+    update public.svc_team set name = v_name, job = left(btrim(coalesce(p ->> 'job', '')), 40), phone = v_phone, skills = v_skill where id = w.id;
+  elsif p_action = 'off' then
+    v_day := (public.svc_at(p ->> 'd', 0) at time zone 'Asia/Kolkata')::date;
+    if v_day = any (w.off_dates) then
+      update public.svc_team set off_dates = array_remove(off_dates, v_day) where id = w.id;
+    else
+      select count(*) into v_n from public.svc_bookings b where b.worker_id = w.id and b.status in ('new', 'confirmed', 'going', 'working')
+         and (b.start_at at time zone 'Asia/Kolkata')::date = v_day;
+      if v_n > 0 then raise exception '% has % that day. Move % first.', split_part(w.name, ' ', 1), case v_n when 1 then '1 job' else v_n || ' jobs' end, case v_n when 1 then 'it' else 'them' end using errcode = 'P0001'; end if;
+      update public.svc_team set off_dates = array_append(array(select o from unnest(off_dates) o where o >= (now() at time zone 'Asia/Kolkata')::date), v_day) where id = w.id;
+    end if;
+  elsif p_action = 'remove' then
+    if (select count(*) from public.svc_team x where x.store_slug = p_slug and x.active) <= 1 then
+      raise exception 'Keep at least one person: bookings need somebody to do the work.' using errcode = 'P0001';
+    end if;
+    select count(*) into v_n from public.svc_bookings b where b.worker_id = w.id and b.status in ('new', 'confirmed', 'going', 'working');
+    if v_n > 0 then raise exception '% still has %. Give % to somebody else first.', split_part(w.name, ' ', 1), case v_n when 1 then '1 job' else v_n || ' jobs' end, case v_n when 1 then 'it' else 'them' end using errcode = 'P0001'; end if;
+    update public.svc_team set active = false, link_key = replace(gen_random_uuid()::text, '-', '') where id = w.id;
+  elsif p_action = 'newlink' then
+    update public.svc_team set link_key = replace(gen_random_uuid()::text, '-', ''), seen_at = null where id = w.id;
+  else
+    raise exception 'Unknown action.' using errcode = '22023';
+  end if;
+  return public.svc_board_json(p_slug);
+end;
+$fn$;
+
 do $drop$
 declare
   f record;
@@ -658,7 +737,7 @@ begin
   for f in
     select p.oid::regprocedure as sig
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname in ('svc_sum', 'svc_quote_sum', 'svc_items', 'svc_tell', 'svc_left', 'svc_days', 'svc_quote_json', 'svc_ask', 'svc_quote', 'svc_quote_book',
+     where n.nspname = 'public' and p.proname in ('svc_sum', 'svc_first', 'svc_quote_sum', 'svc_items', 'svc_tell', 'svc_left', 'svc_days', 'svc_quote_json', 'svc_ask', 'svc_quote', 'svc_quote_book',
        'svc_quote_answer', 'svc_quote_set', 'svc_lists_save', 'svc_add_event', 'svc_due_rows', 'svc_photo_who', 'svc_photo_add', 'svc_photo_off')
   loop
     execute format('drop function %s', f.sig);

@@ -5,8 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Camera, Check, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { formatINR } from '../utils/currency';
-import { checkBookingPaid, payBooking, svcBooking, svcChange } from '../utils/bookingService';
-import { STATUS, atIndia, brandVars, clockText, dayLong, extraWaiting, firstName, mapLink, stepsOf, timeText, untilText, upiLink, waTo, whenText, workText } from '../utils/booking';
+import { checkBookingPaid, payBooking, removePhoto, svcBooking, svcChange } from '../utils/bookingService';
+import { advanceWaits, allDay, atIndia, bookWhen, brandVars, clockText, dayLong, extraWaiting, firstName, mapLink, shopPlace, stepLabel, stepsOf, timeText, untilText, upiLink, waTo, whenText, workText } from '../utils/booking';
+import { PhotoAdd, PhotoStrip } from '../components/booking/photos';
 import { Btn, Face, Field, Problem, Sheet, Spinner, Stars, Step, TimePicker } from '../components/booking/parts';
 import { cx } from '../components/booking/ui';
 
@@ -14,7 +15,12 @@ const TOKEN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function headline(b) {
   const { d, m } = atIndia(b.start);
-  const time = `${dayLong(d)}, ${timeText(m)}`;
+  const day = allDay(b);
+  const time = day ? dayLong(d) : `${dayLong(d)}, ${timeText(m)}`;
+  if (day && b.st === 'expired') return ['This date was not kept', 'The advance was not paid in time. Open your price to try again.'];
+  if (day && b.st === 'unpaid') return ['Pay to lock your date', time];
+  if (day && b.st === 'confirmed') return ['Your date is locked', time];
+  if (day && b.st === 'working' && b.shop.rules.event) return ['Setting up your event', b.worker?.name || ''];
   if (b.st === 'expired') return ['This time was not kept', 'The advance was not paid in time. Please choose a time again.'];
   if (b.st === 'cancelled') return ['Booking cancelled', b.why || (b.by === 'shop' ? 'The shop cancelled this booking.' : 'You can book again any time.')];
   if (b.st === 'unpaid') return ['Pay to lock your time', time];
@@ -30,7 +36,7 @@ export default function BookingPage() {
   const [params, setParams] = useSearchParams();
   const [b, setB] = useState(TOKEN.test(token) ? undefined : null);
   const [offline, setOffline] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(params.get('photos') === '0' ? 'Your booking is with the shop, but a photo did not go through. Please add it again below.' : '');
   const [busy, setBusy] = useState('');
   const [sheet, setSheet] = useState('');            // 'move' | 'cancel'
   const [time, setTime] = useState(null);
@@ -105,8 +111,11 @@ export default function BookingPage() {
   const extra = extraWaiting(b);
   const owe = b.st === 'done' && b.toPay > 0;
   const closed = b.st === 'cancelled' || b.st === 'expired';
-  const upi = upiLink({ upi: shop.upi, name: shop.name, amount: b.toPay, no: b.no });
-  const place = visit ? b.addr : [shop.address, shop.city].filter(Boolean).join(', ');
+  const day = allDay(b);
+  const adv = advanceWaits(b) && b.st !== 'unpaid';
+  const upi = upiLink({ upi: shop.upi, name: shop.name, amount: adv ? b.advDue : b.toPay, no: b.no });
+  const mayRemove = (p) => p.by === 'customer' && !closed && b.st !== 'done';
+  const place = b.mode === 'shop' ? shopPlace(shop.address, shop.city) : b.addr;
   const wa = (text) => waTo(shop.phone, text);
   const ids = b.lines.map((l) => l.id);
 
@@ -124,7 +133,7 @@ export default function BookingPage() {
                   {i > 0 ? <span className={cx('absolute top-[12px] h-[3px] left-0 right-1/2', at >= i ? 'bg-white' : 'bg-white/25')} /> : null}
                   {i < steps.length - 1 ? <span className={cx('absolute top-[12px] h-[3px] right-0 left-1/2', at > i ? 'bg-white' : 'bg-white/25')} /> : null}
                   <span className={cx('relative mx-auto w-7 h-7 rounded-full grid place-items-center', at >= i ? 'bg-white text-gray-900' : 'border-2 border-white/35')} style={at >= i ? undefined : { background: 'var(--deep)' }}>{at >= i ? <Check size={15} strokeWidth={3.2} /> : null}</span>
-                  <span className="block mt-1.5 text-[13px] font-semibold">{STATUS[k].label}</span>
+                  <span className="block mt-1.5 text-[13px] font-semibold">{stepLabel(k, shop.rules.event)}</span>
                 </li>
               ))}
             </ol>
@@ -136,10 +145,23 @@ export default function BookingPage() {
 
           {b.st === 'unpaid' ? (
             <div className="rounded-2xl bg-[var(--tint)] p-4">
-              <p className="text-[14.5px] text-gray-700">Advance, to keep your time</p>
+              <p className="text-[14.5px] text-gray-700">Advance, to keep your {day ? 'date' : 'time'}</p>
               <p className="text-[34px] font-extrabold leading-none mt-1">{formatINR(b.advDue)}</p>
               <Btn size="lg" className="w-full mt-4" busy={busy === 'pay'} onClick={pay}>Pay {formatINR(b.advDue)}</Btn>
-              <p className="mt-2.5 text-[14px] text-gray-700">Your time is kept until {clockText(b.hold)}. The rest is paid after the {visit ? 'work' : 'service'}.</p>
+              <p className="mt-2.5 text-[14px] text-gray-700">Your {day ? 'date' : 'time'} is kept until {clockText(b.hold)}. The rest is paid after the {visit || day ? 'work' : 'service'}.</p>
+            </div>
+          ) : null}
+
+          {adv ? (
+            <div className="rounded-2xl bg-[var(--tint)] p-4">
+              <p className="text-[14.5px] text-gray-700">Advance to pay now</p>
+              <p className="text-[34px] font-extrabold leading-none mt-1">{formatINR(b.advDue)}</p>
+              {b.advSaid ? <p className="mt-3 text-[15px]">You said you paid it. The shop will check it.</p> : shop.online ? <Btn size="lg" className="w-full mt-4" busy={busy === 'pay'} onClick={pay}>Pay {formatINR(b.advDue)}</Btn> : (
+                <div className="mt-4">
+                  {upi ? <><Btn size="lg" className="w-full" href={upi}>Pay by UPI</Btn><p className="mt-2 text-[14px] text-gray-700">On a computer, pay to <b className="select-all break-all">{shop.upi}</b></p></> : <p className="text-[15px]">The shop will tell you how to pay it.</p>}
+                  <button type="button" disabled={!!busy} onClick={() => act('saidadv', () => svcChange(token, 'saidadv'))} className="mt-1 w-full min-h-[46px] text-[15px] font-bold text-[var(--tx)]">I paid the advance</button>
+                </div>
+              )}
             </div>
           ) : null}
 
@@ -193,9 +215,9 @@ export default function BookingPage() {
 
           {!closed && b.st !== 'done' ? (
             <div className="rounded-2xl bg-[var(--tint)] p-4 space-y-2.5 text-[15.5px]">
-              <p className="flex gap-3 font-bold"><CalendarDays size={20} className="shrink-0 text-[var(--tx)]" />{dayLong(d)}, {timeText(m)} to {untilText(b.start, b.mins)}</p>
+              <p className="flex gap-3 font-bold"><CalendarDays size={20} className="shrink-0 text-[var(--tx)]" />{dayLong(d)}{day ? '' : `, ${timeText(m)} to ${untilText(b.start, b.mins)}`}</p>
               {place ? <p className="flex gap-3"><MapPin size={20} className="shrink-0 text-[var(--tx)]" /><span className="flex-1">{place}</span></p> : null}
-              {!visit && shop.address ? <a className="inline-block text-[15px] font-bold text-[var(--tx)] underline underline-offset-2 ml-8" href={mapLink(`${shop.name}, ${place}`)} target="_blank" rel="noopener noreferrer">See the way</a> : null}
+              {b.mode === 'shop' && shop.address ? <a className="inline-block text-[15px] font-bold text-[var(--tx)] underline underline-offset-2 ml-8" href={mapLink(`${shop.name}, ${place}`)} target="_blank" rel="noopener noreferrer">See the way</a> : null}
             </div>
           ) : null}
 
@@ -208,27 +230,39 @@ export default function BookingPage() {
           ) : null}
 
           <div className="space-y-2.5 text-[15.5px]">
+            {b.title ? <p className="text-[16.5px] font-extrabold">{b.title}</p> : null}
             {b.lines.map((l, i) => <div key={`l${i}`} className="flex gap-3"><span className="flex-1">{l.name}</span><b>{formatINR(l.price)}</b></div>)}
             {b.extras.filter((x) => x.ok).map((x) => <div key={x.k} className="flex gap-3"><span className="flex-1">{x.name}<span className="block text-[13.5px] text-gray-600">Extra, you said yes</span></span><b>{formatINR(x.price)}</b></div>)}
+            {b.disc > 0 ? <div className="flex text-emerald-800"><span className="flex-1">Discount</span><b>−{formatINR(b.disc)}</b></div> : null}
             <div className="flex border-t border-gray-200 pt-2.5"><span className="flex-1 font-extrabold">Total</span><b>{formatINR(b.total)}</b></div>
             {b.advPaid > 0 ? <div className="flex text-emerald-800"><span className="flex-1">Advance paid</span><b>{formatINR(b.advPaid)}</b></div> : null}
             {b.paidAt && b.total > b.advPaid ? <div className="flex text-emerald-800"><span className="flex-1">Paid {{ cash: 'in cash', upi: 'by UPI', card: 'by card', online: 'online' }[b.how]}</span><b>{formatINR(b.total - b.advPaid)}</b></div> : null}
-            {!closed && b.st !== 'done' && b.toPay > 0 ? <div className="flex text-gray-700"><span className="flex-1">Pay after the {visit ? 'work' : 'service'}</span><b>{formatINR(b.st === 'unpaid' ? b.total - b.advDue : b.toPay)}</b></div> : null}
+            {!closed && b.st !== 'done' && b.toPay > 0 ? <div className="flex text-gray-700"><span className="flex-1">Pay after the {visit || day ? 'work' : 'service'}</span><b>{formatINR(b.st === 'unpaid' || adv ? b.total - b.advDue : b.toPay)}</b></div> : null}
             {b.st === 'cancelled' && b.advPaid > 0 ? <p className="text-[14.5px] text-gray-700">{b.advBack ? `Your advance of ${formatINR(b.advPaid)} was given back.` : `The shop will talk to you about your advance of ${formatINR(b.advPaid)}.`}</p> : null}
-            <p className="text-[13.5px] text-gray-600">Booking no. {b.no}</p>
+            <p className="text-[13.5px] text-gray-600">Booking no. {b.no}{b.quote ? <>. <a className="font-bold underline underline-offset-2" href={`/quote/${b.quote}`}>See the price you said yes to</a></> : null}</p>
           </div>
 
+          {b.photos?.length || b.canPhoto ? (
+            <div>
+              <p className="text-[15.5px] font-extrabold mb-2.5">Photos</p>
+              <PhotoStrip photos={b.photos} names vars={vars} canRemove={mayRemove} onRemove={(p) => act('photo', async () => { await removePhoto({ by: 'booking', key: token }, p.u); return svcBooking(token); })} />
+              {b.canPhoto ? <PhotoAdd who={{ by: 'booking', key: token }} kind="problem" onDone={load} onError={setError} className={cx('w-full min-h-[48px] rounded-2xl border-2 border-dashed border-gray-300 text-[15px] font-bold text-gray-700 inline-flex items-center justify-center gap-2', b.photos?.length && 'mt-3')}><Camera size={18} />Add a photo</PhotoAdd> : null}
+            </div>
+          ) : null}
+
           {b.canChange ? (
-            <div className="flex gap-2.5">
-              <Btn kind="line" className="flex-1" onClick={() => { setTime(null); setError(''); setSheet('move'); }}>Change time</Btn>
-              <Btn kind="red" className="flex-1" onClick={() => { setError(''); setSheet('cancel'); }}>Cancel booking</Btn>
+            <div>
+              <div className="flex gap-2.5">
+                {b.canMove ? <Btn kind="line" className="flex-1" onClick={() => { setTime(null); setError(''); setSheet('move'); }}>Change time</Btn> : null}
+                <Btn kind="red" className="flex-1" onClick={() => { setError(''); setSheet('cancel'); }}>Cancel booking</Btn>
+              </div>
+              {b.canMove ? null : <p className="mt-2 text-[14px] text-gray-700">For another date, please ask the shop.</p>}
             </div>
           ) : ['new', 'confirmed'].includes(b.st) ? <p className="text-[14.5px] text-gray-700">To change or cancel now, please call the shop.</p> : null}
-          {closed || (b.st === 'done' && !b.toPay) ? <Btn kind="soft" className="w-full" href={`/${shop.slug}`}>Book again</Btn> : null}
+          {closed || (b.st === 'done' && !b.toPay) ? <Btn kind="soft" className="w-full" href={day && b.st === 'expired' && b.quote ? `/quote/${b.quote}` : `/${shop.slug}${b.lines[0]?.id ? `?again=${encodeURIComponent(b.lines[0].id)}` : ''}`}>{!day ? 'Book again' : b.st === 'expired' && b.quote ? 'Open your price' : 'Ask for a price again'}</Btn> : null}
           {shop.phone && !closed ? (
             <div className="flex gap-2.5">
-              <Btn kind="line" size="sm" icon={MessageCircle} className="flex-1" href={wa(`Hello ${shop.name}, about my booking no. ${b.no} (${workText(b)}, ${whenText(b.start)}): `)}>Ask the shop</Btn>
-              {b.st !== 'done' ? <Btn kind="line" size="sm" icon={Camera} className="flex-1" href={wa(`Hello ${shop.name}, here is a photo for my booking no. ${b.no} (${workText(b)}).`)}>Send a photo</Btn> : null}
+              <Btn kind="line" size="sm" icon={MessageCircle} className="flex-1" href={wa(`Hello ${shop.name}, about my booking no. ${b.no} (${workText(b)}, ${bookWhen(b)}): `)}>Ask the shop</Btn>
             </div>
           ) : null}
         </div>
@@ -245,7 +279,7 @@ export default function BookingPage() {
       {sheet === 'cancel' ? (
         <Sheet title="Cancel this booking?" vars={vars} onClose={() => setSheet('')}
           foot={<><Btn kind="line" className="flex-1" onClick={() => setSheet('')}>Keep it</Btn><Btn kind="red" className="flex-1" busy={busy === 'cancel'} onClick={async () => { await act('cancel', () => svcChange(token, 'cancel', { why })); setSheet(''); }}>Yes, cancel</Btn></>}>
-          <p className="text-[15.5px]">{workText(b)}, {whenText(b.start)}</p>
+          <p className="text-[15.5px]">{workText(b)}, {bookWhen(b)}</p>
           {b.advPaid > 0 ? <p className="mt-2 text-[15px] text-gray-700">You paid {formatINR(b.advPaid)} in advance. The shop decides about giving it back.</p> : null}
           <Field className="mt-4" id="bk-why" label="Why? (optional)" area maxLength={120} value={why} onChange={(e) => setWhy(e.target.value)} />
         </Sheet>

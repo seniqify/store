@@ -3,7 +3,7 @@
 // again (months until it is due again). Everything else on a service is kept.
 import { useRef, useState } from 'react';
 import { Camera, ImagePlus, Plus, Trash2 } from 'lucide-react';
-import { PRICE_KINDS, canDo, durText, firstName, isShown, priceKind, priceText, serviceMins, skillsAfter } from '../../../utils/booking';
+import { PRICE_KINDS, asksPrice, canDo, durText, firstName, isShown, priceKind, priceText, serviceMins, skillsAfter } from '../../../utils/booking';
 import { canAddProduct, effectivePlan } from '../../../utils/planLimits';
 import { PRODUCT_MAX_DIM, compressImageFile } from '../../../utils/imageCompress';
 import { Btn, Card, Field, Pill, Problem, Sheet, Switch } from '../../booking/parts';
@@ -16,7 +16,7 @@ const AGAIN = [[0, 'Never'], [1, '1 month'], [3, '3 months'], [6, '6 months'], [
 const Label = ({ children }) => <p className="text-[13.5px] font-bold text-gray-800 mb-1.5">{children}</p>;
 
 export default function ServicesTab() {
-  const { services, board, onSaveWith, saveStatus, saveError, locked, config, say, seed } = useBook();
+  const { services, board, onSaveWith, saveStatus, saveError, locked, config, say, seed, rules, quoting, parts } = useBook();
   const [edit, setEdit] = useState(null);
   const [q, setQ] = useState('');
   const [seen, setSeen] = useState(null);
@@ -29,7 +29,7 @@ export default function ServicesTab() {
   return (
     <div>
       <Heading title={services.length === 1 ? '1 service' : `${services.length} services`} sub="This is your price list. It shows on your page.">
-        <Btn icon={Plus} disabled={locked || !room} onClick={() => setEdit({ name: '', description: '', price: '', mins: 60, pk: 'f', again: 0, image: '', category: '', inStock: true })}>Add service</Btn>
+        <Btn icon={Plus} disabled={locked || !room} onClick={() => setEdit({ name: '', description: '', price: '', mins: 60, pk: quoting ? 's' : 'f', again: 0, image: '', category: '', inStock: true })}>Add service</Btn>
       </Heading>
       {locked ? <p className="mt-3 text-[14.5px] text-amber-900 bg-amber-50 rounded-xl px-4 py-3">Your plan has ended. Renew it to change your services.</p> : !room ? <p className="mt-3 text-[14.5px] text-amber-900 bg-amber-50 rounded-xl px-4 py-3">Your plan has no room for more services.</p> : null}
       {saveStatus === 'error' ? <div className="mt-3"><Problem>{saveError}</Problem></div> : null}
@@ -37,15 +37,16 @@ export default function ServicesTab() {
       <ul className="mt-4 grid gap-3 lg:grid-cols-2">
         {list.map((s) => {
           const who = team.filter((w) => canDo(w, [String(s.id)]));
-          const nobody = isShown(s) && priceKind(s) !== 'q' && team.length > 0 && !who.length;
+          const asks = asksPrice(s, rules.mode);
+          const nobody = isShown(s) && (quoting || !asks) && team.length > 0 && !who.length;
           return (
             <li key={s.id}>
               <Card className={cx('p-3.5 flex gap-3.5', !isShown(s) && 'opacity-60')}>
                 {s.image ? <img src={s.image} alt="" loading="lazy" className="w-[84px] h-[84px] rounded-xl object-cover shrink-0" /> : <span className="w-[84px] h-[84px] rounded-xl bg-gray-100 grid place-items-center text-gray-500 shrink-0"><Camera size={22} /></span>}
                 <div className="flex-1 min-w-0 flex flex-col">
                   <div className="flex"><p className="flex-1 text-[15.5px] font-bold leading-snug pt-1">{s.name}</p><div className="-mt-1.5 -mr-1"><Switch on={isShown(s)} disabled={locked} label={`Show ${s.name} on the page`} onClick={() => save(services.map((x) => (x.id === s.id ? { ...x, inStock: !isShown(s) } : x)), isShown(s) ? 'Hidden from your page.' : 'Shown on your page.')} /></div></div>
-                  <p className="text-[14px] text-gray-800"><b>{priceText(s)}</b>{priceKind(s) === 'q' ? '' : `, ${durText(serviceMins(s))}`}</p>
-                  <div className="mt-auto flex items-center"><p className={cx('flex-1 text-[13.5px]', nobody ? 'font-bold text-amber-800' : 'text-gray-600 truncate')}>{priceKind(s) === 'q' ? 'Comes under Price requests' : !team.length ? '' : nobody ? 'Nobody does it, so it cannot be booked' : who.length === team.length ? 'Everyone does it' : who.map((w) => firstName(w.name)).join(', ')}</p>
+                  <p className="text-[14px] text-gray-800"><b>{priceText(s)}</b>{asks ? '' : `, ${durText(serviceMins(s))}`}</p>
+                  <div className="mt-auto flex items-center"><p className={cx('flex-1 text-[13.5px]', nobody ? 'font-bold text-amber-800' : 'text-gray-600 truncate')}>{asks && !quoting ? (parts.quotes ? 'Customers ask, you send the price' : 'Comes under Price requests') : !team.length ? '' : nobody ? `Nobody does it, so it cannot be ${quoting ? 'given a date' : 'booked'}` : who.length === team.length ? 'Everyone does it' : who.map((w) => firstName(w.name)).join(', ')}</p>
                     <button type="button" disabled={locked} onClick={() => setEdit({ ...s, pk: priceKind(s), mins: serviceMins(s), again: Number(s.again) || 0, price: s.price ?? '' })} className="min-h-[36px] pl-3 text-[14px] font-bold text-[var(--tx)] disabled:opacity-50">Edit</button></div>
                 </div>
               </Card>
@@ -53,14 +54,14 @@ export default function ServicesTab() {
           );
         })}
       </ul>
-      {services.length ? null : <div className="mt-4"><Empty>No services yet. Add what you do, the price and the time it takes.</Empty></div>}
+      {services.length ? null : <div className="mt-4"><Empty>{quoting ? 'No services yet. Add what you do and where the price starts.' : 'No services yet. Add what you do, the price and the time it takes.'}</Empty></div>}
       {edit ? <ServiceSheet first={edit} team={team} onClose={() => setEdit(null)} onSave={save} /> : null}
     </div>
   );
 }
 
 function ServiceSheet({ first, team, onClose, onSave }) {
-  const { services, config, vars, book } = useBook();
+  const { services, config, vars, book, quoting, parts } = useBook();
   const [v, setV] = useState(first);
   // A new service gets its id now, so the team can be told who does it.
   const [id] = useState(() => (first.id != null ? first.id : `s${Date.now().toString(36)}`));
@@ -72,7 +73,9 @@ function ServiceSheet({ first, team, onClose, onSave }) {
   const file = useRef(null);
   const set = (k, val) => setV((x) => ({ ...x, [k]: val }));
   const cats = (config.categories || []).filter((c) => c.id !== 'all');
-  const need = v.pk !== 'q';
+  const need = v.pk !== 'q';                           // a price is told on the page
+  const timed = need && !quoting;                      // a time is booked for it
+  const kinds = quoting ? PRICE_KINDS.filter(([k]) => ['s', 'q', v.pk].includes(k)) : PRICE_KINDS;
   const ok = v.name.trim().length > 1 && (!need || Number(v.price) > 0);
   const photo = async (f) => { if (!f) return; try { set('image', await compressImageFile(f, { maxDim: PRODUCT_MAX_DIM })); } catch { setError('This photo could not be opened. Try another one.'); } };
   async function save() {
@@ -83,7 +86,7 @@ function ServiceSheet({ first, team, onClose, onSave }) {
     try {
       if (!await onSave(next, `${s.name} saved. Your page is updated.`)) throw new Error('This could not be saved. Check your internet and try again.');
       // Only the people for whom it changed.
-      if (need) for (const w of team) {
+      if (need || quoting) for (const w of team) {
         const on = who.has(w.id); const was = canDo(w, [String(id)]);
         if (on !== was) await book.team('set', { id: w.id, name: w.name, job: w.job, phone: w.phone, skills: keep(skillsAfter(w, id, on, ids)) });
       }
@@ -101,13 +104,13 @@ function ServiceSheet({ first, team, onClose, onSave }) {
         </div>
         <Field id="s-t" label="Name" maxLength={80} value={v.name} onChange={(e) => set('name', e.target.value)} />
         <Field id="s-d" label="One line about it" area maxLength={300} value={v.description || ''} onChange={(e) => set('description', e.target.value)} />
-        <div><Label>How is the price?</Label><div className="flex flex-wrap gap-2">{PRICE_KINDS.map(([k, t]) => <Pill key={k} on={v.pk === k} onClick={() => set('pk', k)}>{t}</Pill>)}</div>
-          {v.pk === 'q' ? <p className="mt-2 text-[14px] text-gray-700">Customers send a request. You tell them the price on WhatsApp.</p> : v.pk === 'v' ? <p className="mt-2 text-[14px] text-gray-700">You take this for coming and checking. The work itself is added as extra, after their yes.</p> : null}</div>
+        <div><Label>How is the price?</Label><div className="flex flex-wrap gap-2">{kinds.map(([k, t]) => <Pill key={k} on={v.pk === k} onClick={() => set('pk', k)}>{t}</Pill>)}</div>
+          {v.pk === 'q' ? <p className="mt-2 text-[14px] text-gray-700">{parts.quotes ? 'Customers send a request. You send the price from Quotes.' : 'Customers send a request. You tell them the price on WhatsApp.'}</p> : quoting ? <p className="mt-2 text-[14px] text-gray-700">Shown as “From”. The real price is in your quote.</p> : v.pk === 'v' ? <p className="mt-2 text-[14px] text-gray-700">You take this for coming and checking. The work itself is added as extra, after their yes.</p> : null}</div>
         {need ? <Field id="s-p" label={v.pk === 'v' ? 'Visit charge in ₹' : 'Price in ₹'} inputMode="numeric" value={v.price} onChange={(e) => set('price', e.target.value.replace(/\D/g, '').slice(0, 7))} /> : null}
-        {need ? <div><Label>Time it takes</Label><div className="flex flex-wrap gap-2">{[...new Set([...TIMES, serviceMins(first)])].sort((a, b) => a - b).map((m) => <Pill key={m} on={v.mins === m} onClick={() => set('mins', m)}>{durText(m)}</Pill>)}</div></div> : null}
-        {need && pickWho ? <div><Label>Who can do it?</Label><div className="flex flex-wrap gap-2">{team.map((w) => <Pill key={w.id} on={who.has(w.id)} onClick={() => setWho((s) => { const n = new Set(s); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; })}>{firstName(w.name)}</Pill>)}</div>{who.size ? null : <p className="mt-2 text-[14px] text-amber-800">Choose somebody, or customers cannot book it.</p>}</div> : null}
+        {timed ? <div><Label>Time it takes</Label><div className="flex flex-wrap gap-2">{[...new Set([...TIMES, serviceMins(first)])].sort((a, b) => a - b).map((m) => <Pill key={m} on={v.mins === m} onClick={() => set('mins', m)}>{durText(m)}</Pill>)}</div></div> : null}
+        {(need || quoting) && pickWho ? <div><Label>Who can do it?</Label><div className="flex flex-wrap gap-2">{team.map((w) => <Pill key={w.id} on={who.has(w.id)} onClick={() => setWho((s) => { const n = new Set(s); if (n.has(w.id)) n.delete(w.id); else n.add(w.id); return n; })}>{firstName(w.name)}</Pill>)}</div>{who.size ? null : <p className="mt-2 text-[14px] text-amber-800">Choose somebody, or customers cannot book it.</p>}</div> : null}
         {cats.length ? <div><Label>Group on your page</Label><div className="flex flex-wrap gap-2">{cats.map((c) => <Pill key={c.id} on={v.category === c.id} onClick={() => set('category', v.category === c.id ? '' : c.id)}>{c.label}</Pill>)}</div></div> : null}
-        {need ? <div><Label>Needed again after</Label><div className="flex flex-wrap gap-2">{AGAIN.map(([m, t]) => <Pill key={m} on={v.again === m} onClick={() => set('again', m)}>{t}</Pill>)}</div><p className="mt-2 text-[14px] text-gray-700">When it is time, the customer shows in Customers, ready for a reminder.</p></div> : null}
+        {(quoting || need) && parts.back ? <div><Label>Needed again after</Label><div className="flex flex-wrap gap-2">{AGAIN.map(([m, t]) => <Pill key={m} on={v.again === m} onClick={() => set('again', m)}>{t}</Pill>)}</div><p className="mt-2 text-[14px] text-gray-700">When it is time, the customer shows in Customers, ready for a reminder.</p></div> : null}
         {first.id != null ? (ask
           ? <div className="rounded-2xl bg-red-50 p-4"><p className="text-[15px] text-red-900">Delete {first.name}? Old bookings keep it.</p><div className="mt-3 flex gap-2.5"><Btn kind="line" size="sm" onClick={() => setAsk(false)}>Keep it</Btn><Btn kind="red" size="sm" onClick={() => { onSave(services.filter((x) => x.id !== first.id), `${first.name} deleted.`); onClose(); }}>Yes, delete</Btn></div></div>
           : <Btn kind="plain" size="sm" icon={Trash2} className="text-red-700" onClick={() => setAsk(true)}>Delete this service</Btn>) : null}

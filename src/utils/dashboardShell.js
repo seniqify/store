@@ -6,7 +6,7 @@ import { pinColors } from './pinGate.js';
 
 /** Side-menu groups. Only tabs the shop actually has are shown. */
 export const NAV_GROUPS = [
-  { title: 'Run',        keys: ['home', 'tables', 'bookings', 'calendar', 'orders', 'payments', 'products', 'team', 'delivery'] },
+  { title: 'Run',        keys: ['home', 'tables', 'bookings', 'calendar', 'quotes', 'orders', 'payments', 'products', 'team', 'delivery'] },
   { title: 'Grow',       keys: ['whatsapp', 'customers', 'reviews', 'offers', 'ads', 'abandoned'] },
   { title: 'Understand', keys: ['analytics', 'insights', 'assistant'] },
   { title: 'Set up',     keys: ['setup', 'rules', 'settings'] },
@@ -83,8 +83,9 @@ const SECTION_WORDS = {
   products: ['stock', 'price', 'menu', 'item', 'category'],
   bookings: ['appointment', 'visit', 'job'],
   calendar: ['time', 'slot', 'break', 'holiday'],
+  quotes: ['price', 'estimate', 'quotation', 'enquiry'],
   team: ['staff', 'worker', 'technician', 'day off'],
-  rules: ['booking', 'appointment', 'hours', 'advance', 'calendar'],
+  rules: ['booking', 'appointment', 'hours', 'advance', 'calendar', 'photos', 'areas', 'questions'],
 };
 
 /**
@@ -144,13 +145,22 @@ const BOOKING_SUBTITLES = {
   team: 'Days off, work lists and who does what',
   customers: 'Who is due again, and everyone who came',
   reviews: 'What customers say about your work',
+  quotes: 'Requests, prices sent, and who said yes',
+  whatsapp: 'Messages that go by themselves, and your Coins',
+};
+const QUOTE_SUBTITLES = {
+  bookings: 'Every date you have taken, and what to do next',
+  calendar: 'Which dates are taken, asked for and free',
+  payments: 'Advances, what came in, and what is left to collect',
+  products: 'What you do, as customers see it',
 };
 
 /** The grey line under a section's name in the computer's top bar. */
-export function sectionSubtitle(key, { isService = false, isRestaurant = false, ownWhatsApp = false, booking = false, now = Date.now() } = {}) {
+export function sectionSubtitle(key, { isService = false, isRestaurant = false, ownWhatsApp = false, booking = false, quoting = false, now = Date.now() } = {}) {
   if (key === 'home') return todayLine(now);
   if (key === 'whatsapp' && ownWhatsApp) return 'Chats, campaigns and automatic messages';
   if (isRestaurant && FOOD_SUBTITLES[key]) return FOOD_SUBTITLES[key];
+  if (booking && quoting && QUOTE_SUBTITLES[key]) return QUOTE_SUBTITLES[key];
   if (booking && BOOKING_SUBTITLES[key]) return BOOKING_SUBTITLES[key];
   if (key === 'rules') return 'How customers book, and when';
   if (key === 'orders' && isService) return 'Reply to every enquiry';

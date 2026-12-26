@@ -24,7 +24,7 @@ test('the menu puts bookings, calendar and team in the daily group', () => {
 });
 
 test('bookings, calendar and team only when the shop takes bookings; the choice for every service shop', () => {
-  assert.match(manage, /\.\.\.\(booking \? \[\{ key: 'bookings'[^\n]+key: 'calendar'[^\n]+key: 'team'/);
+  assert.match(manage, /\.\.\.\(booking \? \[\s+\{ key: 'bookings'[^\n]+\s+\.\.\.\(bookParts\.calendar \? \[\{ key: 'calendar'[^\n]+\s+\.\.\.\(bookParts\.quotes \? \[\{ key: 'quotes'[^\n]+\s+\.\.\.\(bookParts\.team \? \[\{ key: 'team'/);
   assert.match(manage, /\.\.\.\(isService \? \[\{ key: 'rules', label: booking \? 'Booking rules' : 'Take bookings'/);
   assert.match(manage, /enabled: pinVerified && booking,/);
   // Coupons work in a cart, and a booking has none.
@@ -55,7 +55,7 @@ test('a paid booking counts in Stats but is not a price request', () => {
 });
 
 test('a paused shop can still finish the bookings it has', () => {
-  for (const k of ['orders', 'delivery', 'payments', 'bookings', 'calendar']) assert.ok(PAUSED_OPEN_TABS.includes(k), k);
+  for (const k of ['orders', 'delivery', 'payments', 'bookings', 'calendar', 'quotes']) assert.ok(PAUSED_OPEN_TABS.includes(k), k);
 });
 
 test('a new service starts with everybody ticked, and Save is never stuck without a reason', () => {

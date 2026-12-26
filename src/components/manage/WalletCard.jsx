@@ -42,7 +42,7 @@ const SETTLED = { tone: 'ok', text: 'Your payment came through — the Coins are
  * card when tapped — used where sending is the main job (Abandoned, Customers).
  * `version`: bump it to re-read the balance after the parent sent messages.
  */
-export default function WalletCard({ slug, pin, themeColor = '#0d9488', storeName = '', waPhone = '', compact = false, version = 0 }) {
+export default function WalletCard({ slug, pin, themeColor = '#0d9488', storeName = '', waPhone = '', compact = false, version = 0, rates = 'Shipping update = 1 Coin · Cart reminder or offer = 3 Coins' }) {
   const [wallet, setWallet] = useState(null);     // null = loading; else { ok, data }
   const [buying, setBuying] = useState(0);        // the pack being bought
   const [notice, setNotice] = useState(null);     // { tone, text }
@@ -174,7 +174,7 @@ export default function WalletCard({ slug, pin, themeColor = '#0d9488', storeNam
             )}
           </div>
         </div>
-        <p className="text-xs text-white/70 mt-3">Shipping update = 1 Coin · Cart reminder or offer = 3 Coins</p>
+        <p className="text-xs text-white/70 mt-3">{rates}</p>
       </div>
       <div className="p-4 pt-1">
 

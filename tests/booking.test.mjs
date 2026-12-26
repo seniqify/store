@@ -8,7 +8,8 @@ const cfg = (booking, over = {}) => ({ businessType: 'service', booking, ...over
 
 test('bookings are off until a service shop chooses a way', () => {
   assert.equal(B.bookingMode(cfg(undefined)), '');
-  assert.equal(B.bookingMode(cfg({ mode: 'quote' })), '');
+  assert.equal(B.bookingMode(cfg({ mode: 'quote' })), 'quote');
+  assert.equal(B.bookingMode(cfg({ mode: 'other' })), '');
   assert.equal(B.bookingMode(cfg({ mode: 'visit' }, { businessType: 'product' })), '');
   assert.equal(B.bookingMode(cfg({ mode: 'shop' })), 'shop');
 });

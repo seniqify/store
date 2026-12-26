@@ -265,7 +265,7 @@ test('trade pages: each has its own words, and links to a sample shop that exist
 });
 
 test('demo shops: left out of the sitemap and the visit total, real shops kept', async () => {
-  assert.deepEqual([...DEMO_SHOP_SLUGS], ['swad-demo', 'kirana-demo', 'jewellery-demo', 'electronics-demo', 'footwear-demo', 'textiles-demo', 'homeservice-demo', 'salon-demo']);
+  assert.deepEqual([...DEMO_SHOP_SLUGS], ['swad-demo', 'kirana-demo', 'jewellery-demo', 'electronics-demo', 'footwear-demo', 'textiles-demo', 'homeservice-demo', 'salon-demo', 'decorator-demo']);
   assert.ok(isDemoShop('footwear-demo') && !isDemoShop('showme') && !isDemoShop('kirana') && !isDemoShop(undefined));
   const out = {};
   const res = { setHeader() {}, status(c) { out.status = c; return this; }, send(b) { out.body = b; }, end(b) { out.body = b ?? out.body; } };

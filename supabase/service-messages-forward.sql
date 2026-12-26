@@ -175,7 +175,7 @@ begin
   end if;
   if tg_op = 'UPDATE' and new.status = 'going' and old.status <> 'going' then
     v_new := public.svc_msg_queue(new.store_slug, 'going', 'b:' || new.id || ':going', new.phone, new.id, null,
-      jsonb_build_object('1', v_who, '2', public.svc_msg_text(coalesce((select split_part(w.name, ' ', 1) from public.svc_team w where w.id = new.worker_id), ''), 30), '3', v_shop,
+      jsonb_build_object('1', v_who, '2', public.svc_msg_text(coalesce((select public.svc_first(w.name) from public.svc_team w where w.id = new.worker_id), ''), 30), '3', v_shop,
                          '4', to_char(new.start_at at time zone 'Asia/Kolkata', 'FMHH12:MI am'), '5', v_link)) or v_new;
   end if;
   if tg_op = 'UPDATE' and new.extras <> old.extras then

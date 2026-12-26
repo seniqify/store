@@ -34,7 +34,7 @@ declare
 begin
   for f in
     select * from (values
-      ('public.svc_rules(jsonb)',                                                        '40ec5e1343d0dcf244b0f3a78615536d', '4894e16fcd377553f1a0d5808b95aebe'),
+      ('public.svc_rules(jsonb)',                                                        '40ec5e1343d0dcf244b0f3a78615536d', 'f94b92e959661017d7776ea452127413'),
       ('public.svc_grid(text,jsonb,text[],integer,uuid,date,integer,uuid)',              'ba38983f565a63730c9a3ab77abcfd3c', '29998f065ffb5b3b0b02182f84db0f16'),
       ('public.svc_json(svc_bookings,text)',                                             '3f724b8a0eadd093b8453f3808994a98', 'f10d392987b5981ce7eb7aa31965b6e0'),
       ('public.svc_what(svc_bookings)',                                                  'f638a1b0255a3ff9d897be8571a1f98a', '4164f5406c07006c4c4a8e5011985479'),
@@ -43,13 +43,15 @@ begin
       ('public.svc_book(text,jsonb)',                                                    '6fae8e1d5044058cfbedcca73afb6c52', 'f5390e7b4dc3954395f5ab51239d926a'),
       ('public.svc_booking(uuid)',                                                       '59208fedb16a9ba57f44d83fa1310a0e', '8901c44a7cc80119bc1cf61defd74566'),
       ('public.svc_change(uuid,text,jsonb)',                                             '4d6d244f5a8b6f2939062fcf9abc503e', 'ce0ec8083e0cf017263ad9211d7e8b2e'),
-      ('public.svc_do(uuid,text,jsonb,text,uuid)',                                       '8680c5d9f89e67707f8c2247a2880f09', 'd05031cf0af59d3b56df1727c2734259'),
-      ('public.svc_board_json(text)',                                                    '8e45739f1a844ee693aa41ebd5b06cd4', '38df7b82794fea400f91fd5329583324'),
+      ('public.svc_do(uuid,text,jsonb,text,uuid)',                                       '8680c5d9f89e67707f8c2247a2880f09', '8281b9c2271e6e8f18cb6f61778e5a2e'),
+      ('public.svc_board_json(text)',                                                    '8e45739f1a844ee693aa41ebd5b06cd4', '9d320cd388a8a6768270b52fe3d33890'),
       ('public.svc_alerts(text,text)',                                                   '1cf0555e58cd82bf4e4a94c1d0430983', '97b3971ca8fd7f3dd9ff7f3d68c43f76'),
       ('public.svc_due(text,text)',                                                      '9d242ab0ab5f00be3c7992ee1cd372cf', 'ac3b0c129cef791512e87dac0fcb79e9'),
       ('public.svc_work(text)',                                                          'a01cd3c469193a88532f84530b472ef0', '16c5795baf68672dfa32edd678f85ba1'),
       ('public.svc_pay_info(uuid)',                                                      '8b8380ec00cdc665729ef618d7f9d1d9', 'edc412cb9638539c56ec53171989532d'),
-      ('public.svc_paid_online(uuid,text,numeric,text)',                                 'eeb4e145275d5c249711f5a26ecd160f', '15a4267980b547c65e84c495a797cff3')
+      ('public.svc_paid_online(uuid,text,numeric,text)',                                 'eeb4e145275d5c249711f5a26ecd160f', '15a4267980b547c65e84c495a797cff3'),
+      ('public.svc_work_set(text,uuid,text,jsonb)',                                      '26858f969a1c525324cd063cd99e8af2', 'c87aefee6d6239fa9d469c998a945f8a'),
+      ('public.svc_team_save(text,text,text,jsonb)',                                     'fadfc3a33e26746e9de4968624c5c0ea', '86544a90f939721c247963770f45dd25')
     ) v(sig, old_md5, new_md5)
   loop
     select md5(replace(p.prosrc, chr(13), '')) into v_md5 from pg_proc p where p.oid = to_regprocedure(f.sig);
@@ -150,6 +152,11 @@ create or replace function public.svc_sum(b public.svc_bookings)
 returns numeric language sql immutable set search_path = public, pg_temp
 as $fn$ select greatest(0, public.svc_total(b.lines, b.extras) - b.disc); $fn$;
 
+-- "Sandeep More" -> "Sandeep", but "Ganesh's team" stays whole.
+create or replace function public.svc_first(p text)
+returns text language sql immutable set search_path = public, pg_temp
+as $fn$ select case when btrim(p) ~* '\yteam$' then btrim(p) else split_part(btrim(p), ' ', 1) end; $fn$;
+
 create or replace function public.svc_quote_sum(q public.svc_quotes)
 returns numeric language sql immutable set search_path = public, pg_temp
 as $fn$ select greatest(0, coalesce((select sum((x.value ->> 'price')::numeric) from jsonb_array_elements(q.items) x), 0) - q.disc); $fn$;
@@ -219,7 +226,8 @@ begin
     'auto', coalesce(b -> 'auto' = 'true'::jsonb, false),
     'change', public.svc_int(b, 'change', 0, 72, 3),
     'ahead', case when v_mode = 'quote' then public.svc_int(b, 'ahead', 30, 365, 180) else public.svc_int(b, 'ahead', 1, 60, 30) end,
-    'valid', public.svc_int(b, 'valid', 1, 60, 7));
+    'valid', public.svc_int(b, 'valid', 1, 60, 7),
+    'event', coalesce(v_mode = 'quote' and b ->> 'kind' is distinct from 'work', false));
 end;
 $fn$;
 
@@ -401,7 +409,7 @@ as $fn$
            'st', case when q.status = 'yes' and b.status = 'cancelled' then 'off'
                       when q.status = 'sent' and b.status = 'unpaid' and b.hold_until > now() then 'paying'
                       when q.status = 'sent' and q.valid_until < now() then 'late' else q.status end,
-           'booking', case when b.id is not null and (b.status <> 'unpaid' or b.hold_until > now()) then b.token end, 'at', q.created_at, 'sentAt', q.sent_at, 'validUntil', q.valid_until)
+           'booking', case when b.id is not null and (b.status <> 'unpaid' or b.hold_until > now()) then b.token end, 'hold', case when b.status = 'unpaid' and b.hold_until > now() then b.hold_until end, 'at', q.created_at, 'sentAt', q.sent_at, 'validUntil', q.valid_until)
       || case when p_for = 'shop' or q.status <> 'ask' then jsonb_build_object('items', q.items, 'disc', q.disc, 'adv', q.adv, 'total', public.svc_quote_sum(q)) else '{}'::jsonb end
       || case when p_for = 'shop' then jsonb_build_object('id', q.id, 'token', q.token, 'src', q.src, 'why', q.why, 'seenAt', q.seen_at, 'nudgedAt', q.nudged_at, 'waAt', q.wa_at, 'bookingId', b.id,
                 'news', case when q.cust_at is not null and (q.shop_seen_at is null or q.shop_seen_at < q.cust_at) then q.cust_what end) else '{}'::jsonb end
@@ -486,8 +494,9 @@ begin
 end;
 $fn$;
 
--- The customer opens the page of their request.
-create or replace function public.svc_quote(p_token uuid)
+-- The customer opens the page of their request. p_peek: the shop's page only
+-- asks how far it is, which does not count as having read the price.
+create or replace function public.svc_quote(p_token uuid, p_peek boolean default false)
 returns jsonb
 language plpgsql
 volatile
@@ -502,7 +511,7 @@ begin
   if not found then return null; end if;
   select s.config into v_cfg from public.stores s where s.slug = q.store_slug;
   if coalesce(v_cfg ->> 'adminStatus', '') = 'deleted' then return null; end if;
-  if q.status = 'sent' and q.seen_at is null then
+  if q.status = 'sent' and q.seen_at is null and not coalesce(p_peek, false) then
     update public.svc_quotes set seen_at = now() where id = q.id returning * into q;
   end if;
   return public.svc_quote_json(q, 'customer') || jsonb_build_object('shop', public.svc_shop_json(q.store_slug));
@@ -911,7 +920,7 @@ begin
   elsif p_action = 'start' then
     if b.status not in ('confirmed', 'going') then raise exception 'This booking is not waiting to start.' using errcode = 'P0001'; end if;
     update public.svc_bookings set status = 'working', started_at = now() where id = b.id;
-    v_what := case when b.mode = 'quote' then 'Setting up started' else 'Work started' end;
+    v_what := 'Work started';
   elsif p_action = 'extra' then
     if b.status not in ('confirmed', 'going', 'working') then raise exception 'Extra work can be added only while the job is on.' using errcode = 'P0001'; end if;
     v_name := btrim(regexp_replace(coalesce(p ->> 'name', ''), '\s+', ' ', 'g'));
@@ -1035,7 +1044,8 @@ as $fn$
         select * from public.svc_quotes x where x.store_slug = p_slug and (x.status in ('ask', 'sent') or x.created_at > now() - interval '120 days')
          order by x.created_at desc limit 500) q),
     'picks', coalesce((select l.picks from public.svc_lists l where l.store_slug = p_slug), '[]'::jsonb),
-    'extras', coalesce((select l.extras from public.svc_lists l where l.store_slug = p_slug), '[]'::jsonb));
+    'extras', coalesce((select l.extras from public.svc_lists l where l.store_slug = p_slug), '[]'::jsonb),
+    'leads', exists (select 1 from public.orders o where o.store_slug = p_slug));
 $fn$;
 
 create or replace function public.svc_alerts(p_slug text, p_hashed_pin text)
@@ -1291,6 +1301,85 @@ begin
 end;
 $fn$;
 
+create or replace function public.svc_work_set(p_key text, p_id uuid, p_action text, p jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  w public.svc_team%rowtype;
+begin
+  select * into w from public.svc_team x where x.link_key = p_key and x.active;
+  if not found then raise exception 'This work link is not right any more. Ask the shop for a new one.' using errcode = 'P0002'; end if;
+  perform public.svc_lock(w.store_slug);
+  perform public.svc_do(p_id, p_action, coalesce(p, '{}'::jsonb), public.svc_first(w.name), w.id);
+  return public.svc_work(p_key);
+end;
+$fn$;
+
+create or replace function public.svc_team_save(p_slug text, p_hashed_pin text, p_action text, p jsonb)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  w       public.svc_team%rowtype;
+  v_name  text := btrim(regexp_replace(coalesce(p ->> 'name', ''), '\s+', ' ', 'g'));
+  v_phone text := right(regexp_replace(coalesce(p ->> 'phone', ''), '\D', '', 'g'), 10);
+  v_skill jsonb;
+  v_day   date;
+  v_n     integer;
+begin
+  if not coalesce(public.verify_store_pin(p_slug, p_hashed_pin), false) then return public.dine_refused(); end if;
+  perform public.svc_lock(p_slug);
+  if p_action <> 'add' then
+    select * into w from public.svc_team x where x.id = (p ->> 'id')::uuid and x.store_slug = p_slug and x.active for update;
+    if not found then raise exception 'This person is not in your team now.' using errcode = 'P0002'; end if;
+  end if;
+  if p_action in ('add', 'set') then
+    if char_length(v_name) not between 1 and 40 then raise exception 'Write a name (up to 40 letters).' using errcode = 'P0001'; end if;
+    if v_phone <> '' and v_phone !~ '^[6-9][0-9]{9}$' then raise exception 'The mobile number needs 10 digits.' using errcode = 'P0001'; end if;
+    if jsonb_typeof(p -> 'skills') = 'array' and jsonb_array_length(p -> 'skills') > 0 then
+      select jsonb_agg(distinct left(x.value, 80)) into v_skill from jsonb_array_elements_text(p -> 'skills') x;
+    end if;
+  end if;
+  if p_action = 'add' then
+    if (select count(*) from public.svc_team x where x.store_slug = p_slug and x.active) >= 30 then
+      raise exception 'Up to 30 people. Please talk to PocketLink for more.' using errcode = 'P0001';
+    end if;
+    insert into public.svc_team (store_slug, name, job, phone, skills) values (p_slug, v_name, left(btrim(coalesce(p ->> 'job', '')), 40), v_phone, v_skill);
+  elsif p_action = 'set' then
+    update public.svc_team set name = v_name, job = left(btrim(coalesce(p ->> 'job', '')), 40), phone = v_phone, skills = v_skill where id = w.id;
+  elsif p_action = 'off' then
+    v_day := (public.svc_at(p ->> 'd', 0) at time zone 'Asia/Kolkata')::date;
+    if v_day = any (w.off_dates) then
+      update public.svc_team set off_dates = array_remove(off_dates, v_day) where id = w.id;
+    else
+      select count(*) into v_n from public.svc_bookings b where b.worker_id = w.id and b.status in ('new', 'confirmed', 'going', 'working')
+         and (b.start_at at time zone 'Asia/Kolkata')::date = v_day;
+      if v_n > 0 then raise exception '% has % that day. Move % first.', public.svc_first(w.name), case v_n when 1 then '1 job' else v_n || ' jobs' end, case v_n when 1 then 'it' else 'them' end using errcode = 'P0001'; end if;
+      update public.svc_team set off_dates = array_append(array(select o from unnest(off_dates) o where o >= (now() at time zone 'Asia/Kolkata')::date), v_day) where id = w.id;
+    end if;
+  elsif p_action = 'remove' then
+    if (select count(*) from public.svc_team x where x.store_slug = p_slug and x.active) <= 1 then
+      raise exception 'Keep at least one person: bookings need somebody to do the work.' using errcode = 'P0001';
+    end if;
+    select count(*) into v_n from public.svc_bookings b where b.worker_id = w.id and b.status in ('new', 'confirmed', 'going', 'working');
+    if v_n > 0 then raise exception '% still has %. Give % to somebody else first.', public.svc_first(w.name), case v_n when 1 then '1 job' else v_n || ' jobs' end, case v_n when 1 then 'it' else 'them' end using errcode = 'P0001'; end if;
+    update public.svc_team set active = false, link_key = replace(gen_random_uuid()::text, '-', '') where id = w.id;
+  elsif p_action = 'newlink' then
+    update public.svc_team set link_key = replace(gen_random_uuid()::text, '-', ''), seen_at = null where id = w.id;
+  else
+    raise exception 'Unknown action.' using errcode = '22023';
+  end if;
+  return public.svc_board_json(p_slug);
+end;
+$fn$;
+
 create or replace function public.svc_pay_info(p_token uuid)
 returns jsonb
 language plpgsql
@@ -1479,7 +1568,7 @@ begin
   for f in
     select p.oid::regprocedure as sig, p.proname as name
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname in ('svc_sum', 'svc_quote_sum', 'svc_items', 'svc_tell', 'svc_left', 'svc_days', 'svc_quote_json', 'svc_ask', 'svc_quote', 'svc_quote_book',
+     where n.nspname = 'public' and p.proname in ('svc_sum', 'svc_first', 'svc_quote_sum', 'svc_items', 'svc_tell', 'svc_left', 'svc_days', 'svc_quote_json', 'svc_ask', 'svc_quote', 'svc_quote_book',
        'svc_quote_answer', 'svc_quote_set', 'svc_lists_save', 'svc_add_event', 'svc_due_rows', 'svc_photo_who', 'svc_photo_add', 'svc_photo_off')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
