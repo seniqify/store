@@ -96,7 +96,7 @@ export const KEYS: [string, string][] = [
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // Where a shop's files are, each in a folder with the shop's link: its photos,
 // and the photos and files of its own WhatsApp chats (private).
-const BUCKETS = ['product-images', 'wa-media'];
+const BUCKETS = ['product-images', 'wa-media', 'booking-photos'];
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
