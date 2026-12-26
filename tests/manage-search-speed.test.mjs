@@ -87,7 +87,7 @@ test('both lists draw a page at a time behind Show more, never a silent cap', ()
 });
 
 test('the fixed defaults keep memoised cards from redrawing when a prop is left out', () => {
-  assert.match(TAB, /riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null, modes = ALL_MODES, onOpenTables \}\)/);
+  assert.match(TAB, /riders = NO_RIDERS, payInfo = NO_PAY_INFO, store = NO_STORE, rto = RTO_DEFAULTS, searchSeed = null, wide = false, food = false, kitchen = null, modes = ALL_MODES, onOpenTables, hideBookings = false, leadWord = 'lead' \}\)/);
   assert.match(TAB, /const ALL_MODES = 'dinein,takeaway,delivery';/, 'a string, so the default never looks changed');
   // The RTO reading is worked out once per list, never per card render.
   assert.match(TAB, /const risks = useMemo\(/);

@@ -24,6 +24,7 @@ import { startSiteTags, tagPageView, tagsAllowed } from './config/siteTags.js';
 import { setPageApp } from './pwa/pwa.js';
 import { shortName } from './pwa/manifest.mjs';
 import { mergeLiveStock } from './utils/stockCount.js';
+import { bookingMode } from './utils/booking.js';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
 const Start      = lazy(() => import('./pages/Start'));
@@ -46,6 +47,9 @@ const TablePage   = lazy(() => import('./pages/TablePage'));
 const KitchenPage = lazy(() => import('./pages/KitchenPage'));
 const WaiterPage  = lazy(() => import('./pages/WaiterPage'));
 const DineBill    = lazy(() => import('./pages/DineBill'));
+// Service shops: the customer's booking, and the work list of one team member.
+const BookingPage = lazy(() => import('./pages/BookingPage'));
+const WorkPage    = lazy(() => import('./pages/WorkPage'));
 const NotFound   = lazy(() => import('./pages/NotFound'));
 const StoreNotFound = lazy(() => import('./pages/StoreNotFound'));
 
@@ -254,8 +258,9 @@ function BusinessShell({ slug } = {}) {
     <BusinessProvider config={config} refresh={refreshShop}>
       <ThemeApplier />
       <div className="min-h-screen flex flex-col bg-[#f8fafc] overflow-x-hidden w-full">
-        <Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} />
-        <StoreStatus />
+        {/* A shop that takes bookings brings its own top: photo, name, chat, call. */}
+        {!bookingMode(config) && <Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} />}
+        {!bookingMode(config) && <StoreStatus />}
         <main className="flex-1">
           <TemplateRenderer
             externalCartOpen={cartOpen}
@@ -443,6 +448,9 @@ export default function App() {
             <Route path="/review/:token"         element={<ReviewInvite />} />
             {/* A restaurant table's bill (the guest gets the link once paid). */}
             <Route path="/bill/:token"           element={<DineBill />} />
+            {/* Service shops: a customer's booking, and one team member's work list. */}
+            <Route path="/booking/:token"        element={<ErrorBoundary><BookingPage /></ErrorBoundary>} />
+            <Route path="/work/:key"             element={<ErrorBoundary><WorkPage /></ErrorBoundary>} />
             {/* The Sales CRM (crm.pocketlink.store). /crm/* on the main site
                 serves it too, for preview builds; the old Hub sends people there. */}
             <Route path="/crm/*"                 element={<CrmApp base="/crm" />} />

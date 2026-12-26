@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Star, BadgeCheck } from 'lucide-react';
 import { useBusinessConfig } from '../../contexts/BusinessContext';
+import { bookingMode } from '../../utils/booking';
 import { fetchReviews, reviewStats } from '../../utils/reviewService';
 
 /** Static star row. */
@@ -110,7 +111,7 @@ export default function StoreReviews() {
 
           <p className="text-[11px] text-gray-400 mt-3 inline-flex items-start gap-1.5">
             <BadgeCheck size={13} className="text-emerald-600 flex-shrink-0 mt-px" />
-            Only customers who received an order can review. The store can reply, but can’t edit or delete reviews.
+            Only customers {bookingMode(config) ? 'whose work is done' : 'who received an order'} can review. The store can reply, but can’t edit or delete reviews.
           </p>
           {oldLink && (
             <p className="mt-3 text-xs text-gray-600 bg-gray-50 border border-gray-100 rounded-xl px-3 py-2.5">

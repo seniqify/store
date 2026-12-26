@@ -19,6 +19,7 @@ import {
   Percent, Sparkles, Users, Bot, Search, Lock,
   Truck, ShoppingCart, LayoutDashboard, LayoutGrid,
   Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle, UtensilsCrossed, ListChecks,
+  CalendarDays, CalendarCheck, CalendarClock, Wrench, UsersRound,
 } from 'lucide-react';
 import { openStorePoster } from '../utils/storePoster';
 import { isValidUpiVpa } from '../utils/upiLink';
@@ -82,6 +83,9 @@ import { fetchOrderFacts, forgetOwnerReads } from '../utils/orderService';
 import { useNewOrders }                                    from '../hooks/useNewOrders';
 import { useTableAlerts }                                  from '../hooks/useTableAlerts';
 import { alertWords }                                      from '../utils/tableAlerts';
+import { useBookings }                                     from '../hooks/useBookings';
+import { alertKey, alertWords as bookingWords, bookingMode, todayIndia } from '../utils/booking';
+import BookingIntroCard                                    from '../components/manage/booking/IntroCard';
 import { restaurantDeliveryMode, restaurantModes, sendsParcels } from '../utils/dine';
 import { fetchReviewAskAuto }                              from '../utils/reviewService';
 import { useStoreDomain }                                  from '../hooks/useStoreDomain';
@@ -1836,7 +1840,7 @@ function ManageCategories({ config, onChange, onSave, saveStatus, saveError, dom
               <span className="text-xl flex-shrink-0">{cat.emoji}</span>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-900">{cat.label}</p>
-                <p className="text-xs text-gray-400">{productCount} product{productCount !== 1 ? 's' : ''}</p>
+                <p className="text-xs text-gray-400">{productCount} {config.businessType === 'service' ? 'service' : 'product'}{productCount !== 1 ? 's' : ''}</p>
               </div>
               {/* A link straight to this category — for an Instagram bio, a
                   WhatsApp broadcast ("new masalas in stock"), or a printed QR
@@ -3238,11 +3242,15 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
 
 // A shop's own WhatsApp number: loaded only by the shops it is open for.
 const WaSection = lazy(() => import('../components/manage/wa/WaSection'));
+// Bookings, calendar and team: loaded only by service shops.
+const BookingArea = lazy(() => import('../components/manage/booking/BookingArea'));
+// The sections BookingArea draws once a service shop takes bookings.
+const BOOKING_TABS = new Set(['home', 'bookings', 'calendar', 'payments', 'products', 'team', 'rules', 'customers']);
 
 // ── Main ManageStore Page ─────────────────────────────────────────────────────
 // Sections laid out for the full computer width (the rest keep a reading column).
 const WIDE_TABS = new Set(['home', 'orders', 'products', 'delivery', 'whatsapp', 'customers', 'payments',
-  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'tables']);
+  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'tables', 'bookings', 'calendar', 'team']);
 // Assistant and Settings keep a reading column, as in the prototype.
 // True on a computer-sized screen (the side menu shows from Tailwind's lg, 1024px).
 function useIsDesktop() {
@@ -3259,7 +3267,7 @@ function useIsDesktop() {
 }
 
 // Sections a link may open with ?tab= (alerts, the app icon's shortcuts).
-const LINKABLE_TABS = new Set(['home', 'tables', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers']);
+const LINKABLE_TABS = new Set(['home', 'tables', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers', 'bookings', 'calendar']);
 function initialTab() {
   try {
     const want = new URLSearchParams(window.location.search).get('tab');
@@ -3347,6 +3355,22 @@ export default function ManageStore() {
     slug: businessSlug, pin: storePin, enabled: pinVerified && config?.businessType === 'restaurant', onFresh: handleTableAlerts,
   });
 
+  // Service shops that take bookings: a new one, or a customer changing or paying
+  // one, rings on every section too (src/hooks/useBookings.js).
+  const booking = Boolean(bookingMode(config));
+  const [bookToast, setBookToast] = useState(null);     // one alert, as svc_alerts gives it
+  const [bookOpen,  setBookOpen]  = useState(null);     // { id }: the booking an alert opens
+  const handleBookingAlert = useCallback((a) => { if (tabRef.current !== 'bookings') setBookToast(a); }, []);
+  const books = useBookings({
+    slug: businessSlug, pin: storePin, enabled: pinVerified && booking, near: BOOKING_TABS.has(tab), onFresh: handleBookingAlert,
+  });
+  const openBooking = useCallback((id) => { setBookOpen({ id }); setBookToast(null); goTab('bookings'); }, [goTab]);
+  useEffect(() => {
+    if (!bookToast) return undefined;
+    const id = setTimeout(() => setBookToast(null), 8000);
+    return () => clearTimeout(id);
+  }, [bookToast]);
+
   const { newCount, markSeen } = useNewOrders({
     slug: businessSlug, pin: storePin, enabled: pinVerified, onArrive: handleOrderArrive,
   });
@@ -3361,7 +3385,7 @@ export default function ManageStore() {
     registerServiceWorker();
   }, [businessSlug]);
   // Looking at the orders: the number on the app icon is read.
-  useEffect(() => { if (pinVerified && tab === 'orders') clearAppBadge(); }, [pinVerified, tab]);
+  useEffect(() => { if (pinVerified && (tab === 'orders' || tab === 'bookings')) clearAppBadge(); }, [pinVerified, tab]);
 
   const renewKey = `pl_renew_seen_${businessSlug}`;
   const [renewClosed, setRenewClosed] = useState(false);
@@ -3496,7 +3520,7 @@ export default function ManageStore() {
     navigate('/');
   }
 
-  // Save to Supabase (uploads any new base64 images first)
+  // Save to Supabase (uploads any new base64 images first). Answers whether it was saved.
   // Save the page as it is now.
   function handleSave() { return persist(config); }
   // Save with a change made this moment, without waiting for the state update
@@ -3504,6 +3528,14 @@ export default function ManageStore() {
   function saveWith(partial) {
     setConfig((prev) => ({ ...prev, ...partial }));
     return persist({ ...config, ...partial });
+  }
+  // The booking sections show a change only once it is stored: when the save
+  // fails they go back to what the shop really has, so it can be tried again.
+  async function saveBookingPart(partial) {
+    const before = Object.fromEntries(Object.keys(partial).map((k) => [k, config[k]]));
+    const ok = await saveWith(partial);
+    if (!ok) setConfig((prev) => ({ ...prev, ...before }));
+    return ok;
   }
   // The products as this page last read or saved them. Orders lower the stock in
   // the database while the page is open, so before saving (and when Products
@@ -3528,6 +3560,7 @@ export default function ManageStore() {
   }, [pinVerified, tab, readLiveStock]);
 
   async function persist(source) {
+    clearTimeout(saveTimerRef.current);   // the last save's "Saved" must not wipe this one's error
     setSaveStatus('saving');
     setSaveError('');
     try {
@@ -3551,9 +3584,11 @@ export default function ManageStore() {
       setSaveStatus('saved');
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => setSaveStatus('idle'), 3000);
+      return true;
     } catch (err) {
       setSaveError(err.message || 'Failed to save. Please try again.');
       setSaveStatus('error');
+      return false;
     }
   }
 
@@ -3657,9 +3692,12 @@ export default function ManageStore() {
     { key: 'home',       label: 'Home',        icon: LayoutDashboard },
     // Restaurants: the floor (tables, kitchen, table bills). See TablesTab.
     ...(isRestaurant ? [{ key: 'tables', label: 'Tables', icon: UtensilsCrossed }] : []),
+    // Service shops with a calendar (src/components/manage/booking).
+    ...(booking ? [{ key: 'bookings', label: 'Bookings', icon: CalendarCheck }, { key: 'calendar', label: 'Calendar', icon: CalendarDays }, { key: 'team', label: 'Team', icon: UsersRound }] : []),
+    ...(isService ? [{ key: 'rules', label: booking ? 'Booking rules' : 'Take bookings', icon: CalendarClock }] : []),
     { key: 'assistant',  label: 'Assistant',   icon: Bot },
-    { key: 'orders',     label: isService ? 'Leads' : 'Orders', icon: ShoppingBag },
-    ...(isService ? [] : [{ key: 'payments', label: 'Payments', icon: Wallet }]),
+    { key: 'orders',     label: booking ? 'Price requests' : isService ? 'Leads' : 'Orders', icon: booking ? MessageCircle : ShoppingBag },
+    ...(isService && !booking ? [] : [{ key: 'payments', label: 'Payments', icon: Wallet }]),
     ...(isService ? [] : [{ key: 'abandoned', label: 'Abandoned carts', icon: ShoppingCart }]),
     ...(isService ? [] : [{ key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle }]),
     { key: 'customers',  label: 'Customers',   icon: Users },
@@ -3667,8 +3705,9 @@ export default function ManageStore() {
     { key: 'insights',   label: 'AI Insights', icon: Sparkles  },
     ...(isService ? [] : [{ key: 'ads', label: 'Ads', icon: Megaphone }]),
     { key: 'reviews',    label: 'Reviews',     icon: Star      },
-    { key: 'products',   label: isRestaurant ? 'Menu' : 'Products', icon: Package  },
-    { key: 'offers',     label: 'Offers',      icon: Percent  },
+    { key: 'products',   label: booking ? 'Services' : isRestaurant ? 'Menu' : 'Products', icon: booking ? Wrench : Package  },
+    // Coupons work in the cart, and a booking has no cart.
+    ...(booking ? [] : [{ key: 'offers', label: 'Offers', icon: Percent }]),
     ...(isService ? [] : [{ key: 'delivery', label: 'Delivery', icon: Truck }]),
     { key: 'setup',      label: 'Shop setup',  icon: ListChecks },
     { key: 'settings',   label: 'Settings',    icon: Settings2 },
@@ -3679,7 +3718,7 @@ export default function ManageStore() {
   // the assistant until it renews.
   const stageNow   = planStage(config).stage;
   const gateScreen = stageNow === 'paused' && !PAUSED_OPEN_TABS.includes(tab)
-    ? <PausedScreen config={config} themeColor={themeColor} onOrders={() => goTab('orders')} />
+    ? <PausedScreen config={config} themeColor={themeColor} onOrders={() => goTab(booking ? 'bookings' : 'orders')} what={booking ? 'bookings' : 'orders'} />
     : stageNow === 'limited' && LIMITED_LOCKED_TABS.includes(tab)
       ? <LockedScreen config={config} what={TABS.find((t) => t.key === tab)?.label || 'This section'} />
       : null;
@@ -3693,6 +3732,11 @@ export default function ManageStore() {
     { key: 'tables',    label: 'Tables', Icon: UtensilsCrossed },
     { key: 'orders',    label: 'Orders', Icon: ShoppingBag },
     { key: 'products',  label: 'Menu',   Icon: Package },
+  ] : booking ? [
+    { key: 'home',      label: 'Home',     Icon: LayoutDashboard },
+    { key: 'bookings',  label: 'Bookings', Icon: CalendarCheck },
+    { key: 'calendar',  label: 'Calendar', Icon: CalendarDays },
+    { key: 'payments',  label: 'Payments', Icon: Wallet },
   ] : [
     { key: 'home',      label: 'Home',                         Icon: LayoutDashboard },
     { key: 'orders',    label: isService ? 'Leads' : 'Orders', Icon: ShoppingBag },
@@ -3705,14 +3749,14 @@ export default function ManageStore() {
 
   // ── The frame: side menu, top bars, search, bell, "More" ───────────────────
   const colors    = shellColors(themeColor);
-  const badges    = { orders: newCount, reviews: reviewToAsk, tables: tableAlerts.waiting.length, whatsapp: (ownWhatsApp && wa.state.account?.connected && wa.state.unread) || 0 };
+  const badges    = { orders: newCount, reviews: reviewToAsk, tables: tableAlerts.waiting.length, whatsapp: (ownWhatsApp && wa.state.account?.connected && wa.state.unread) || 0, bookings: books.alerts.length };
   const viewHref  = publicStoreUrl(businessSlug, {}, liveDomain, window.location.origin);
   const address   = liveDomain || `pocketlink.store/${businessSlug}`;
   // The plan ladder: once a plan has ended (grace, limited, paused) the card says so.
   const planEnded = stageNow === 'grace' || stageNow === 'limited' || stageNow === 'paused';
   const planTitle = planEnded ? 'Plan ended' : rawPlan === 'free' || planLapsed ? 'Free plan' : `${planName} plan`;
   const planText  = planEnded ? 'Renew now' : planLine({ plan: rawPlan, isPaying, onTrial, daysLeft, planExpiresAt: config.planExpiresAt, lapsed: planLapsed });
-  const ordersNoun = isService ? 'lead' : 'order';
+  const ordersNoun = booking ? 'price request' : isService ? 'lead' : 'order';
   const current   = tab === 'more' ? 'home' : tab;
   const tabLabel  = TABS.find((t) => t.key === current)?.label || 'Manage';
 
@@ -3745,16 +3789,23 @@ export default function ManageStore() {
     tabs: TABS, products: config.products || [], onFind: findIn,
     onSection: (k) => { goTab(k); setPhoneSearch(false); },
   };
-  const bell = (variant) => (
+  const bell = (variant) => (booking ? (
+    <AlertsBell newCount={newCount} arrivals={arrivals} noun={ordersNoun} variant={variant} onOpenOrders={() => goTab('orders')}
+                tables={books.alerts.map((a) => ({ ...a, key: alertKey(a) }))} waitWords={(a) => bookingWords(a, todayIndia())} waitNoun="booking" emptyNoun="booking"
+                onOpenTables={(a) => openBooking(a.id)} />
+  ) : (
     <AlertsBell newCount={newCount} arrivals={arrivals} noun={ordersNoun} variant={variant}
                 onOpenOrders={() => goTab('orders')} tables={tableAlerts.waiting} onOpenTables={() => goTab('tables')} />
-  );
+  ));
+  // The sections of a shop that takes bookings; `rules` also for one that does not yet.
+  // Services waits for the private part, as Products does.
+  const bookingTab = (booking ? BOOKING_TABS.has(tab) : isService && tab === 'rules') && (tab !== 'products' || privateRead);
 
   return (
     <div className="min-h-screen bg-[#f5f6f5] lg:pl-64">
 
       {/* ── Top bars: computer (search, bell, share, view) and phone ────────── */}
-      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant, ownWhatsApp })}
+      <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant, ownWhatsApp, booking })}
         search={<GlobalSearch {...searchProps} />} bell={bell('bar')}
         onShare={shareStore} shared={shared} viewHref={viewHref} colors={colors} />
       {tab !== 'more' && (
@@ -3797,6 +3848,25 @@ export default function ManageStore() {
         )}
         {tab === 'more' ? null : gateScreen ? (
           <div className="animate-pl-fade-up">{gateScreen}</div>
+        ) : bookingTab ? (
+          <Suspense fallback={<p className="py-16 text-center text-sm text-gray-500">Loading…</p>}>
+            <BookingArea tab={tab} book={books} slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} wide={isDesktop}
+                         locked={planLimited(config)} pageUrl={viewHref} seed={seedFor(tab)} openId={bookOpen} onGoTab={goTab}
+                         onSaveWith={saveBookingPart} saveStatus={saveStatus} saveError={saveError}
+                         top={<>
+                           <SetupCard slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} isService onOpen={() => goTab('setup')} />
+                           <AppInstallCard slug={businessSlug} themeColor={themeColor} />
+                           <AlertsCard slug={businessSlug} pin={storePin} themeColor={themeColor} what="a booking" />
+                         </>}
+                         below={tab === 'customers' ? (
+                           <CustomersTab slug={businessSlug} pin={storePin} themeColor={themeColor} businessName={config.businessName}
+                                         searchSeed={seedFor('customers')} wide={isDesktop} offerSeed={offerSeed} />
+                         ) : tab === 'products' ? (
+                           <div id="manage-categories" className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm p-5 scroll-mt-24">
+                             <ManageCategories config={config} onChange={handleChange} onSave={handleSave} saveStatus={saveStatus} saveError={saveError} domain={liveDomain} />
+                           </div>
+                         ) : null} />
+          </Suspense>
         ) : tab === 'home' ? (
           <div className="animate-pl-fade-up">
             {storePin && (
@@ -3805,6 +3875,7 @@ export default function ManageStore() {
             )}
             <AppInstallCard slug={businessSlug} themeColor={themeColor} />
             {storePin && <AlertsCard slug={businessSlug} pin={storePin} themeColor={themeColor} />}
+            {isService && <BookingIntroCard slug={businessSlug} themeColor={themeColor} onOpen={() => goTab('rules')} />}
             <OverviewTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor}
                          businessName={config.businessName} onGoTab={goTab} onFind={findIn} domain={liveDomain} tableAlerts={tableAlerts} />
           </div>
@@ -3829,7 +3900,7 @@ export default function ManageStore() {
                        mode={isService ? 'leads' : 'orders'} riders={config.delivery?.riders || []}
                        payInfo={{ upi: config.upi || '', bank: config.bank || null }}
                        store={orderStoreOf(config, businessSlug)} rto={rtoSettings(config)}
-                       searchSeed={seedFor('orders')} wide={isDesktop} food={isRestaurant} kitchen={tableAlerts.kitchen}
+                       searchSeed={seedFor('orders')} wide={isDesktop} hideBookings={isService} leadWord={booking ? 'price request' : 'lead'} food={isRestaurant} kitchen={tableAlerts.kitchen}
                        modes={isRestaurant ? restaurantModes(config).join(',') : undefined} onOpenTables={() => goTab('tables')} />
           </div>
         ) : tab === 'payments' ? (
@@ -3976,10 +4047,10 @@ export default function ManageStore() {
         <div className="max-w-lg mx-auto px-1.5 flex">
           {bottomTabs.map(({ key, label, Icon }) => {
             const active = tab === key;
-            const badge  = key === 'orders' ? newCount : key === 'tables' ? tableAlerts.waiting.length : 0;
+            const badge  = key === 'orders' ? newCount : key === 'tables' ? tableAlerts.waiting.length : key === 'bookings' ? books.alerts.length : 0;
             return (
               <button key={key} type="button" onClick={() => goTab(key)}
-                aria-label={badge > 0 ? `${label}, ${badge} ${key === 'tables' ? 'waiting' : 'new'}` : label} aria-current={active ? 'page' : undefined}
+                aria-label={badge > 0 ? `${label}, ${badge} ${key === 'orders' ? 'new' : 'waiting'}` : label} aria-current={active ? 'page' : undefined}
                 className="flex-1 flex flex-col items-center gap-0.5 py-2 active:scale-95 transition-transform"
                 style={{ color: active ? themeColor : '#9ca3af' }}>
                 <span className="relative">
@@ -4015,9 +4086,17 @@ export default function ManageStore() {
         />
       )}
 
+      {bookToast && (
+        <NewOrderToast
+          key={alertKey(bookToast)} words={bookingWords(bookToast, todayIndia())} themeColor={themeColor}
+          onView={() => openBooking(bookToast.id)}
+          onClose={() => setBookToast(null)}
+        />
+      )}
+
       {/* New-order pop-up — appears on arrival when you're not on Orders; tapping
           it (or opening Orders) clears the badge via the tab effect above. */}
-      {toast && !tableToast && (
+      {toast && !tableToast && !bookToast && (
         <NewOrderToast
           order={toast} count={toast.count} themeColor={themeColor}
           onView={() => goTab('orders')}

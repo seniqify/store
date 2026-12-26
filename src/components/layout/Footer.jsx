@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { MessageCircle, Copy, Check, Phone, MapPin, Receipt, Settings } from 'lucide-react';
 import { useBusinessConfig } from '../../contexts/BusinessContext';
 import { whatsappLink } from '../../utils/theme';
+import { bookingMode } from '../../utils/booking';
 import { isValidUpiVpa } from '../../utils/upiLink';
 import { showBrandBadge, effectivePlan } from '../../utils/planLimits';
 import { managePath, pocketlinkPath, isAbsoluteUrl } from '../../utils/storeUrls';
@@ -102,7 +103,9 @@ export default function Footer() {
         ? `🚚 Delivery ₹${cartCfg.shippingCharge}`
         : '🚚 Free delivery on all orders';
   const quickInfo = {
-    service:    ['💬 Free consultation on WhatsApp', '✅ Trusted local professional', '🗓️ Flexible scheduling'],
+    service:    bookingMode(config)
+      ? ['🗓️ Choose your own time', '✅ The price before the work', '💬 Questions on WhatsApp']
+      : ['💬 Free consultation on WhatsApp', '✅ Trusted local professional', '🗓️ Flexible scheduling'],
     restaurant: [deliveryPerk, '🍳 Freshly cooked to order', '🌿 Quality ingredients'],
   }[businessType] ?? [
     deliveryPerk,

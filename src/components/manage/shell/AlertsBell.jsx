@@ -8,9 +8,10 @@ import { alertWords } from '../../../utils/tableAlerts';
  * The bell in the top bar. Its number is the same new-order count as the red
  * badge on Orders (useNewOrders). Opening it lists the orders that arrived
  * while the dashboard was open; "Open orders" clears the count. A restaurant's
- * tables that wait for somebody (`tables`) come first and add to the number.
+ * tables that wait for somebody (`tables`) come first and add to the number; a
+ * shop that takes bookings puts those there, with its own words and noun.
  */
-export default function AlertsBell({ newCount = 0, arrivals = [], onOpenOrders, noun = 'order', variant = 'bar', tables = [], onOpenTables }) {
+export default function AlertsBell({ newCount = 0, arrivals = [], onOpenOrders, noun = 'order', variant = 'bar', tables = [], onOpenTables, waitWords = alertWords, waitNoun = 'table', emptyNoun = noun }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return undefined;
@@ -22,7 +23,7 @@ export default function AlertsBell({ newCount = 0, arrivals = [], onOpenOrders, 
   const phone = variant === 'phone';
   const nouns = newCount === 1 ? noun : `${noun}s`;
   const total = newCount + tables.length;
-  const spoken = [newCount > 0 ? `${newCount} new ${nouns}` : '', tables.length > 0 ? `${tables.length} ${tables.length === 1 ? 'table' : 'tables'} waiting` : ''].filter(Boolean);
+  const spoken = [newCount > 0 ? `${newCount} new ${nouns}` : '', tables.length > 0 ? `${tables.length} ${tables.length === 1 ? waitNoun : `${waitNoun}s`} waiting` : ''].filter(Boolean);
   const time = (at) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
   return (
@@ -50,9 +51,9 @@ export default function AlertsBell({ newCount = 0, arrivals = [], onOpenOrders, 
           ].join(' ')}>
             <p className="px-4 pt-3.5 pb-2.5 text-[11px] font-bold uppercase tracking-widest text-gray-500 border-b border-gray-100">Alerts</p>
             {tables.slice(0, 6).map((a) => {
-              const w = alertWords(a);
+              const w = waitWords(a);
               return (
-                <button key={a.key} type="button" onClick={() => { setOpen(false); onOpenTables?.(); }}
+                <button key={a.key} type="button" onClick={() => { setOpen(false); onOpenTables?.(a); }}
                   className="w-full flex items-center gap-3 px-4 py-3 bg-red-50 text-left border-b border-red-100 hover:bg-red-100/70">
                   <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse flex-shrink-0" />
                   <span className="flex-1 min-w-0">
@@ -82,7 +83,7 @@ export default function AlertsBell({ newCount = 0, arrivals = [], onOpenOrders, 
                 ))}
               </ul>
             ) : total === 0 && (
-              <p className="px-4 py-6 text-sm text-gray-500 text-center">No new alerts. New {noun}s show up here as they arrive.</p>
+              <p className="px-4 py-6 text-sm text-gray-500 text-center">No new alerts. New {emptyNoun}s show up here as they arrive.</p>
             )}
           </div>
         </>

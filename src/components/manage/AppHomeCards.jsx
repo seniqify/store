@@ -89,7 +89,7 @@ export function AppInstallCard({ slug, themeColor = '#0d9488' }) {
   );
 }
 
-export function AlertsCard({ slug, pin, themeColor = '#0d9488' }) {
+export function AlertsCard({ slug, pin, themeColor = '#0d9488', what = 'an order' }) {
   // 'checking' | 'hidden' | 'card' | 'busy' | 'on' | 'denied' | 'error'
   const [state, setState] = useState(() => (!pushSupported() || snoozed(ALERTS_KEY(slug)) ? 'hidden' : 'checking'));
   const [test, setTest] = useState('');
@@ -132,9 +132,9 @@ export function AlertsCard({ slug, pin, themeColor = '#0d9488' }) {
           <BellRing size={22} aria-hidden="true" />
         </span>
         <div className="flex-1 min-w-0">
-          <h2 id="alerts-card-h" className="text-[15px] font-extrabold text-gray-900">Never miss an order</h2>
+          <h2 id="alerts-card-h" className="text-[15px] font-extrabold text-gray-900">Never miss {what}</h2>
           <p className="text-[13px] text-gray-600 mt-0.5 leading-relaxed">
-            This {devicePlatform() === 'desktop' ? 'computer' : 'phone'} rings the moment an order comes in, even when PocketLink is closed. Free, no Coins used.
+            This {devicePlatform() === 'desktop' ? 'computer' : 'phone'} rings the moment {what} comes in, even when PocketLink is closed. Free, no Coins used.
           </p>
         </div>
       </div>
