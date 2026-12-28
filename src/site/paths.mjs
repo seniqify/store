@@ -6,8 +6,9 @@
 // read it as it is. The middleware serves each address from its file.
 export const SITE_PAGES = Object.freeze({
   '/': 'home', '/pricing': 'pricing', '/product': 'product',
-  // One page per kind of business (business.mjs).
+  // One page per kind of business (business.mjs), in English and Marathi.
   '/shops': 'shops', '/restaurants': 'restaurants', '/hotels': 'hotels', '/services': 'services',
+  '/mr/shops': 'shops-mr', '/mr/restaurants': 'restaurants-mr', '/mr/hotels': 'hotels-mr', '/mr/services': 'services-mr',
   '/meta-partner': 'meta-partner', '/about': 'about', '/contact': 'contact', '/blog': 'blog',
   '/mr': 'home-mr', '/cod-calculator': 'cod-calculator',
   // One page per trade (trades.mjs).

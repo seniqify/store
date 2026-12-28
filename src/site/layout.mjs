@@ -16,14 +16,14 @@ export const ICONS = {
 /**
  * The four kinds of business. Each has its own page (business.mjs), its own
  * price (BUSINESS_PACKAGES) and its own photo (/site/business/dk-<id>.webp).
- * `start` is the button on its page; /start?for=<id> remembers the choice for
- * the sign-up (src/utils/pickedBusiness.js).
+ * /start?for=<id> remembers the choice for the sign-up
+ * (src/utils/pickedBusiness.js). Its Marathi page is /mr + href.
  */
 export const KINDS = [
-  { id: 'shop', href: '/shops', name: 'Shop', sub: 'Clothes, food, gifts, anything', start: 'Start your shop' },
-  { id: 'restaurant', href: '/restaurants', name: 'Restaurant', sub: 'Table, takeaway, delivery', start: 'Start your restaurant' },
-  { id: 'hotel', href: '/hotels', name: 'Hotel', sub: 'Rooms and room service', start: 'Start your hotel' },
-  { id: 'service', href: '/services', name: 'Services', sub: 'Salon, repairs, events', start: 'Start your page' },
+  { id: 'shop', href: '/shops', name: 'Shop', sub: 'Clothes, food, gifts, anything' },
+  { id: 'restaurant', href: '/restaurants', name: 'Restaurant', sub: 'Table, takeaway, delivery' },
+  { id: 'hotel', href: '/hotels', name: 'Hotel', sub: 'Rooms and room service' },
+  { id: 'service', href: '/services', name: 'Services', sub: 'Salon, repairs, events' },
 ];
 
 const LINKS = [['/pricing', 'Pricing'], ['/blog', 'Blog'], ['/meta-partner', 'Meta partner'], ['/about', 'About'], ['/contact', 'Contact']];
@@ -31,7 +31,10 @@ const LINKS = [['/pricing', 'Pricing'], ['/blog', 'Blog'], ['/meta-partner', 'Me
 const LINKS_MR = [['/mr#plans', 'किंमत'], ['/blog', 'ब्लॉग'], ['/mr#watch', 'व्हिडिओ'], ['/mr#call', 'संपर्क']];
 const KINDS_MR = { shop: ['दुकान', 'कपडे, खाद्यपदार्थ, भेटवस्तू'], restaurant: ['रेस्टॉरंट', 'टेबल, पार्सल, डिलिव्हरी'], hotel: ['हॉटेल', 'खोल्या आणि रूम सर्व्हिस'], service: ['सेवा', 'सलून, दुरुस्ती, कार्यक्रम'] };
 
-const kindLinks = (path, mr) => KINDS.map((k) => `<a class="kind" href="${k.href}"${path === k.href ? ' aria-current="page"' : ''}><img class="kp kp-${k.id}" src="/site/business/dk-${k.id}.webp" alt="" width="44" height="44" loading="lazy" decoding="async"><span><b>${mr ? KINDS_MR[k.id][0] : k.name}</b><small>${mr ? KINDS_MR[k.id][1] : k.sub}</small></span></a>`).join('');
+/** The page of one business, in English or Marathi, and what it is called there: [name, a few words]. */
+export const kindHref = (k, mr) => (mr ? `/mr${k.href}` : k.href);
+export const kindWords = (k, mr) => (mr ? KINDS_MR[k.id] : [k.name, k.sub]);
+const kindLinks = (path, mr) => KINDS.map((k) => { const to = kindHref(k, mr), [name, sub] = kindWords(k, mr); return `<a class="kind" href="${to}"${path === to ? ' aria-current="page"' : ''}><img class="kp kp-${k.id}" src="/site/business/dk-${k.id}.webp" alt="" width="44" height="44" loading="lazy" decoding="async"><span><b>${name}</b><small>${sub}</small></span></a>`; }).join('');
 
 /** The sign-up, with the business already picked. */
 export const startLink = (business) => `/start${business ? `?for=${business}` : ''}`;
@@ -40,25 +43,46 @@ function header(path, lang) {
   const mr = lang === 'mr';
   const home = mr ? '/mr' : '/';
   const links = mr ? LINKS_MR : LINKS;
-  const t = mr ? { skip: 'थेट पेजवर जा', pick: 'व्यवसाय निवडा', all: 'किंमत पाहा', inn: 'साइन इन', start: 'सुरू करा', menu: 'मेनू' } : { skip: 'Skip to the page', pick: 'Select your business', all: 'See the price for each', inn: 'Sign in', start: 'Start now', menu: 'Menu' };
-  const here = KINDS.find((k) => k.href === path);
-  // The other language: the home page has both, every other page leads there.
-  const other = mr ? '<a class="lang" href="/" hreflang="en" lang="en">English</a>' : '<a class="lang" href="/mr" hreflang="mr" lang="mr">मराठी</a>';
+  const t = mr ? { skip: 'थेट पेजवर जा', pick: 'व्यवसाय निवडा', all: 'किंमत पाहा', inn: 'साइन इन', start: 'सुरू करा', menu: 'मेनू', logo: 'PocketLink मुख्य पेज', main: 'मुख्य मेनू', pages: 'पेजेस' } : { skip: 'Skip to the page', pick: 'Select your business', all: 'See the price for each', inn: 'Sign in', start: 'Start now', menu: 'Menu', logo: 'PocketLink home', main: 'Main', pages: 'Pages' };
+  const here = KINDS.find((k) => kindHref(k, mr) === path);
+  // The same page in the other language. The home page and the four businesses
+  // have both; every other page leads to the home page.
+  const other = mr ? `<a class="lang" href="${here ? here.href : '/'}" hreflang="en" lang="en">English</a>` : `<a class="lang" href="${here ? kindHref(here, true) : '/mr'}" hreflang="mr" lang="mr">मराठी</a>`;
   const link = ([href, label]) => `<a href="${href}"${path === href || (href === '/blog' && path.startsWith('/blog/')) ? ' aria-current="page"' : ''}>${label}</a>`;
   return `<a class="skip" href="#main">${t.skip}</a>
 <header class="top"><div class="wrap">
-  <a class="logo" href="${home}" aria-label="PocketLink home"><img src="/pocketlink-logo-white.svg" alt="PocketLink" width="150" height="36"></a>
-  <nav class="links" aria-label="Main">
-    <details class="pick" data-menu><summary>${here ? here.name : t.pick} ${icon(ICONS.down, 14)}</summary><div class="drop">${kindLinks(path, mr)}<a class="all" href="${mr ? '/mr#plans' : '/pricing'}">${t.all}</a></div></details>
+  <a class="logo" href="${home}" aria-label="${t.logo}"><img src="/pocketlink-logo-white.svg" alt="PocketLink" width="150" height="36"></a>
+  <nav class="links" aria-label="${t.main}">
+    <details class="pick" data-menu><summary>${here ? kindWords(here, mr)[0] : t.pick} ${icon(ICONS.down, 14)}</summary><div class="drop">${kindLinks(path, mr)}<a class="all" href="${mr ? '/mr#plans' : '/pricing'}">${t.all}</a></div></details>
     ${links.map(link).join('')}
   </nav>
   <div class="act">${other}<a class="in" href="/start">${t.inn}</a><a class="btn sm" href="${startLink(here?.id)}">${t.start}</a></div>
-  <details class="burger" data-menu><summary aria-label="${t.menu}">${icon(ICONS.menu, 24)}</summary><div class="sheet"><p class="eyebrow">${t.pick}</p>${kindLinks(path, mr)}<nav aria-label="Pages">${links.map(link).join('')}${other}<a href="/start">${t.inn}</a></nav></div></details>
+  <details class="burger" data-menu><summary aria-label="${t.menu}">${icon(ICONS.menu, 24)}</summary><div class="sheet"><p class="eyebrow">${t.pick}</p>${kindLinks(path, mr)}<nav aria-label="${t.pages}">${links.map(link).join('')}${other}<a href="/start">${t.inn}</a></nav></div></details>
 </div></header>`;
 }
 
+// The footer of the Marathi pages. A page that is only in English says so in the title of its column.
+const FOOT_MR = {
+  say: 'तुमचे स्वतःचे पेज, ऑर्डर, बुकिंग, पेमेंट आणि WhatsApp, सगळे एकाच ठिकाणी. भारतातल्या छोट्या व्यवसायांसाठी.', built: 'Seniqify ने बनवले · Verified Meta Tech Provider',
+  base: ['© 2026 PocketLink. किंमतीत GST आहे. या पेजेसवरची दुकाने, पाहुणे आणि ऑर्डर फक्त नमुने आहेत.', 'सोलापूर, महाराष्ट्र येथे बनवले'],
+  cols: [
+    ['तुमचा व्यवसाय', [...KINDS.map((k) => [kindHref(k, true), kindWords(k, true)[0]]), ['/mr#plans', 'किंमत']]],
+    ['मराठीत माहिती', [['/blog/whatsapp-var-online-dukan', 'WhatsApp वर दुकान कसे सुरू करावे'], ['/blog/cod-parcel-parat-ka-yetat', 'COD पार्सल परत का येतात'], ['/mr#watch', 'व्हिडिओ']]],
+    ['दुकानदारांसाठी', [['/start', 'डॅशबोर्डवर साइन इन'], [esc(waLink('नमस्कार PocketLink, मला माझ्या दुकानासाठी मदत हवी आहे.')), 'WhatsApp वर मदत'], ['/mr#call', 'आम्हाला फोन करायला सांगा']]],
+    ['इंग्रजीत', [['/', 'English'], ['/product', 'सगळ्या सुविधा'], ['/pricing', 'पूर्ण किंमत'], ['/about', 'आमच्याबद्दल'], ['/contact', 'संपर्क']]],
+    ['नियम (इंग्रजीत)', [['/terms', 'अटी'], ['/privacy', 'गोपनीयता'], ['/data-deletion', 'माहिती काढून टाकणे']]],
+  ],
+};
+
 const col = (title, links) => `<div class="col"><p>${title}</p>${links.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</div>`;
-function footer() {
+function footer(lang) {
+  if (lang === 'mr') return `<footer class="foot"><div class="wrap">
+  <div class="cols">
+    <div class="brand"><img src="/pocketlink-logo-white.svg" alt="PocketLink" width="158" height="38" loading="lazy"><p>${FOOT_MR.say}</p><span class="tag">${FOOT_MR.built}</span></div>
+    ${FOOT_MR.cols.map((c) => col(...c)).join('\n    ')}
+  </div>
+  <div class="base">${FOOT_MR.base.map((x) => `<span>${x}</span>`).join('')}</div>
+</div></footer>`;
   return `<footer class="foot"><div class="wrap">
   <div class="cols">
     <div class="brand"><img src="/pocketlink-logo-white.svg" alt="PocketLink" width="158" height="38" loading="lazy"><p>Your own page, orders, bookings, payments and WhatsApp, in one place. Made for India's small businesses.</p><span class="tag">Built by Seniqify · Verified Meta Tech Provider</span></div>
@@ -77,8 +101,8 @@ const ORG = { '@type': 'Organization', '@id': `${ORIGIN}/#org`, name: 'PocketLin
 /** "Want us to call you?": straight into the sales CRM. `where` names the page (and the ad) on the lead. */
 export function callBack({ where, title = 'Want us to call you?', text = 'Leave your number. Someone from PocketLink calls you, in English, Marathi or Hindi.', full = false, mr = false } = {}) {
   const t = mr
-    ? { name: 'तुमचे नाव', phone: 'मोबाईल नंबर', shop: 'व्यवसायाचे नाव', opt: 'नसेल तरी चालेल', send: 'मला फोन करा', note: 'आम्ही तुमचा नंबर फक्त PocketLink बद्दल बोलण्यासाठी वापरतो.' }
-    : { name: 'Your name', phone: 'Mobile number', shop: 'Business name', opt: 'optional', send: full ? 'Book my free demo' : 'Call me back', note: 'We only use your number to call or WhatsApp you about PocketLink.' };
+    ? { name: 'तुमचे नाव', phone: 'मोबाईल नंबर', shop: 'व्यवसायाचे नाव', opt: 'नसेल तरी चालेल', send: 'मला फोन करा', note: 'आम्ही तुमचा नंबर फक्त PocketLink बद्दल बोलण्यासाठी वापरतो.', privacy: 'गोपनीयता (इंग्रजीत)' }
+    : { name: 'Your name', phone: 'Mobile number', shop: 'Business name', opt: 'optional', send: full ? 'Book my free demo' : 'Call me back', note: 'We only use your number to call or WhatsApp you about PocketLink.', privacy: 'Privacy' };
   const id = `cb-${where.replace(/[^a-z0-9]/gi, '')}`;
   const field = (name, label, attrs, opt = false) => `<div class="f"><label for="${id}-${name}">${label}${opt ? ` <i>(${t.opt})</i>` : ''}</label><input id="${id}-${name}" name="${name}" ${attrs}></div>`;
   return `<form class="callback${full ? ' full' : ''}" data-callback="${esc(where)}" novalidate>
@@ -92,7 +116,7 @@ export function callBack({ where, title = 'Want us to call you?', text = 'Leave 
   <div class="hp" aria-hidden="true"><label>Leave this empty<input name="hp" tabindex="-1" autocomplete="off"></label></div>
   <p class="err" role="alert" hidden></p>
   <button class="btn" type="submit">${t.send}</button>
-  <p class="note">${t.note} <a href="/privacy">Privacy</a></p>
+  <p class="note">${t.note} <a href="/privacy">${t.privacy}</a></p>
 </form>`;
 }
 
@@ -146,7 +170,7 @@ ${header(page.path, lang)}
 <main id="main">
 ${curly(page.body)}
 </main>
-${footer()}
+${footer(lang)}
 <script type="module" src="${assets.js}"></script>${page.play ? `\n<script type="module" src="${assets.playJs}"></script>` : ''}
 <script defer src="/_vercel/insights/script.js"></script>
 </body>

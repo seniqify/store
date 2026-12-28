@@ -9,7 +9,7 @@
 // to them.
 import { FREE_ORDER_MESSAGES } from '../utils/pricingCopy.js';
 import { fromPerMonthFor } from '../utils/planLimits.js';
-import { esc, KINDS, ORIGIN, faqList, faqData } from './layout.mjs';
+import { esc, KINDS, ORIGIN, kindHref, faqList, faqData } from './layout.mjs';
 import { photo, head, arrows, begin, callUs, picker, fourFrom, lowestFrom } from './business.mjs';
 import { demoSteps, demoPhones, rs } from './play.mjs';
 import { EN, MR } from './home-text.mjs';
@@ -28,14 +28,14 @@ export function home({ visits, lang = 'en' }) {
   const mr = lang === 'mr';
   const t = JSON.parse(JSON.stringify(mr ? MR : EN).replaceAll('{visits}', visits).replaceAll('{free}', FREE_ORDER_MESSAGES).replaceAll('{from}', rs(lowestFrom())));
   const from = (id, line) => line.replace('{n}', rs(fromPerMonthFor(id)));
-  const page = (id) => KINDS.find((k) => k.id === id).href;
+  const page = (id) => kindHref(KINDS.find((k) => k.id === id), mr);
   const path = mr ? '/mr' : '/';
 
-  const deck = KINDS.map((k, i) => `<a class="dk dk-${k.id}${i ? '' : ' on'}" href="${k.href}" style="--i:${i}"><img src="${DIR}dk-${k.id}.webp" alt="" width="480" height="1066"${i ? '' : ' fetchpriority="high"'}><span class="lb"><span class="ping" aria-hidden="true"><b>${t.pings[i][0]}</b>${t.pings[i][1]}</span><b>${t.names[i]}</b><small>${from(k.id, t.tagFrom)}</small></span></a>`).join('');
+  const deck = KINDS.map((k, i) => `<a class="dk dk-${k.id}${i ? '' : ' on'}" href="${page(k.id)}" style="--i:${i}"><img src="${DIR}dk-${k.id}.webp" alt="" width="480" height="1066"${i ? '' : ' fetchpriority="high"'}><span class="lb"><span class="ping" aria-hidden="true"><b>${t.pings[i][0]}</b>${t.pings[i][1]}</span><b>${t.names[i]}</b><small>${from(k.id, t.tagFrom)}</small></span></a>`).join('');
 
   const leaves = KINDS.map((k, i) => {
     const [tone, src, w, h] = LEAF[k.id], x = t.leaves[i], [a, b, c, d] = x.card, [where, ...lines] = x.ticket;
-    return `<section class="leaf ${tone}" id="${k.id}"><div class="wrap duo"><div class="say"><h2>${x.title}</h2><p>${x.text}</p><p class="count">${from(k.id, t.leafFrom)}</p><a class="btn cream" href="${k.href}">${x.link}</a></div><div class="table" aria-hidden="true">${photo(src, w, h)}<div class="card5"><small>${a}</small><b>${b}</b><p class="do">${c}</p><p>${d}</p></div><div class="ticket"><small>${where}</small>${lines.map((l) => `<b>${l}</b>`).join('')}</div></div></div></section>`;
+    return `<section class="leaf ${tone}" id="${k.id}"><div class="wrap duo"><div class="say"><h2>${x.title}</h2><p>${x.text}</p><p class="count">${from(k.id, t.leafFrom)}</p><a class="btn cream" href="${page(k.id)}">${x.link}</a></div><div class="table" aria-hidden="true">${photo(src, w, h)}<div class="card5"><small>${a}</small><b>${b}</b><p class="do">${c}</p><p>${d}</p></div><div class="ticket"><small>${where}</small>${lines.map((l) => `<b>${l}</b>`).join('')}</div></div></div></section>`;
   }).join('\n');
 
   return {
@@ -57,7 +57,7 @@ export function home({ visits, lang = 'en' }) {
 
 <section class="leaf ink flat" id="watch"><div class="wrap">${head(t.videoTitle, t.videoText)}${films(t)}</div></section>
 
-<section class="leaf ink flat" id="plans"><div class="wrap">${head(t.planTitle, `${t.planText} <a href="/pricing">${t.planLink}</a>`)}${fourFrom(t)}
+<section class="leaf ink flat" id="plans"><div class="wrap">${head(t.planTitle, `${t.planText} <a href="/pricing">${t.planLink}</a>`)}${fourFrom(t, mr)}
   <dl class="nums">${t.nums.map(([n, x]) => `<div><dt>${n}</dt><dd>${x}</dd></div>`).join('')}</dl></div></section>
 
 ${callUs({ where: mr ? 'home marathi' : 'home', mr, title: t.callTitle, text: t.callText, chat: t.chat, wa: t.waText, form: mr ? { title: 'आम्ही तुम्हाला फोन करू?', text: 'तुमचा नंबर द्या. PocketLink मधून मराठीत फोन येईल.' } : {} })}

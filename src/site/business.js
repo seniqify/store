@@ -9,6 +9,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const narrow = matchMedia('(max-width: 1000px)');
+const lang = document.documentElement.lang;             // 'mr' on the Marathi pages: the parts to try speak it too
 
 /** Draw one part again. Someone using the keyboard stays where they were. */
 function put(sel, html) {
@@ -64,11 +65,11 @@ if ($('#demo')) {
 
 // ── Shop ────────────────────────────────────────────────────────────────────
 if ($('#shelf')) {
-  let x = play.shopStart();
+  let x = play.shopStart(undefined, lang);
   const shelf = () => { put('#shelf', play.shelf(x)); $('#cart').classList.toggle('off', !play.cartOf(x).n); put('#cart', play.cart(x)); };
   const phone = () => put('#mine', play.ownerPhone(x));
   on('trade', (v, b) => {
-    x = play.shopStart(v); press('[data-trade]', b);
+    x = play.shopStart(v, lang); press('[data-trade]', b);
     for (const el of [$('#shopw'), $('#mine')]) el.style.setProperty('--b', play.TRADE[v].c);
     put('#shopn', play.shopName(x)); shelf(); phone();
   });
@@ -84,11 +85,11 @@ if ($('#shelf')) {
 
 // ── Restaurant ──────────────────────────────────────────────────────────────
 if ($('#dishes')) {
-  let x = play.foodStart();
+  let x = play.foodStart(lang);
   const menu = () => { put('#dishes', play.dishes(x)); $('#food').classList.toggle('off', !play.foodOf(x).n); put('#food', play.foodCart(x)); };
   const kitchen = () => put('#kitchen', play.kitchen(x));
   const floor = () => { put('#tables', play.tables(x)); put('#bill', play.tableBill(x)); };
-  on('to', (v, b) => { x = { ...x, to: v }; press('[data-to]', b); $('#where').textContent = play.WHERE[v][1]; });
+  on('to', (v, b) => { x = { ...x, to: v }; press('[data-to]', b); $('#where').textContent = play.place(x); });
   on('lang', (v, b) => { x = { ...x, lang: Number(v) }; press('[data-lang]', b); menu(); });
   on('dish', (v, b) => {
     const [i, by] = pair(v);
@@ -103,7 +104,7 @@ if ($('#dishes')) {
 
 // ── Hotel ───────────────────────────────────────────────────────────────────
 if ($('#rooms')) {
-  let x = play.stayStart();
+  let x = play.stayStart(lang);
   const draw = () => {
     $('#nights').textContent = play.nightsText(x); $('#guests').textContent = play.guestsText(x);
     put('#rooms', play.rooms(x)); put('#keys', play.keys(x)); put('#arrival', play.arrival(x));
@@ -113,12 +114,12 @@ if ($('#rooms')) {
   on('guest', (v) => { x = { ...x, guests: between(x.guests + Number(v), 4) }; draw(); });
   on('room', (v) => { x = { ...x, room: Number(v), inside: false }; draw(); ring($('#desk')); see($('#desk')); });
   on('key', () => { x = { ...x, inside: true }; draw(); });
-  on('ask', (v) => put('#asked', play.roomAsk(Number(v))));
+  on('ask', (v) => put('#asked', play.roomAsk(Number(v), lang)));
 }
 
 // ── Services ────────────────────────────────────────────────────────────────
 if ($('#works')) {
-  let x = play.workStart();
+  let x = play.workStart(undefined, lang);
   const draw = () => { put('#works', play.works(x)); put('#times', play.times(x)); put('#day', play.day(x)); put('#daynote', play.dayNote(x)); };
   const price = () => put('#quote', play.quote(x));
   on('job', (v, b) => { x = play.pick(x, { job: v, work: 0, time: null }); press('[data-job]', b); draw(); });
