@@ -52,4 +52,4 @@ Between 9 and 11 in the morning is usually the best time.
 
 Pick your ten best-sellers, take them tomorrow morning by the window, and put them up. Ten clear photos will do more than a hundred poor ones.
 
-Need somewhere to put them? [See what your shop page would look like](/business).
+Need somewhere to put them? [See what your shop page would look like](/shops).

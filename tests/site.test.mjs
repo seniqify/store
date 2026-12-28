@@ -8,8 +8,7 @@ import { SITE_PAGES, SITE_PATHS, BLOG_SLUGS, sitePage } from '../src/site/paths.
 import { renderSite } from '../src/site/pages.mjs';
 import { POSTS, parsePost, markdown } from '../src/site/blog.mjs';
 import { waLink } from '../src/site/layout.mjs';
-import { PREVIEWS } from '../src/site/previews.mjs';
-import { EN, MR, PLAN_MR } from '../src/site/home-text.mjs';
+import { EN, MR } from '../src/site/home-text.mjs';
 import { TRADES } from '../src/site/trades.mjs';
 import { codCost, COD } from '../src/site/more.mjs';
 import { visitsLabel, countVisits, VISITS_AT_LEAST } from '../src/site/totals.mjs';
@@ -22,7 +21,7 @@ import {
 } from '../src/config/siteTags.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const ASSETS = { css: '/assets/site.css', js: '/assets/site.js' };
+const ASSETS = { css: '/assets/site.css', js: '/assets/site.js', playCss: '/assets/business.css', playJs: '/assets/business.js' };
 const html = Object.fromEntries(SITE_PATHS.map((p) => [p, renderSite(p, ASSETS)]));
 const words = (s) => s.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
@@ -53,8 +52,7 @@ test('every link on the website goes somewhere that exists', () => {
       const to = (address || path).split('?')[0];
       assert.ok(sitePage(to)?.file || appRoute(to), `${path} links to ${href}`);
       if (hash && sitePage(to)?.file) {
-        const there = html[to];
-        assert.ok(there.includes(`id="${hash}"`) || there.includes(`data-kind-tab="${hash}"`), `${path}: #${hash} is on ${to}`);
+        assert.ok(html[to].includes(`id="${hash}"`), `${path}: #${hash} is on ${to}`);
       }
     }
   }
@@ -68,7 +66,7 @@ test('every picture the pages use is in the project', () => {
     const og = /<meta property="og:image" content="https:\/\/www\.pocketlink\.store(\/[^"]+)"/.exec(page)[1];
     assert.ok(existsSync(new URL(`../public${og}`, import.meta.url)), `${path}: ${og}`);
   }
-  const css = read('src/site/site.css');
+  const css = read('src/site/site.css') + read('src/site/business.css');
   for (const [, f] of css.matchAll(/url\(\.\/(photos\/[^)]+)\)/g)) assert.ok(existsSync(new URL(`../src/site/${f}`, import.meta.url)), f);
   const used = new Set([...Object.values(html).join('').matchAll(/ph ph-([a-z]+)/g)].map((m) => m[1]));
   for (const k of used) assert.ok(css.includes(`.ph-${k} {`), `a photo for ${k}`);
@@ -76,30 +74,29 @@ test('every picture the pages use is in the project', () => {
 
 test('home page: every photo exists in each size, and nobody in a photo is called a customer', () => {
   const home = html['/'];
-  const photos = [...home.matchAll(/\/site\/(?:home|video)\/[\w-]+\.(?:webp|mp4)/g)].map((m) => m[0]);
-  assert.ok(photos.length >= 12);
+  const photos = [...home.matchAll(/\/site\/(?:home|video|business)\/[\w-]+\.(?:webp|mp4)/g)].map((m) => m[0]);
+  assert.ok(photos.length >= 20);
   for (const p of photos) assert.ok(existsSync(new URL(`../public${p}`, import.meta.url)), p);
   // Stock photos: no quotes, names or claims may sit beside them until real shops agree.
   assert.doesNotMatch(home, /testimonial|<blockquote|\bour customers?\b/i);
-  assert.equal((home.match(/class="step"/g) || []).length, 5);
   assert.equal((home.match(/data-rail-go=/g) || []).length, 2);
-  assert.match(words(home), /Example/);
+  for (const page of Object.values(html)) assert.match(words(page), /Shops, guests and orders on these pages are examples\./);
 });
 
-test('a hidden preview stays hidden (the CSS must not bring it back)', () => {
+test('prices: only the picked number of months shows (the CSS must not bring the others back)', () => {
   assert.match(read('src/site/site.css'), /\[hidden\] \{ display: none !important; \}/);
-  assert.equal((html['/business'].match(/data-kind="[a-z]+"/g) || []).length, 4);
-  assert.deepEqual(Object.keys(PREVIEWS), ['shop', 'restaurant', 'hotel', 'service']);
+  const blocks = [...html['/pricing'].matchAll(/<[^>]*data-for-month="(\w+)"[^>]*>/g)];
+  assert.deepEqual(new Set(blocks.map((m) => m[1])), new Set(PACKAGES.map((p) => p.key)));
+  for (const [tag, key] of blocks) assert.equal(/ hidden\b/.test(tag), key !== 'halfyearly', tag);
 });
 
 test('prices are the real packages, and nothing old is said', () => {
   const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
   for (const p of PACKAGES) {
     assert.ok(words(html['/pricing']).includes(inr(p.price)), `${p.label} on /pricing`);
-    assert.ok(words(html['/']).includes(inr(p.price)), `${p.label} on the home page`);
     assert.ok(html['/pricing'].includes(`/plans?period=${p.key}`));
   }
-  assert.ok(html['/pricing'].includes(inr(FROM_PER_MONTH)));
+  for (const p of ['/', '/mr', '/pricing']) assert.ok(html[p].includes(inr(FROM_PER_MONTH)), p);
   const all = Object.values(html).map(words).join(' ');
   for (const old of [/₹1,499/, /₹699/, /₹1,099/, /free forever/i, /free plan/i, /free trial/i, /\/sell\b/, /lorem/i]) assert.doesNotMatch(all, old);
 });
@@ -203,10 +200,7 @@ test('Marathi home page: every line of the English one, in Marathi, each linked 
   assert.deepEqual(shape(MR), shape(EN));
   const lines = (v) => (typeof v === 'string' ? [v] : Object.values(v).flatMap(lines));
   const en = lines(EN), mr = lines(MR);
-  const same = mr.filter((x, i) => x === en[i] && /[a-z]{4}/i.test(x) && !/^\{\w+\}$/.test(x));
-  assert.deepEqual(same, ['Verified shop']);                         // the badge really reads so in a shop
-  assert.deepEqual(Object.keys(PLAN_MR).slice(0, 3), PACKAGES.map((p) => p.key));
-  for (const p of PACKAGES) if (p.tag) assert.ok(PLAN_MR.tags[p.tag], p.tag);
+  assert.deepEqual(mr.filter((x, i) => x === en[i] && /[a-z]{4}/i.test(x) && !/^\{\w+\}$/.test(x)), []);
   const page = html['/mr'];
   assert.match(page, /<html lang="mr">/);
   for (const [p, l] of [['/', 'en-IN'], ['/mr', 'mr-IN'], ['/', 'x-default']]) for (const x of [html['/'], page]) assert.ok(x.includes(`<link rel="alternate" hreflang="${l}" href="https://www.pocketlink.store${p}">`));
@@ -214,7 +208,7 @@ test('Marathi home page: every line of the English one, in Marathi, each linked 
   assert.match(page, /href="\/" hreflang="en"/);
   for (const id of ['plans', 'watch', 'call', 'try']) assert.ok(page.includes(`id="${id}"`) && html['/'].includes(`id="${id}"`), id);
   assert.match(page, /data-callback="home marathi"/);
-  for (const p of PACKAGES) assert.ok(page.includes(`/plans?period=${p.key}`));
+  for (const to of ['/shops', '/restaurants', '/hotels', '/services', '/pricing']) assert.ok(page.includes(`href="${to}"`), to);
 });
 
 test('visits: a real count, rounded down, and never "shops" or "visitors"', async () => {

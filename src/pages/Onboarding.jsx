@@ -15,6 +15,7 @@ import { slugExists, updateStore, getPendingSignup } from '../utils/storeService
 import { planTermEnded } from '../utils/planLimits';
 import { uploadConfigImages, uploadSingleImage, isBase64Image } from '../utils/imageStorage';
 import { defaultIcon, DEFAULT_CATEGORY } from '../utils/businessCategories';
+import { pickedBusiness, forgetBusiness } from '../utils/pickedBusiness';
 import { useI18n } from '../i18n/I18nContext';
 import LanguageSwitcher from '../components/ui/LanguageSwitcher';
 
@@ -260,7 +261,9 @@ export default function Onboarding() {
   const stepLabels = [t('onb.s.type'), t('onb.s.details'), t('onb.s.items'), t('onb.s.launch')];
 
   const [step,          setStep]          = useState(0);
-  const [data,          setData]          = useState(INITIAL);
+  // The business chosen on the website is already marked on the first step.
+  const [picked]                          = useState(pickedBusiness);
+  const [data,          setData]          = useState(() => ({ ...INITIAL, businessType: picked?.type || '' }));
   const [saving,        setSaving]        = useState(false);
   const [saveError,     setSaveError]     = useState('');
   const [launched,      setLaunched]      = useState(false);
@@ -356,6 +359,7 @@ export default function Onboarding() {
       sessionStorage.removeItem('pocketlink_verified_phone');
       sessionStorage.removeItem('pocketlink_plan');
       sessionStorage.removeItem('pocketlink_plan_expires');
+      forgetBusiness();
 
       tagEvent('signup');         // PocketLink's own pixel (config/siteTags.js)
       setLaunchedSlug(slug);
@@ -449,11 +453,15 @@ export default function Onboarding() {
           {step === 0 && (
             <StepBusinessType
               selected={data.businessType}
-              onSelect={(type) => update({
-                businessType: type,
-                themeColor: THEME_BY_TYPE[type] || '#0d9488',
-                logoEmoji: defaultIcon(DEFAULT_CATEGORY[type] || 'Other Retail'),
-              })}
+              onSelect={(type) => {
+                const category = picked?.type === type ? picked.category : '';
+                update({
+                  businessType: type,
+                  category,
+                  themeColor: THEME_BY_TYPE[type] || '#0d9488',
+                  logoEmoji: defaultIcon(category || DEFAULT_CATEGORY[type] || 'Other Retail'),
+                });
+              }}
               onNext={() => setStep(1)}
             />
           )}

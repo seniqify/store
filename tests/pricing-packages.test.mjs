@@ -27,12 +27,12 @@ test('three packages: Rs 3,999 / Rs 7,499 / Rs 14,999, no monthly', () => {
 });
 
 test('no page shows an old price; they all read the packages', () => {
-  for (const f of ['src/pages/Plans.jsx', 'src/site/pages.mjs', 'src/pages/Checkout.jsx', 'src/crm/ui.jsx',
+  for (const f of ['src/pages/Plans.jsx', 'src/site/pages.mjs', 'src/site/business.mjs', 'src/site/home.mjs', 'src/site/play.mjs', 'src/pages/Checkout.jsx', 'src/crm/ui.jsx',
     'src/components/manage/AbandonedTab.jsx', 'src/utils/pricingCopy.js', 'src/components/manage/PlanBanner.jsx']) {
     const src = read(f).replace(/p: '₹[\d,]+'/g, ''); // sample product prices on the landing demo
     assert.equal(/1,099|9,999|1,499|\b1099\b|\b9999\b|\b1499\b|PRICE\.monthly/.test(src), false, `${f} still shows an old price`);
   }
-  assert.match(read('src/site/pages.mjs'), /import \{ PACKAGES, FROM_PER_MONTH, packagePerMonth \} from '\.\.\/utils\/planLimits\.js'/, 'the website reads the packages too');
+  for (const f of ['src/site/pages.mjs', 'src/site/business.mjs']) assert.match(read(f), /import \{[^}]*\bpackagesFor\b[^}]*\} from '\.\.\/utils\/planLimits\.js'/, `${f}: the website reads the packages too`);
   assert.match(read('src/pages/Plans.jsx'), /useState\(\(\) => pickedPeriod\(\) \|\| 'halfyearly'\)/, 'the 6 months package is picked first');
 });
 

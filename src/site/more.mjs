@@ -54,8 +54,8 @@ export const trade = (path) => {
   <div class="pic"><img src="/site/for/${t.slug}.webp" alt="" width="1000" height="800" fetchpriority="high"><div class="bubble" aria-hidden="true">${esc(t.say)}<span>pocketlink.store/yourshop</span></div></div></section>
 <section class="wrap sec"><h2 style="margin-bottom:26px;max-width:720px">What changes for a ${esc(t.who)}</h2><div class="grid" style="--min:440px">${t.pains.map(([h, x]) => `<article class="card feature"><h3>${esc(h)}</h3><p>${esc(x)}</p></article>`).join('')}</div></section>
 <section class="wrap sec split"><div class="stack"><h2>See it for your own business</h2><p class="lead">Tell us what you sell. We’ll call, show you a page like yours and answer your questions. Nothing to pay.</p><a class="wa" href="${esc(waLink(`Hi PocketLink, I have a ${t.who}. I want to know more.`))}">${icon(ICONS.chat, 26)}<span><b>Or chat on WhatsApp</b>+91 84828 40808</span></a></div>${callBack({ where: `for ${t.where}` })}</section>
-<section class="wrap narrow sec"><h2 style="margin-bottom:20px">Questions we get from owners like you</h2>${faqList(t.faqs)}<p class="dim" style="margin-top:22px">One plan, every feature, 0% commission. <a href="/pricing">See the price</a></p></section>
-<section class="wrap sec last"><h2 style="font-size:24px;margin-bottom:16px">Not your kind of shop?</h2><div class="jump">${others.map((o) => `<a href="/for/${o.slug}">${esc(o.name)}</a>`).join('')}<a href="/restaurants">Restaurants and hotels</a></div></section>
+<section class="wrap narrow sec"><h2 style="margin-bottom:20px">Questions we get from owners like you</h2>${faqList(t.faqs)}<p class="dim" style="margin-top:22px">Every feature, 0% commission. <a href="/pricing">See the price</a></p></section>
+<section class="wrap sec last"><h2 style="font-size:24px;margin-bottom:16px">Not your kind of shop?</h2><div class="jump">${others.map((o) => `<a href="/for/${o.slug}">${esc(o.name)}</a>`).join('')}<a href="/restaurants">Restaurants</a><a href="/hotels">Hotels</a><a href="/services">Services</a></div></section>
 ${closing()}`,
   };
 };

@@ -1,6 +1,6 @@
-// The only script on the website pages: menus, the "Select your business"
-// picker, the call-back form and PocketLink's own visitor tags. Every page
-// reads and links fine without it.
+// The script on every website page: menus, the row that moves sideways, the
+// returns calculator, the call-back form and PocketLink's own visitor tags. The
+// parts to try are in business.js. Every page reads and links fine without it.
 import './site.css';
 import { startSiteTags, tagPageView, tagEvent } from '../config/siteTags.js';
 
@@ -43,30 +43,6 @@ const menus = $$('details[data-menu]');
 for (const m of menus) m.addEventListener('toggle', () => { if (m.open) for (const o of menus) if (o !== m) o.open = false; });
 document.addEventListener('click', (e) => { for (const m of menus) if (m.open && (!m.contains(e.target) || e.target.closest('a'))) m.open = false; });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const m of menus) if (m.open) { m.open = false; $('summary', m).focus(); } });
-
-// ── Select your business ────────────────────────────────────────────────────
-const tabs = $$('[data-kind-tab]');
-if (tabs.length) {
-  const show = (kind, focus) => {
-    if (!tabs.some((t) => t.dataset.kindTab === kind)) return;
-    for (const t of tabs) {
-      const on = t.dataset.kindTab === kind;
-      t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
-      if (on && focus) t.focus();
-    }
-    for (const p of $$('[data-kind]')) p.hidden = p.dataset.kind !== kind;
-  };
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => { show(t.dataset.kindTab); history.replaceState(null, '', `#${t.dataset.kindTab}`); });
-    t.addEventListener('keydown', (e) => {
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-      if (step) { e.preventDefault(); show(tabs[(i + step + tabs.length) % tabs.length].dataset.kindTab, true); }
-    });
-  });
-  const fromHash = () => show(location.hash.slice(1));
-  window.addEventListener('hashchange', fromHash);
-  fromHash();
-}
 
 // ── A row that moves sideways: its two arrows ───────────────────────────────
 const rail = $('[data-rail]');

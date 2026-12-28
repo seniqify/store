@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { PACKAGES, FROM_PER_MONTH, packageFor, packagePerMonth } from '../utils/planLimits';
 import { supportLink } from '../utils/support';
+import { rememberBusiness } from '../utils/pickedBusiness';
 import {
   FEATURE_GROUPS, CARD_FEATURES, COIN_PRICES, COIN_PACKS, PRICING_FAQS, FREE_ORDER_MESSAGES,
 } from '../utils/pricingCopy';
@@ -61,6 +62,7 @@ export default function Plans() {
   // The package picked (its key is the billing period sent to Razorpay). 6 months by default.
   const [period, setPeriod] = useState(() => pickedPeriod() || 'halfyearly');
   useEffect(() => { try { sessionStorage.setItem('pocketlink_period', period); } catch { /* private mode */ } }, [period]);
+  useEffect(() => { rememberBusiness(window.location.search); }, []);
   const [faq,    setFaq]    = useState(null);
 
   function choosePlan() {

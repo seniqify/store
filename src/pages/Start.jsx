@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { cleanRef, readSalesRef, saveSalesRef } from '../utils/salesRef';
+import { rememberBusiness } from '../utils/pickedBusiness';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, MessageCircle, Check } from 'lucide-react';
 import { sendOtp, verifyOtp } from '../utils/otpService';
@@ -25,7 +26,7 @@ export default function Start() {
   // A PocketLink team member's code: from their own link (?ref=) or typed below.
   const [refCode, setRefCode] = useState(() => cleanRef(params.get('ref')) || readSalesRef());
   const [refOpen, setRefOpen] = useState(false);
-  useEffect(() => { const r = cleanRef(params.get('ref')); if (r) saveSalesRef(r); }, [params]);
+  useEffect(() => { const r = cleanRef(params.get('ref')); if (r) saveSalesRef(r); rememberBusiness(params); }, [params]);
 
   const [step,       setStep]       = useState('phone'); // 'phone' | 'otp' | 'exists' | 'paused'
   const [digits,     setDigits]     = useState('');

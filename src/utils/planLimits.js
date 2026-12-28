@@ -70,6 +70,23 @@ export function packagePerMonth(p) {
 /** The lowest monthly cost of any package (₹1,250). */
 export const FROM_PER_MONTH = Math.min(...PACKAGES.map(packagePerMonth));
 
+// Each business has its own price on the website (founder, 2026-12): shop,
+// restaurant, hotel, services. Until the new prices are decided, every one of
+// them costs what the checkout really charges. A different number here needs its
+// own Razorpay plan first (create-razorpay-subscription), or a customer sees one
+// price and pays another: tests/site-business.test.mjs keeps the two equal.
+export const BUSINESS_PACKAGES = Object.freeze({ shop: PACKAGES, restaurant: PACKAGES, hotel: PACKAGES, service: PACKAGES });
+
+/** The packages one business is sold in. */
+export function packagesFor(business) {
+  return Object.hasOwn(BUSINESS_PACKAGES, business) ? BUSINESS_PACKAGES[business] : PACKAGES;
+}
+
+/** The lowest monthly cost for one business. */
+export function fromPerMonthFor(business) {
+  return Math.min(...packagesFor(business).map(packagePerMonth));
+}
+
 export const PLANS = {
   // Lapsed / grandfathered free stores.
   free: {
