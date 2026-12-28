@@ -24,7 +24,7 @@ const RESERVED = new Set([
   'demo', 'sitemap.xml', 'robots.txt', 'llms.txt', 'favicon.svg', 'apple-touch-icon.png', 'og-image.jpg',
   'icons.svg', 'pocketlink-logo.svg', 'pocketlink-logo-white.svg', 'assets', 'api', 'manage', 'booking', 'quote', 'work', 'stay',
   // The public website (src/site/paths.mjs).
-  'pricing', 'product', 'business', 'restaurants', 'meta-partner', 'about', 'contact', 'blog', 'site', 'mr', 'for', 'cod-calculator',
+  'pricing', 'product', 'business', 'shops', 'restaurants', 'hotels', 'services', 'meta-partner', 'about', 'contact', 'blog', 'site', 'mr', 'for', 'cod-calculator',
 ]);
 
 // PocketLink's own app pages that search engines should list (api/sitemap.js).

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fromGoogle, metaLeadIds, fromMetaLead, fromWebsite, sameText } from '../shared/sales-lead-map.mjs';
 import { callSeconds, secondsLabel, kpiValue, scorePerson, KPI_DEFS, AD_SOURCES } from '../src/crm/crmLogic.js';
 import { MENUS } from '../src/crm/crmStyles.js';
+import { renderSite } from '../src/site/pages.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const code = (s) => s.replace(/--.*$/gm, '');
@@ -89,7 +90,9 @@ test('wiring: Lead sources for managers (and, from part 5, Ads & leads) only, al
   assert.match(read('src/crm/CrmQueue.jsx'), /duration: r\.duration/);
   assert.match(read('src/crm/crmService.js'), /won_proof, won_proof_at[,']/);
   // The website's call-back form (src/site, 2026-12-16).
-  assert.match(read('src/site/home.mjs'), /callBack\(\{ where: mr \? 'home marathi' : 'home'/);
+  for (const [path, where] of [['/', 'home'], ['/mr', 'home marathi'], ['/shops', 'shops'], ['/restaurants', 'restaurants'], ['/hotels', 'hotels'], ['/services', 'services'], ['/pricing', 'pricing']]) {
+    assert.ok(renderSite(path, { css: '', js: '' }).includes(`data-callback="${where}"`), `${path} asks for a call`);
+  }
   assert.match(read('src/site/client.js'), /sales-lead-in\?src=web/);
   const fn = read('supabase/functions/sales-lead-in/index.ts');
   assert.match(fn, /WEB_ORIGINS = new Set\(\['https:\/\/www\.pocketlink\.store', 'https:\/\/pocketlink\.store'/);

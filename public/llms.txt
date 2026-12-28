@@ -1,17 +1,19 @@
 # PocketLink
 
-> PocketLink (https://www.pocketlink.store) gives small businesses in India their own online shop: a page with products, cart and checkout, a dashboard for orders, delivery and payments, and WhatsApp messages that send themselves. Buyers need no app. PocketLink takes 0% commission. It works for shops, restaurants and cafés (with table ordering), hotels (room service) and service businesses. Made in Solapur, Maharashtra.
+> PocketLink (https://www.pocketlink.store) gives small businesses in India their own online shop: a page with products, cart and checkout, a dashboard for orders, delivery and payments, and WhatsApp messages that send themselves. Buyers need no app. PocketLink takes 0% commission. It works for shops, restaurants and cafés (with table ordering), hotels (room booking, front desk and room service) and service businesses (booking at the shop or at home). Made in Solapur, Maharashtra.
 
 ## Key pages
 - [Home](https://www.pocketlink.store/): What PocketLink does.
-- [Pricing](https://www.pocketlink.store/pricing): One plan with every feature. 3 months ₹3,999, 6 months ₹7,499, 12 months ₹14,999, GST included.
+- [Pricing](https://www.pocketlink.store/pricing): The price for a shop, a restaurant, a hotel or services, with every feature of that business. 3 months ₹3,999, 6 months ₹7,499, 12 months ₹14,999, GST included.
 - [मराठी](https://www.pocketlink.store/mr): The home page in Marathi.
 - [Sample shop](https://www.pocketlink.store/demo/aanyaboutique): A clothes shop anyone can try. Also a restaurant (/demo/swad) and a salon (/demo/glowup).
 - [COD return calculator](https://www.pocketlink.store/cod-calculator): What returned cash-on-delivery parcels cost a shop each month.
 - For one kind of shop: [sarees and clothing](https://www.pocketlink.store/for/saree-shops), [sweets](https://www.pocketlink.store/for/sweet-shops), [kirana](https://www.pocketlink.store/for/kirana-shops), [jewellery](https://www.pocketlink.store/for/jewellery-shops), [homemade food](https://www.pocketlink.store/for/homemade-food), [salons](https://www.pocketlink.store/for/salons).
 - [Product](https://www.pocketlink.store/product): Online shop, orders, payments, delivery, WhatsApp, ads, stats.
-- [Select your business](https://www.pocketlink.store/business): How the page looks for a shop, restaurant, hotel or service.
-- [Restaurants and hotels](https://www.pocketlink.store/restaurants): QR and NFC table ordering, kitchen screen, table bills, room service.
+- [Shops](https://www.pocketlink.store/shops): Online shop, payments, courier booking, profit per order. With a sample to try.
+- [Restaurants](https://www.pocketlink.store/restaurants): QR and NFC table ordering, kitchen screen dish by dish, table bills, takeaway and delivery.
+- [Hotels](https://www.pocketlink.store/hotels): Room booking on your own page, front desk, room service, one bill for room and food.
+- [Services](https://www.pocketlink.store/services): Bookings for salons, repairs, cleaning, makeup and events, a calendar for the team, prices on request.
 - [Blog](https://www.pocketlink.store/blog): Practical guides for shop owners, in English and Marathi.
 - [Contact](https://www.pocketlink.store/contact): Book a free demo, or WhatsApp +91 84828 40808.
 - [Marketplace](https://www.pocketlink.store/marketplace): Discover local businesses and order from them.

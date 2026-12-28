@@ -53,4 +53,4 @@ Your staff. Older guests and big families will still want to talk to someone, an
 
 **Can a hotel use it?** Yes. A card in each room works the same way, and the order shows the room number.
 
-PocketLink has table and room links, a kitchen screen and table bills in the same plan as everything else. [See it for restaurants and hotels](/restaurants).
+PocketLink has table and room links, a kitchen screen and table bills. See it for [restaurants](/restaurants) or for [hotels](/hotels).

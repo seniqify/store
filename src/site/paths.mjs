@@ -5,7 +5,9 @@
 // vite.config.js), not the app: it opens fast from an ad and search engines
 // read it as it is. The middleware serves each address from its file.
 export const SITE_PAGES = Object.freeze({
-  '/': 'home', '/pricing': 'pricing', '/product': 'product', '/business': 'business', '/restaurants': 'restaurants',
+  '/': 'home', '/pricing': 'pricing', '/product': 'product',
+  // One page per kind of business (business.mjs).
+  '/shops': 'shops', '/restaurants': 'restaurants', '/hotels': 'hotels', '/services': 'services',
   '/meta-partner': 'meta-partner', '/about': 'about', '/contact': 'contact', '/blog': 'blog',
   '/mr': 'home-mr', '/cod-calculator': 'cod-calculator',
   // One page per trade (trades.mjs).
@@ -25,16 +27,22 @@ export const BLOG_SLUGS = Object.freeze([
   'product-photos-with-a-phone',
 ]);
 
+// Addresses that moved. "See how your page looks" (/business#hotel) became one
+// page per business; the browser keeps the #hotel, and the home page has it.
+const MOVED = Object.freeze({ '/business': '/' });
+
 /** '/pricing/' and '/pricing' are one page. */
 const trim = (path) => (path.length > 1 ? path.replace(/\/+$/, '') || '/' : path);
 
 /**
  * Where an address is served from: { file } for a page, { redirect } for the
- * same page with a slash at the end, { missing: true } for a blog post that
- * does not exist, or null when it is not the website's (a shop, the app).
+ * same page with a slash at the end or a page that moved, { missing: true } for
+ * a blog post that does not exist, or null when it is not the website's (a shop,
+ * the app).
  */
 export function sitePage(pathname) {
   const path = trim(String(pathname || ''));
+  if (Object.hasOwn(MOVED, path)) return { redirect: MOVED[path] };
   const post = path.startsWith('/blog/') ? path.slice(6) : null;
   const file = Object.hasOwn(SITE_PAGES, path) ? `/site/${SITE_PAGES[path]}.html`
     : post !== null && BLOG_SLUGS.includes(post) ? `/site/blog/${post}.html` : null;

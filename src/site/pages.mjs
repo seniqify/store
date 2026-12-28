@@ -2,16 +2,15 @@
 //
 // Only things that are live today are promised here: prices, packages and the
 // feature list come from the same files the app uses (planLimits, pricingCopy).
-// Sample screens use made-up shops and say "Example".
-import { PACKAGES, FROM_PER_MONTH, packagePerMonth } from '../utils/planLimits.js';
-import { FEATURE_GROUPS, PRICING_FAQS, COIN_PRICES, COIN_PACKS, FREE_ORDER_MESSAGES } from '../utils/pricingCopy.js';
+// Sample screens use made-up shops and say so.
+import { PACKAGES, packagesFor } from '../utils/planLimits.js';
+import { PRICING_FAQS, COIN_PRICES, COIN_PACKS, FREE_ORDER_MESSAGES } from '../utils/pricingCopy.js';
 import { esc, icon, ICONS, KINDS, ORIGIN, waLink, callBack, faqList, faqData, closing, htmlPage } from './layout.mjs';
-import { home as homePage } from './home.mjs';
+import { home } from './home.mjs';
+import { shops, restaurants, hotels, services, head, inside, months, fourFull, priceAnswer, lowestFrom } from './business.mjs';
 import { calculator, trade } from './more.mjs';
 import { TRADES } from './trades.mjs';
 import { visitsLabel } from './totals.mjs';
-import { PLAN_MR } from './home-text.mjs';
-import { PREVIEWS } from './previews.mjs';
 import { SITE_PAGES, BLOG_SLUGS } from './paths.mjs';
 import { POSTS, dayLabel } from './blog.mjs';
 
@@ -20,67 +19,38 @@ const list = (points) => `<ul class="points">${points.map((p) => `<li>${esc(p)}<
 const rows = (title, items) => `<div class="sample"><p>${esc(title)}<i>Example</i></p>${items.map(([a, b, tag]) => `<div class="line-item"><span><b>${esc(a)}</b><small>${esc(b)}</small></span><em>${esc(tag)}</em></div>`).join('')}</div>`;
 const postCard = (p, level = 'h3') => `<a class="card post" href="/blog/${p.slug}"${p.lang === 'mr' ? ' lang="mr"' : ''}><img src="/site/blog/${p.slug}.webp" alt="" width="640" height="336" loading="lazy" decoding="async"><span class="meta">${dayLabel(p.date)} · ${p.minutes} min read${p.lang === 'mr' ? ' · मराठी' : ''}</span><${level}>${esc(p.title)}</${level}><p>${esc(p.description)}</p><i>${p.lang === 'mr' ? 'वाचा' : 'Read it'}</i></a>`;
 
-// ── Home ────────────────────────────────────────────────────────────────────
-const planCards = (short, lang) => `<div class="plans">${PACKAGES.map((p) => {
-  const hot = p.key === 'halfyearly';
-  const mr = lang === 'mr' ? PLAN_MR : null;
-  const [label, whyMr] = mr ? mr[p.key] : [p.label];
-  const why = mr ? whyMr : { quarterly: 'Try everything for a season', halfyearly: 'Two seasons, one payment', yearly: 'Pay once a year' }[p.key];
-  return `<article class="plan${hot ? ' hot' : ''}"><header><h3>${label}</h3>${p.tag ? `<span class="badge">${mr ? mr.tags[p.tag] || p.tag : p.tag}</span>` : ''}</header><p class="dim">${why}</p><p class="price">${inr(p.price)}</p><p class="dim">${mr ? `${mr.month} ${inr(packagePerMonth(p))}` : `${inr(packagePerMonth(p))} a month`}</p>${short ? '' : `<a class="btn" href="/plans?period=${p.key}">${mr ? `${label} ${mr.choose}` : `Choose ${p.label}`}</a>`}</article>`;
-}).join('')}</div>`;
-
-const firstPosts = (lang) => [...POSTS.filter((p) => p.lang === lang), ...POSTS.filter((p) => p.lang !== lang)].slice(0, 3).map((p) => postCard(p)).join('');
-const home = (o) => homePage({ ...o, planCards, posts: POSTS.slice(0, 3).map((p) => postCard(p)).join('') });
-const homeMr = (o) => homePage({ ...o, planCards, lang: 'mr', posts: firstPosts('mr') });
-
-// The sample shop for each kind of business (src/businesses). A hotel has none yet.
-const SAMPLE = { shop: 'aanyaboutique', restaurant: 'swad', service: 'glowup' };
-
-// ── Pricing ─────────────────────────────────────────────────────────────────
+// ── Prices ──────────────────────────────────────────────────────────────────
+// Each business has its own price (BUSINESS_PACKAGES): the first answer is made
+// from those, and "are there different plans?" is answered by the page itself.
+const PRICE_FAQS = [{ q: 'How much does it cost?', a: priceAnswer() }, ...PRICING_FAQS.filter((f) => !/^How much|^Are there different/.test(f.q))];
+const SAME = [['globe', 'Your own page and domain'], ['chat', 'Messages on WhatsApp'], ['phone', 'Works on any phone'], ['bell', 'Alerts for every order'], ['star', 'Reviews from real buyers'], ['sheet', 'Money and statements'], ['ad', 'Facebook and Instagram ads'], ['lock', 'Locked with your PIN']];
 const pricing = () => ({
-  title: `PocketLink pricing: one plan from ${inr(FROM_PER_MONTH)} a month, 0% commission`,
-  description: `${PACKAGES.map((p) => `${p.label} ${inr(p.price)}`).join(', ')}. Every feature in every package, GST included, no setup fee and 0% commission on your sales.`,
-  data: [faqData(PRICING_FAQS), {
+  play: true,
+  title: `PocketLink pricing for shops, restaurants, hotels and services, from ${inr(lowestFrom())} a month`,
+  description: `Pay for your business only: 3, 6 or 12 months, from ${inr(lowestFrom())} a month. Every feature of your business, GST included, no setup fee and 0% commission on your sales.`,
+  data: [faqData(PRICE_FAQS), {
     '@type': 'SoftwareApplication', name: 'PocketLink', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', url: `${ORIGIN}/pricing`,
-    offers: PACKAGES.map((p) => ({ '@type': 'Offer', name: p.label, price: p.price, priceCurrency: 'INR', url: `${ORIGIN}/plans?period=${p.key}` })),
+    offers: KINDS.flatMap((k) => packagesFor(k.id).map((p) => ({ '@type': 'Offer', name: `${k.name}, ${p.label}`, price: p.price, priceCurrency: 'INR', url: `${ORIGIN}/plans?period=${p.key}&for=${k.id}` }))),
   }],
-  body: `<section class="wrap" style="padding-top:64px;padding-bottom:30px;text-align:center"><p class="eyebrow">Pricing</p><h1 style="margin:12px auto 14px;max-width:820px">One plan. Every feature. Pick how long.</h1><p class="lead" style="max-width:640px;margin:0 auto">No tiers, no setup fee and 0% commission on your sales. Prices include GST.</p></section>
-<section class="wrap">${planCards(false)}<div class="ticks" style="margin-top:22px"><span>Every package has every feature</span><span>Renews by auto-pay so your shop never stops</span><span>Cancel any time</span><span>UPI, card or net banking</span></div></section>
-<section class="band"><div class="wrap" style="padding-top:60px;padding-bottom:60px"><h2>Everything that's included</h2><p class="dim" style="margin:8px 0 30px">The same in every package. New features are added at no extra cost.</p><div class="included">${FEATURE_GROUPS.map((g) => `<div><h3>${esc(g.title)}</h3>${list(g.points)}</div>`).join('')}</div></div></section>
+  body: `<section class="wrap ptop"><h1>Pay for your business only</h1><p class="lead">No setup fee and 0% commission on your sales. Prices include GST.</p>${months()}</section>
+<section class="wrap">${fourFull()}<div class="ticks" style="margin-top:26px"><span>Every feature of your business is in it</span><span>Renews by auto-pay so your page never stops</span><span>Cancel any time</span><span>UPI, card or net banking</span></div></section>
+<section class="wrap sec"><div class="green"><h2 style="font-size:30px;margin-bottom:8px">Two businesses in one?</h2><p>A hotel with a restaurant pays one price and gets both: rooms and front desk, table ordering and the kitchen screen.</p></div></section>
+<section class="wrap sec">${head('The same for everyone')}${inside(SAME)}</section>
 <section class="wrap sec split" style="align-items:flex-start">
   <div class="stack"><p class="eyebrow">WhatsApp Coins</p><h2>Pay only for the messages you send</h2><p class="dim">Coins pay for the WhatsApp messages PocketLink sends for you. 1 Coin = ₹0.50. Every package includes ${FREE_ORDER_MESSAGES} free order confirmations a month. Coins never expire, and a message that can't be sent gives its Coins back.</p><div class="row" style="gap:10px;width:100%">${COIN_PACKS.map((p) => `<div class="card" style="flex:1 1 130px;padding:14px;border-radius:16px"><b style="font-size:21px;color:#fff">${esc(p.price)}</b><p class="dim" style="font-size:13.5px">${Number(p.total).toLocaleString('en-IN')} Coins</p></div>`).join('')}</div></div>
   <div><table class="coins"><thead><tr><th scope="col">Message</th><th scope="col">Cost</th></tr></thead><tbody><tr><th scope="row">Order confirmation, first ${FREE_ORDER_MESSAGES} each month</th><td class="free">Free</td></tr>${COIN_PRICES.map((c) => `<tr><th scope="row">${esc(c.what)}</th><td>${c.coins} Coin${c.coins === 1 ? '' : 's'}</td></tr>`).join('')}</tbody></table></div>
 </section>
 <section class="wrap sec"><div class="panel"><h2 style="font-size:28px">If your plan ends</h2><p class="dim" style="margin:8px 0 22px">Orders already placed can always be shipped. Renew at any step and everything comes back at once. Nothing is deleted.</p>
-  <div class="grid" style="--min:210px;gap:14px"><div class="stage" style="background:#2a2410"><b style="color:#fcd34d">THE WEEK BEFORE</b>Your dashboard reminds you, with a Renew button.</div><div class="stage" style="background:#2c1515"><b style="color:#fca5a5">DAYS 1 TO 7</b>Everything keeps working while you renew.</div><div class="stage" style="background:#2c1c0e"><b style="color:#fdba74">DAYS 8 TO 30</b>Orders still come in. Editing products, offers, marketing messages and Stats pause.</div><div class="stage" style="background:#16231e"><b style="color:#cbd7d0">FROM DAY 31</b>The shop page shows “Closed for now” until you renew.</div></div></div></section>
-<section class="wrap narrow sec"><h2 style="margin-bottom:20px">Pricing questions</h2>${faqList(PRICING_FAQS)}</section>
+  <div class="grid" style="--min:210px;gap:14px"><div class="stage" style="background:#2a2410"><b style="color:#fcd34d">The week before</b>Your dashboard reminds you, with a Renew button.</div><div class="stage" style="background:#2c1515"><b style="color:#fca5a5">Days 1 to 7</b>Everything keeps working while you renew.</div><div class="stage" style="background:#2c1c0e"><b style="color:#fdba74">Days 8 to 30</b>Orders still come in. Editing products, offers, marketing messages and Stats pause.</div><div class="stage" style="background:#16231e"><b style="color:#cbd7d0">From day 31</b>The page shows “Closed for now” until you renew.</div></div></div></section>
+<section class="wrap narrow sec"><h2 style="margin-bottom:20px">Pricing questions</h2>${faqList(PRICE_FAQS)}</section>
 <section class="wrap narrow sec">${callBack({ where: 'pricing', title: 'Want to talk it over first?' })}</section>
-${closing()}`,
-});
-
-// ── Select your business ────────────────────────────────────────────────────
-const KIND_COPY = {
-  shop: ['Your shop page', 'An online shop that takes orders and payments by itself', ['Unlimited products with sizes, stock and offers', 'Cart, checkout, online payment or cash on delivery', 'Order confirmed and tracked on WhatsApp', 'Delhivery, Shadowfax or your own delivery boy', 'Your own link, QR code or yourbrand.com'], 'Start my shop'],
-  restaurant: ['Your restaurant page', 'A menu guests order from, at home or at the table', ['Menu with veg and non-veg marks and half or full portions', 'Delivery and takeaway from your link', 'A card on every table: guests order, the waiter checks', 'Kitchen screen dish by dish, and one bill per table', 'Google review, Instagram and Wi-Fi on the table page'], 'Start my restaurant'],
-  hotel: ['Your hotel page', 'Room service without the phone calls', ['A card in every room: guests tap and order', 'Orders marked “Room 101 · Room service”', 'One bill per room, paid when they leave', 'Wi-Fi details and your Google review link on the same page', 'Your restaurant menu for outside guests too'], 'Start my hotel'],
-  service: ['Your service page', 'Show your services and get enquiries on WhatsApp', ['Services with your prices', 'Customers send an enquiry or message you on WhatsApp', 'Every enquiry saved in your Leads list', 'Reviews and your own link or domain', 'All your enquiries in one dashboard, on phone or computer'], 'Start my service page'],
-};
-const business = () => ({
-  title: 'See how your shop, restaurant, hotel or service page will look | PocketLink',
-  description: 'Pick what you run and see what your customers will see on their phone: an online shop, a restaurant menu with table ordering, hotel room service or a service page.',
-  body: `<section class="wrap" style="padding-top:56px;padding-bottom:22px;text-align:center"><p class="eyebrow">Select your business</p><h1 style="margin:12px auto;max-width:820px">See how your page will look</h1><p class="lead" style="max-width:620px;margin:0 auto">Pick what you run. This is what your customers see on their phone.</p></section>
-<section class="wrap" style="max-width:1048px;padding-bottom:26px"><div class="picker" role="tablist" aria-label="Your business">${KINDS.map((k, i) => `<button type="button" role="tab" id="tab-${k.id}" aria-controls="kind-${k.id}" aria-selected="${i === 0}" data-kind-tab="${k.id}"${i ? ' tabindex="-1"' : ''}><span class="chip" style="width:40px;height:40px;border-radius:12px;background:${k.color}">${icon(k.icon, 20)}</span><span><b>${k.name}</b><small>${k.sub}</small></span></button>`).join('')}</div></section>
-<section class="wrap">${KINDS.map((k, i) => {
-    const [eyebrow, title, points, cta] = KIND_COPY[k.id];
-    return `<div class="panel split" id="kind-${k.id}" data-kind="${k.id}" role="tabpanel" aria-labelledby="tab-${k.id}"${i ? ' hidden' : ''}><div class="phones" role="img" aria-label="Example of ${esc(eyebrow.toLowerCase())} on a phone">${PREVIEWS[k.id]}</div><div class="stack" style="flex:1 1 300px"><p class="eyebrow">${eyebrow}</p><h2 style="font-size:30px">${title}</h2>${list(points)}<a class="btn wide" href="/start">${cta}</a>${SAMPLE[k.id] ? `<a class="btn line wide" href="/demo/${SAMPLE[k.id]}">Try a sample page</a>` : ''}<a class="more" href="/contact" style="align-self:center">Book a free demo</a></div></div>`;
-  }).join('')}<p class="dim" style="margin-top:16px;text-align:center;font-size:14px">Same plan for every business: ${PACKAGES.map((p) => `${p.label} ${inr(p.price)}`).join(' · ')}</p></section>
-<section class="wrap narrow sec last">${callBack({ where: 'business', title: 'Want this for your business?' })}</section>`,
+${closing('Start with the phone in your hand.')}`,
 });
 
 // ── Product ─────────────────────────────────────────────────────────────────
 const PRODUCT = [
   ['shop', 'Online shop', 'A shop page your customers open in one tap', 'Built for phones, with your logo, colours and products. Buyers need no app and no login.', ['Unlimited products with sizes, colours, stock and “Only 3 left”', 'Your own link, QR poster and your own domain (yourbrand.com)', 'Offers, coupons and Buy 1 Get 1 deals', 'Verified reviews, bestseller and “N sold” badges'],
-    ['Your shop page', [['pocketlink.store/saimasala', 'Or your own domain', 'Live'], ['Garam Masala 200 g', '₹240 · 128 sold', 'Bestseller'], ['Festival offer', '20% off gift boxes', 'Offer on']]]],
+    ['Your shop page', [['pocketlink.store/sai', 'Or your own domain', 'Live'], ['Garam Masala 200 g', '₹240 · 128 sold', 'Bestseller'], ['Festival offer', '20% off gift boxes', 'Offer on']]]],
   ['manage', 'Manage dashboard', 'Every order in one list, with an alert the moment it comes', 'On your phone or computer, locked with your own PIN. See the address, confirm, ship and mark paid.', ['New-order sound and buzz, and a WhatsApp alert', 'Customers list with export, and abandoned carts you can win back', 'Search every order, ever', 'A kitchen screen with its own PIN (restaurants)'],
     ['Orders', [['Asha Rao · ₹480', 'Paid online · 2 items', 'New'], ['Imran Shaikh · ₹230', 'COD, confirmed on WhatsApp', 'Confirmed'], ['Priya Joshi · ₹270', 'Shadowfax · out for delivery', 'Shipped']]]],
   ['payments', 'Payments and Hisaab', 'Money straight into your own account', 'Connect your own Razorpay. PocketLink never holds your money and takes 0% commission.', ['UPI, cards and net banking, or cash on delivery, or turn COD off', 'Payment links to turn a COD order into prepaid', 'COD money: what each courier still owes you', 'Sales statements in PDF and Excel, and real profit after every cost'],
@@ -96,36 +66,11 @@ const PRODUCT = [
 ];
 const product = () => ({
   title: 'What PocketLink does: online shop, orders, payments, delivery and WhatsApp',
-  description: 'Your online shop, the Manage dashboard, payments, courier booking, WhatsApp messages, ads and profit reports, all working together in one plan.',
+  description: 'Your online shop, the Manage dashboard, payments, courier booking, WhatsApp messages, ads and profit reports, all working together.',
   body: `<section class="wrap" style="padding-top:64px;padding-bottom:22px"><div class="stack"><p class="eyebrow">Product</p><h1 style="max-width:860px">Everything a shop needs, from the first order to the money in the bank.</h1><p class="lead" style="max-width:700px">Your online shop, the Manage dashboard, delivery, payments and WhatsApp work together, so nothing is copied by hand.</p><nav class="jump" aria-label="On this page">${PRODUCT.map(([id, e]) => `<a href="#${id}">${e}</a>`).join('')}</nav></div></section>
 <div class="wrap" style="display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-top:24px">${PRODUCT.map(([id, eyebrow, title, text, points, sample], i) => `<section class="panel split${i % 2 ? ' flip' : ''}" id="${id}" style="scroll-margin-top:90px"><div class="stack" style="gap:12px"><p class="eyebrow">${eyebrow}</p><h2 style="font-size:31px">${title}</h2><p class="dim">${text}</p>${list(points)}</div>${rows(...sample)}</section>`).join('')}</div>
 <section class="wrap narrow sec">${callBack({ where: 'product', title: 'See it with your own products' })}</section>
-${closing(`All of it in one plan, from ${inr(FROM_PER_MONTH)} a month.`)}`,
-});
-
-// ── Restaurants and hotels ──────────────────────────────────────────────────
-const RESTAURANT_CARDS = [
-  ['A link for every table and room', 'Add tables and rooms by area. Copy each link for an NFC sticker or a QR code. Orders say exactly where they came from.'],
-  ['The waiter checks first', 'Each waiter has a PIN on their own phone. A new order rings, the waiter corrects a wrong tap or adds a dish, then sends it to the kitchen.'],
-  ['Kitchen screen, dish by dish', 'Any tablet or old phone becomes the kitchen screen. Every dish is its own card, or its own paper slip, and goes away when it is done.'],
-  ['Table bills', 'One running bill per table. Mark it paid and it lands in your sales.'],
-  ['Takeaway and delivery too', 'The same menu takes takeaway and home-delivery orders from your own link.'],
-  ['A menu that is always right', 'Veg, non-veg and egg marks, half and full portions, and dishes the kitchen can mark sold out for today.'],
-  ['More than a menu', 'The table page also has Call a waiter, your Google review link, Instagram and Wi-Fi password.'],
-];
-const restaurants = () => ({
-  title: 'QR and NFC table ordering for restaurants, cafés and hotels | PocketLink',
-  description: 'Guests tap the card or scan the QR on the table, and order from your menu. The waiter confirms, the kitchen cooks dish by dish. Table bills and hotel room service.',
-  body: `<section class="wrap" style="padding-top:60px;padding-bottom:40px"><div class="split" style="gap:48px">
-  <div class="stack" style="flex:1 1 460px"><p class="eyebrow">Restaurants, cafés and hotels</p><h1>Guests order from the table. The waiter checks, the kitchen cooks.</h1><p class="lead">Every table and room gets its own link for an NFC sticker or QR code. No app, no waiting for the menu, no orders lost between the table and the kitchen.</p><div class="row"><a class="btn" href="/start">Start your restaurant</a><a class="btn line" href="/contact">Book a free demo</a></div></div>
-  <div style="display:flex;gap:18px;justify-content:center;align-items:flex-start;flex-wrap:wrap;line-height:1.4" role="img" aria-label="Example: the page a guest sees at Table 5, and the same order on the kitchen screen">
-    <div style="width:240px;background:#fff;color:#111827;border:1px solid #f1e4d8;border-radius:26px;padding:16px;display:flex;flex-direction:column;gap:10px"><p style="font-size:12px;font-weight:800;color:#c2410c">SWAD FAMILY RESTAURANT</p><p style="font-size:20px;font-weight:800">You're at Table 5</p><span style="background:#c2410c;color:#fff;text-align:center;font-weight:800;font-size:14px;border-radius:12px;padding:11px">See the menu and order</span><span style="border:1px solid #e5e7eb;text-align:center;font-weight:700;font-size:13.5px;border-radius:12px;padding:10px">Call a waiter</span><span style="border:1px solid #e5e7eb;text-align:center;font-weight:700;font-size:13.5px;border-radius:12px;padding:10px">See the bill</span></div>
-    <div style="width:220px;background:#111827;color:#f9fafb;border-radius:20px;padding:16px;margin-top:40px;display:flex;flex-direction:column;gap:8px"><p style="font-size:12px;font-weight:800;color:#fdba74">KITCHEN · TABLE 5</p><p style="font-size:15px;font-weight:700">2 × Paneer Tikka</p><p style="font-size:15px;font-weight:700">1 × Veg Biryani (Full)</p><p style="font-size:13px;color:#d1d5db">Less spicy, please</p><span style="margin-top:4px;background:#22c55e;color:#052e16;text-align:center;font-weight:800;font-size:13px;border-radius:10px;padding:8px">Mark ready</span></div>
-  </div></div></section>
-<section class="band"><div class="wrap" style="padding-top:56px;padding-bottom:56px"><h2 style="margin-bottom:26px">How it works</h2><ol class="steps"><li><span class="n">1</span><div><h3>A card on every table</h3><p>Add your tables and rooms. Each gets its own link: write it on an NFC sticker or print its QR code.</p></div></li><li><span class="n">2</span><div><h3>Guests tap and order</h3><p>They see your menu with veg and non-veg marks and send the order. You always know which table or room it came from.</p></div></li><li><span class="n">3</span><div><h3>Waiter confirms, kitchen cooks, guests pay at the end</h3><p>The waiter’s phone rings to check the order. Then every dish shows on the kitchen screen. One bill per table, paid at the counter or when they leave.</p></div></li></ol></div></section>
-<section class="wrap sec"><h2 style="margin-bottom:26px">Built for the floor, the kitchen and the counter</h2><div class="grid">${RESTAURANT_CARDS.map(([t, x]) => `<article class="card feature"><h3>${t}</h3><p>${x}</p></article>`).join('')}</div></section>
-<section class="wrap sec"><div class="green split"><div class="stack" style="gap:10px"><h2 style="font-size:30px">Hotels: room service without the phone calls</h2><p>Guests order from the card in their room. Orders show as “Room 101 · Room service”, on one bill for the room.</p></div><div style="flex:0 1 auto"><a class="btn" href="/contact">Set it up for my hotel</a></div></div></section>
-<section class="wrap narrow sec last">${callBack({ where: 'restaurants', title: 'See it on your own tables', text: 'Leave your number. We’ll show you how it works with your menu.' })}</section>`,
+${closing(`All of it from ${inr(lowestFrom())} a month.`)}`,
 });
 
 // ── Meta partner ────────────────────────────────────────────────────────────
@@ -158,18 +103,12 @@ const STORY = [
 // The people who lead PocketLink (founder, 2026-12-22; mockup canvas EiRSoNcodWhchrVjosZxnR).
 // Photos: public/site/team/, 600 x 750.
 const TEAM = [
-  { photo: 'sagar-gaikwad', name: 'Sagar Gaikwad', role: 'MD', points: [
-    'M.Sc in Data and Knowledge Engineering at OVGU Magdeburg, Germany',
-    'Practical experience with Machine Learning, Data Analysis, Visualization, Information Retrieval, Data Mining',
-    'SDET, Team Lead',
-    'Domains worked on: Insurance, Finance, Medical',
-    'About 8 years of experience in the IT industry, at different positions',
-  ] },
+  { photo: 'sagar-gaikwad', name: 'Sagar Gaikwad', role: 'MD', text: 'As the Managing Director at PocketLink, Sagar is leading daily execution and strategies. His highest education is Master of Science. With more than 8 years of experience in the IT industry managing various responsibilities, he specializes in scaling teams and delivering quantitative results.' },
   { photo: 'roshan-chavan', name: 'Roshan Chavan', role: 'CEO & Director', text: 'Before PocketLink, Roshan worked at Livspace. Known for strong marketing and for carrying a plan all the way to results, Roshan leads how PocketLink grows and how it reaches shop owners across India.' },
   { photo: 'rohit-chavan', name: 'Rohit Chavan', role: 'CTO', text: 'Rohit holds a degree in computer science and spent more than 6 years at leading IT companies. Rohit then went freelance, building custom software for many organisations. Rohit’s speciality is automating technology and operations: the same thinking behind how PocketLink confirms orders, books couriers and sends WhatsApp updates by itself.' },
 ];
 const team = () => `<section class="wrap sec" id="team"><div class="stack" style="gap:12px;max-width:760px;margin-bottom:32px"><p class="eyebrow">Our team</p><h2>The people behind PocketLink</h2><p class="lead">PocketLink is built in Solapur, Maharashtra. Meet the people who lead it.</p></div>
-<div class="team">${TEAM.map((p) => `<article class="card person"><img src="/site/team/${p.photo}.webp" alt="${esc(p.name)}" width="600" height="750" loading="lazy" decoding="async"><div class="bio"><h3>${esc(p.name)}</h3><p class="job">${esc(p.role)}</p>${p.points ? `<ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(p.text)}</p>`}</div></article>`).join('')}</div>
+<div class="team">${TEAM.map((p) => `<article class="card person"><img src="/site/team/${p.photo}.webp" alt="${esc(p.name)}" width="600" height="750" loading="lazy" decoding="async"><div class="bio"><h3>${esc(p.name)}</h3><p class="job">${esc(p.role)}</p><p>${esc(p.text)}</p></div></article>`).join('')}</div>
 <div class="team-call"><p class="dim">Want to talk to us about your shop? We call back in English, मराठी or Hindi.</p><a class="btn" href="/contact">Book a free demo</a></div></section>`;
 
 const about = ({ visits }) => ({
@@ -177,10 +116,10 @@ const about = ({ visits }) => ({
   description: 'PocketLink turns selling on WhatsApp into a real online shop, with orders, delivery, payments and messages handled in one place. Made in Solapur, Maharashtra.',
   body: `<section class="wrap" style="padding-top:68px;padding-bottom:40px"><div class="split" style="align-items:flex-end;gap:44px"><div class="stack" style="flex:1 1 520px"><p class="eyebrow">About us</p><h1>We build the online shop India's small businesses actually use.</h1></div><p class="lead">Most small shops already sell on WhatsApp: photos sent one by one, prices typed again and again, addresses lost in chats. PocketLink turns that into a real shop, with a dashboard that handles orders, delivery, payments and messages, so the owner can get back to the counter.</p></div></section>
 <section class="wrap"><div class="grid" style="--min:220px;gap:16px">${[[visits, 'visits to PocketLink shops so far'], ['0%', 'commission on every sale'], ['3', 'languages we help you in: English, मराठी and Hindi']].map(([n, t]) => `<div class="card"><p class="big" style="font-size:40px">${n}</p><p class="dim" style="font-size:15px">${t}</p></div>`).join('')}</div></section>
-<section class="band"><div class="wrap" style="padding-top:60px;padding-bottom:60px"><h2 style="margin-bottom:26px">What we believe</h2><div class="grid" style="--min:240px;gap:24px">${[['Your money stays yours', 'Payments go straight into your own account. We never take a cut of your sales.'], ['One plan, no tiers', 'Every shop gets every feature. Nothing to compare, nothing locked behind an upgrade.'], ['Made for the phone in your hand', 'Built for Indian shops, their customers and the languages they speak.'], ['The customer always gets their order', 'Whatever happens with your plan, an order that was placed can always be shipped.']].map(([t, x]) => `<div><h3 style="margin-bottom:8px">${t}</h3><p class="dim" style="font-size:15px">${x}</p></div>`).join('')}</div></div></section>
+<section class="band"><div class="wrap" style="padding-top:60px;padding-bottom:60px"><h2 style="margin-bottom:26px">What we believe</h2><div class="grid" style="--min:240px;gap:24px">${[['Your money stays yours', 'Payments go straight into your own account. We never take a cut of your sales.'], ['Every feature, no tiers', 'You pay for your kind of business and get everything made for it. Nothing is locked behind an upgrade.'], ['Made for the phone in your hand', 'Built for Indian shops, their customers and the languages they speak.'], ['The customer always gets their order', 'Whatever happens with your plan, an order that was placed can always be shipped.']].map(([t, x]) => `<div><h3 style="margin-bottom:8px">${t}</h3><p class="dim" style="font-size:15px">${x}</p></div>`).join('')}</div></div></section>
 <section class="wrap sec"><h2>Our story so far</h2><p class="dim" style="margin:8px 0 26px">What we shipped in 2026:</p><ul class="story">${STORY.map(([w, t]) => `<li><b>${w}</b>${t}</li>`).join('')}</ul></section>
 ${team()}
-<section class="wrap sec last"><div class="row"><div class="panel stack" style="flex:1 1 420px;background:var(--band);border-color:#1f6b50;gap:10px"><h2 style="font-size:26px">The company</h2><p class="dim">PocketLink is built by Seniqify, a verified Meta Tech Provider, in Solapur, Maharashtra.</p><p class="dim">Registered company: POKETLINK PRIVATE LIMITED, Solapur, Maharashtra.</p></div><div class="panel stack" style="flex:1 1 420px;gap:12px"><h2 style="font-size:26px">See what your page will look like</h2><p class="dim">Pick your business, shop, restaurant, hotel or services, and see what your customers will see.</p><div class="row" style="gap:10px"><a class="btn" href="/business">Select your business</a><a class="btn line" href="/contact">Contact us</a></div></div></div></section>`,
+<section class="wrap sec last"><div class="row"><div class="panel stack" style="flex:1 1 420px;background:var(--band);border-color:#1f6b50;gap:10px"><h2 style="font-size:26px">The company</h2><p class="dim">PocketLink is built by Seniqify, a verified Meta Tech Provider, in Solapur, Maharashtra.</p><p class="dim">Registered company: POKETLINK PRIVATE LIMITED, Solapur, Maharashtra.</p></div><div class="panel stack" style="flex:1 1 420px;gap:12px"><h2 style="font-size:26px">See what your page will look like</h2><p class="dim">Pick your business and see what your customers will see.</p><div class="row" style="gap:10px">${KINDS.map((k) => `<a class="btn line sm" href="${k.href}">${k.name}</a>`).join('')}</div></div></div></section>`,
 });
 
 // ── Contact ─────────────────────────────────────────────────────────────────
@@ -219,7 +158,7 @@ const article = (p) => {
   };
 };
 
-const PAGES = { home, 'home-mr': homeMr, pricing, product, business, restaurants, 'meta-partner': metaPartner, about, contact, blog, 'cod-calculator': calculator };
+const PAGES = { home, 'home-mr': (o) => home({ ...o, lang: 'mr' }), pricing, product, shops, restaurants, hotels, services, 'meta-partner': metaPartner, about, contact, blog, 'cod-calculator': calculator };
 
 /** The whole HTML of one address, or null. `assets` = { css, js, visits? } (visits: the counted total, see totals.mjs). */
 export function renderSite(path, assets) {

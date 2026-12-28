@@ -66,4 +66,4 @@ The answer is not to leave WhatsApp. It is to give people **one link** where the
 
 Ten products, good photos and clear prices beat two hundred products with none. You can add the rest later.
 
-If you want the link, the cart and the payments ready-made, that is what PocketLink does. [See how your page would look](/business).
+If you want the link, the cart and the payments ready-made, that is what PocketLink does. [See how your page would look](/shops).

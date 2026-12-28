@@ -57,4 +57,4 @@ Start small: one product that already sells well, one clear photo or video, peop
 
 Price on the photo. One link. Fewer steps. That is most of it.
 
-[See how your own shop page would look](/business), or leave your number below and we will show you with your products.
+[See how your own shop page would look](/shops), or leave your number below and we will show you with your products.
