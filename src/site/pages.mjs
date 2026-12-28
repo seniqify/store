@@ -139,7 +139,7 @@ const contact = () => ({
 // ── Blog ────────────────────────────────────────────────────────────────────
 const blog = () => ({
   title: 'PocketLink blog: selling online, for small shops in India',
-  description: 'Short, practical guides in English and Marathi: selling on WhatsApp, fewer COD returns, online payments, Instagram, product photos and restaurant QR menus.',
+  description: 'Short, practical guides in English and Marathi: selling on WhatsApp, pricing, building a brand, marketplaces, fewer COD returns, online payments, Instagram and product photos.',
   data: [{ '@type': 'Blog', '@id': `${ORIGIN}/blog#blog`, name: 'PocketLink blog', url: `${ORIGIN}/blog`, blogPost: POSTS.map((p) => ({ '@type': 'BlogPosting', headline: p.title, url: `${ORIGIN}/blog/${p.slug}`, datePublished: p.date, inLanguage: p.lang === 'mr' ? 'mr-IN' : 'en-IN' })) }],
   body: `<section class="wrap" style="padding-top:60px;padding-bottom:30px"><div class="stack" style="gap:14px"><p class="eyebrow">Blog</p><h1 style="max-width:820px">Sell more, waste less. Short guides for shop owners.</h1><p class="lead" style="max-width:680px">Written for small shops in India, in English and मराठी. No jargon.</p></div></section>
 <section class="wrap"><div class="grid posts">${POSTS.map((p) => postCard(p, 'h2')).join('')}</div></section>

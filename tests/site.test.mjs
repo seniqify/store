@@ -8,6 +8,7 @@ import { SITE_PAGES, SITE_PATHS, BLOG_SLUGS, sitePage } from '../src/site/paths.
 import { renderSite } from '../src/site/pages.mjs';
 import { POSTS, parsePost, markdown } from '../src/site/blog.mjs';
 import { waLink } from '../src/site/layout.mjs';
+import { lowestFrom } from '../src/site/business.mjs';
 import { EN, MR } from '../src/site/home-text.mjs';
 import { TRADES } from '../src/site/trades.mjs';
 import { codCost, COD } from '../src/site/more.mjs';
@@ -117,8 +118,11 @@ test('blog: every post has a file, a cover and a working page; Marathi pages say
     for (const ext of ['jpg', 'webp']) assert.ok(existsSync(new URL(`../public/site/blog/${p.slug}.${ext}`, import.meta.url)), `${p.slug}.${ext}`);
     assert.ok(html['/blog'].includes(`href="/blog/${p.slug}"`));
     assert.ok(page.includes('data-callback="blog '), 'a way to ask for a call');
+    assert.doesNotMatch(p.html, /\{\w+\}|\*\*|\]\(/, `${p.slug}: something was not turned into text`);
   }
   assert.ok(POSTS.some((p) => p.lang === 'mr'));
+  // The post about PocketLink takes its price from the checkout's own list.
+  assert.ok(words(html['/blog/what-is-pocketlink']).includes(`Plans start at ₹${lowestFrom().toLocaleString('en-IN')} a month`));
 });
 
 test('blog writing: only the safe part of Markdown, and a clear error for a bad file', () => {

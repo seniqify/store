@@ -18,6 +18,11 @@ export const SITE_PAGES = Object.freeze({
 
 // Newest first. Each one is src/site/blog/<slug>.md
 export const BLOG_SLUGS = Object.freeze([
+  'price-products-for-online-selling',
+  'own-shop-or-marketplace',
+  'san-2027-vikri-calendar',
+  'build-a-brand-small-shop',
+  'what-is-pocketlink',
   'sell-on-whatsapp-guide',
   'stop-cod-parcels-coming-back',
   'whatsapp-var-online-dukan',

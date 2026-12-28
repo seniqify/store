@@ -6,12 +6,16 @@
 //   date: 2026-12-16      (required)
 //   lang: mr              (Marathi; English when left out)
 //   ---
+//   {from} = the lowest price a month and {free} = the free WhatsApp messages, so a
+//   post never shows an old price.
 //   ## A heading, **bold**, [a link](/pricing), - lists, 1. lists, > quote, | tables |
 //
 // To add a post: write the file and put its name first in BLOG_SLUGS (paths.mjs).
 import { readFileSync } from 'node:fs';
 import { BLOG_SLUGS } from './paths.mjs';
 import { esc } from './layout.mjs';
+import { BUSINESS_PACKAGES, fromPerMonthFor } from '../utils/planLimits.js';
+import { FREE_ORDER_MESSAGES } from '../utils/pricingCopy.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS_MR = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
@@ -51,5 +55,6 @@ export function parsePost(slug, text) {
   return { slug, title: meta.title, description: meta.description, date: meta.date, updated: meta.updated || '', lang: meta.lang === 'mr' ? 'mr' : 'en', html: markdown(m[2]), minutes: Math.max(1, Math.round(words / (meta.lang === 'mr' ? 160 : 210))) };
 }
 
-export const readPost = (slug) => parsePost(slug, readFileSync(new URL(`./blog/${slug}.md`, import.meta.url), 'utf8'));
+const LIVE = { '{from}': `₹${Math.min(...Object.keys(BUSINESS_PACKAGES).map(fromPerMonthFor)).toLocaleString('en-IN')}`, '{free}': String(FREE_ORDER_MESSAGES) };
+export const readPost = (slug) => parsePost(slug, readFileSync(new URL(`./blog/${slug}.md`, import.meta.url), 'utf8').replace(/\{from\}|\{free\}/g, (k) => LIVE[k]));
 export const POSTS = BLOG_SLUGS.map(readPost);
