@@ -252,7 +252,6 @@ table.coins { width: 100%; border-collapse: separate; border-spacing: 0; border:
 .person .bio { padding: 0 10px; display: flex; flex-direction: column; gap: 12px; color: var(--list); }
 .person h3 { font-size: 22px; }
 .person .job { align-self: flex-start; margin-top: -6px; padding: 3px 12px; border-radius: 999px; background: var(--soft); color: var(--glow); font-size: 14px; font-weight: 700; }
-.person ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .team-call { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 36px; padding-top: 28px; }
 .story { border-left: 3px solid #1f6b50; margin-left: 8px; padding: 0; list-style: none; }
 .story li { position: relative; padding: 0 0 22px 24px; }

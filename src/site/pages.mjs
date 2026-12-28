@@ -103,18 +103,12 @@ const STORY = [
 // The people who lead PocketLink (founder, 2026-12-22; mockup canvas EiRSoNcodWhchrVjosZxnR).
 // Photos: public/site/team/, 600 x 750.
 const TEAM = [
-  { photo: 'sagar-gaikwad', name: 'Sagar Gaikwad', role: 'MD', points: [
-    'M.Sc in Data and Knowledge Engineering at OVGU Magdeburg, Germany',
-    'Practical experience with Machine Learning, Data Analysis, Visualization, Information Retrieval, Data Mining',
-    'SDET, Team Lead',
-    'Domains worked on: Insurance, Finance, Medical',
-    'About 8 years of experience in the IT industry, at different positions',
-  ] },
+  { photo: 'sagar-gaikwad', name: 'Sagar Gaikwad', role: 'MD', text: 'As the Managing Director at PocketLink, Sagar is leading daily execution and strategies. His highest education is Master of Science. With more than 8 years of experience in the IT industry managing various responsibilities, he specializes in scaling teams and delivering quantitative results.' },
   { photo: 'roshan-chavan', name: 'Roshan Chavan', role: 'CEO & Director', text: 'Before PocketLink, Roshan worked at Livspace. Known for strong marketing and for carrying a plan all the way to results, Roshan leads how PocketLink grows and how it reaches shop owners across India.' },
   { photo: 'rohit-chavan', name: 'Rohit Chavan', role: 'CTO', text: 'Rohit holds a degree in computer science and spent more than 6 years at leading IT companies. Rohit then went freelance, building custom software for many organisations. Rohit’s speciality is automating technology and operations: the same thinking behind how PocketLink confirms orders, books couriers and sends WhatsApp updates by itself.' },
 ];
 const team = () => `<section class="wrap sec" id="team"><div class="stack" style="gap:12px;max-width:760px;margin-bottom:32px"><p class="eyebrow">Our team</p><h2>The people behind PocketLink</h2><p class="lead">PocketLink is built in Solapur, Maharashtra. Meet the people who lead it.</p></div>
-<div class="team">${TEAM.map((p) => `<article class="card person"><img src="/site/team/${p.photo}.webp" alt="${esc(p.name)}" width="600" height="750" loading="lazy" decoding="async"><div class="bio"><h3>${esc(p.name)}</h3><p class="job">${esc(p.role)}</p>${p.points ? `<ul>${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(p.text)}</p>`}</div></article>`).join('')}</div>
+<div class="team">${TEAM.map((p) => `<article class="card person"><img src="/site/team/${p.photo}.webp" alt="${esc(p.name)}" width="600" height="750" loading="lazy" decoding="async"><div class="bio"><h3>${esc(p.name)}</h3><p class="job">${esc(p.role)}</p><p>${esc(p.text)}</p></div></article>`).join('')}</div>
 <div class="team-call"><p class="dim">Want to talk to us about your shop? We call back in English, मराठी or Hindi.</p><a class="btn" href="/contact">Book a free demo</a></div></section>`;
 
 const about = ({ visits }) => ({
