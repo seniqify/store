@@ -155,7 +155,7 @@ summary::-webkit-details-marker { display: none; }
 .card5, .ticket { position: absolute; border-radius: 22px; padding: 17px; box-shadow: 0 22px 44px rgba(0, 0, 0, .38); display: grid; gap: 8px; } .card5 { left: -26px; bottom: 0; width: 236px; background: #fff; color: #111827; text-align: center; } .card5 b { font-size: 20px; } .card5 small, .ticket small { font-size: 13px; font-weight: 700; } .card5 small { color: #9a3412; } .card5 .do { background: #c2410c; font-size: 14.5px; } .card5 p:last-child { border: 1px solid #e5e7eb; border-radius: 13px; padding: 10px; font-weight: 700; font-size: 14px; } .ticket { right: -14px; top: 30px; background: #10182b; color: #fff; } .ticket small { color: #fdba74; }
 
 .back { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } .back { grid-template-rows: auto 190px auto; } .back p { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-items: end; } .back b { font-size: clamp(48px, 8.4vw, 108px); line-height: .9; letter-spacing: -.055em; color: #fff; } .back i { border-radius: 14px 14px 5px 5px; background: #d9734a; } .back p:nth-child(2) i { background: #f0b429; } .back .best i { background: #34d399; } .back .best b { color: #6ee7b7; } .back span { align-self: start; color: #dbe7e0; font-size: 16px; line-height: 1.4; }
-.foot-note { margin-top: 20px; max-width: 46em; color: #c3d3ca; }
+.foot-note { position: relative; z-index: 1; margin-top: 20px; max-width: 46em; color: #c3d3ca; }
 .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 52px 0 0; border-top: 1px solid #28604c; padding-top: 30px; } .nums dt { font-size: clamp(36px, 5vw, 58px); font-weight: 800; letter-spacing: -.045em; line-height: 1; color: #fff; } .nums dd { margin: 8px 0 0; color: #c3d3ca; max-width: 15em; }
 
 .begin { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); } .begin > img { width: 100%; aspect-ratio: 4 / 5; max-height: 640px; object-fit: cover; border-radius: 28px; }
@@ -310,7 +310,8 @@ table.coins { width: 100%; border-collapse: separate; border-spacing: 0; border:
 .prose table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; }
 .prose th, .prose td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .prose th { color: #fff; background: var(--card); }
-:lang(mr) .prose, :lang(mr) h1, :lang(mr) h2 { letter-spacing: 0; }
+/* Space between letters breaks the line on top of a Marathi word. */
+:lang(mr) .prose, :lang(mr) h1, :lang(mr) h2, :lang(mr) h3, :lang(mr) .eyebrow, :lang(mr) .foot .col p { letter-spacing: 0; }
 :lang(mr) h1, :lang(mr) .article h1, :lang(mr) h2, :lang(mr) h3 { line-height: 1.32; }
 
 /* footer */

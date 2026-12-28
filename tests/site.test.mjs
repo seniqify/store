@@ -80,7 +80,7 @@ test('home page: every photo exists in each size, and nobody in a photo is calle
   // Stock photos: no quotes, names or claims may sit beside them until real shops agree.
   assert.doesNotMatch(home, /testimonial|<blockquote|\bour customers?\b/i);
   assert.equal((home.match(/data-rail-go=/g) || []).length, 2);
-  for (const page of Object.values(html)) assert.match(words(page), /Shops, guests and orders on these pages are examples\./);
+  for (const page of Object.values(html)) assert.match(words(page), page.includes('<html lang="mr">') ? /या पेजेसवरची दुकाने, पाहुणे आणि ऑर्डर फक्त नमुने आहेत\./ : /Shops, guests and orders on these pages are examples\./);
 });
 
 test('prices: only the picked number of months shows (the CSS must not bring the others back)', () => {
@@ -208,7 +208,9 @@ test('Marathi home page: every line of the English one, in Marathi, each linked 
   assert.match(page, /href="\/" hreflang="en"/);
   for (const id of ['plans', 'watch', 'call', 'try']) assert.ok(page.includes(`id="${id}"`) && html['/'].includes(`id="${id}"`), id);
   assert.match(page, /data-callback="home marathi"/);
-  for (const to of ['/shops', '/restaurants', '/hotels', '/services', '/pricing']) assert.ok(page.includes(`href="${to}"`), to);
+  for (const to of ['/mr/shops', '/mr/restaurants', '/mr/hotels', '/mr/services', '/pricing']) assert.ok(page.includes(`href="${to}"`), to);
+  // From a Marathi page a business is always opened in Marathi.
+  for (const [path, x] of Object.entries(html)) if (x.includes('<html lang="mr">')) for (const to of ['/shops', '/restaurants', '/hotels', '/services']) assert.equal(x.replace(/<a class="lang"[^>]*>/g, '').includes(`href="${to}"`), false, `${path} -> ${to}`);
 });
 
 test('visits: a real count, rounded down, and never "shops" or "visitors"', async () => {

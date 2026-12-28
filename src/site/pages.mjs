@@ -158,7 +158,8 @@ const article = (p) => {
   };
 };
 
-const PAGES = { home, 'home-mr': (o) => home({ ...o, lang: 'mr' }), pricing, product, shops, restaurants, hotels, services, 'meta-partner': metaPartner, about, contact, blog, 'cod-calculator': calculator };
+const IN_MARATHI = Object.fromEntries(Object.entries({ shops, restaurants, hotels, services }).map(([name, make]) => [`${name}-mr`, () => make({ lang: 'mr' })]));
+const PAGES = { home, 'home-mr': (o) => home({ ...o, lang: 'mr' }), pricing, product, shops, restaurants, hotels, services, ...IN_MARATHI, 'meta-partner': metaPartner, about, contact, blog, 'cod-calculator': calculator };
 
 /** The whole HTML of one address, or null. `assets` = { css, js, visits? } (visits: the counted total, see totals.mjs). */
 export function renderSite(path, assets) {

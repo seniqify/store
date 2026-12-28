@@ -90,7 +90,8 @@ test('wiring: Lead sources for managers (and, from part 5, Ads & leads) only, al
   assert.match(read('src/crm/CrmQueue.jsx'), /duration: r\.duration/);
   assert.match(read('src/crm/crmService.js'), /won_proof, won_proof_at[,']/);
   // The website's call-back form (src/site, 2026-12-16).
-  for (const [path, where] of [['/', 'home'], ['/mr', 'home marathi'], ['/shops', 'shops'], ['/restaurants', 'restaurants'], ['/hotels', 'hotels'], ['/services', 'services'], ['/pricing', 'pricing']]) {
+  for (const [path, where] of [['/', 'home'], ['/mr', 'home marathi'], ['/shops', 'shops'], ['/restaurants', 'restaurants'], ['/hotels', 'hotels'], ['/services', 'services'], ['/pricing', 'pricing'],
+    ['/mr/shops', 'shops marathi'], ['/mr/restaurants', 'restaurants marathi'], ['/mr/hotels', 'hotels marathi'], ['/mr/services', 'services marathi']]) {
     assert.ok(renderSite(path, { css: '', js: '' }).includes(`data-callback="${where}"`), `${path} asks for a call`);
   }
   assert.match(read('src/site/client.js'), /sales-lead-in\?src=web/);
