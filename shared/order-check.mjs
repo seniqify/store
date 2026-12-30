@@ -17,6 +17,7 @@
  * the order and decides.
  */
 import { calcCartTotals, resolveSelection, picksFromVariant, couponOutcome, prepayReward } from './pricing.mjs';
+import { noBar } from './bar.mjs';
 import { applyOffersToProducts, applyCartOffers } from './offers.mjs';
 
 /** A sale or a coupon that ended while the customer was still checking out counts. */
@@ -119,7 +120,7 @@ export function checkOrder(config, row, at = new Date(), offsetMinutes = 330) {
     if (row.items.length > MAX_ITEMS) return done('unknown', 'items');
     if (!config || !Array.isArray(config.products)) return done('unknown', 'shop');
 
-    const read = readLines(config, row);
+    const read = readLines(noBar(config), row);
     if (read.problem) return done('unknown', read.problem);
 
     const coupons = couponOf(config, row.notes);

@@ -47,6 +47,7 @@ const OfferLink = lazy(() => import('./pages/OfferLink'));
 const TablePage   = lazy(() => import('./pages/TablePage'));
 const KitchenPage = lazy(() => import('./pages/KitchenPage'));
 const WaiterPage  = lazy(() => import('./pages/WaiterPage'));
+const TeamPage    = lazy(() => import('./pages/TeamPage'));
 const DineBill    = lazy(() => import('./pages/DineBill'));
 // Service shops: the customer's booking, and the work list of one team member.
 const BookingPage = lazy(() => import('./pages/BookingPage'));
@@ -477,6 +478,8 @@ export default function App() {
             <Route path="/:businessSlug/t/:tableKey" element={<ErrorBoundary><TablePage /></ErrorBoundary>} />
             <Route path="/:businessSlug/kitchen" element={<ErrorBoundary><KitchenPage /></ErrorBoundary>} />
             <Route path="/:businessSlug/waiter" element={<ErrorBoundary><WaiterPage /></ErrorBoundary>} />
+            {/* Hotels: front desk, housekeeping, spa and activities, each with their own PIN. */}
+            <Route path="/:businessSlug/team" element={<ErrorBoundary><TeamPage /></ErrorBoundary>} />
             {/* Product page — same BusinessShell element so the store + cart stay
                 mounted (the detail opens as a view inside it, driven by :productId). */}
             <Route path="/:businessSlug/p/:productId" element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />

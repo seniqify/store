@@ -6,9 +6,11 @@
 // menu prices to edit, or the owner's settings: the database does not send them.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { BellRing, ChevronLeft, Check, Delete, ListChecks, Lock, Plus, UserRound, Users, Utensils, Volume2, WifiOff } from 'lucide-react';
+import { BellRing, ChevronLeft, Check, ListChecks, Lock, Plus, UserRound, Users, Utensils, Volume2, WifiOff } from 'lucide-react';
 import CheckOrder from '../components/dine/CheckOrder';
 import { AskCard, CallCard, CantCard, Card, DARK, HeldCard, LIGHT, ReadyCard, RoundCard } from '../components/dine/FloorCards';
+import PinPad from '../components/dine/PinPad';
+import RoomBill from '../components/dine/RoomBill';
 import DineOrderModal from '../components/manage/DineOrderModal';
 import IphoneGuide from '../pwa/IphoneGuide';
 import { loadBusiness } from '../utils/BusinessLoader';
@@ -17,6 +19,8 @@ import { hashPin } from '../utils/pinHash';
 import { TABLE_LOOK, clock, inr, placeName, tableState } from '../utils/dine';
 import { floorAlerts, floorKeys, ownerOnly, plural, readyTables, takenOver, withOff } from '../utils/dineFlow';
 import { floorApi } from '../utils/dineService';
+import { stayOn } from '../utils/stay';
+import { stayGuests, stayTableBill } from '../utils/stayService';
 import { playTableBell, buzz, soundReady } from '../utils/notifySound';
 import { currentSubscription, devicePlatform, enablePush, isStandalone, pushSupported, registerServiceWorker, setPageApp } from '../pwa/pwa.js';
 import { useServerNow } from '../hooks/useServerNow';
@@ -159,7 +163,7 @@ export default function WaiterPage() {
   };
 
   if (config === false) return <div className="min-h-screen grid place-items-center p-6 text-center text-gray-700">This restaurant was not found.</div>;
-  if (!hash) return <PinPad shop={config?.businessName} colors={colors} err={err} onPin={signIn} />;
+  if (!hash) return <PinPad title="Waiter PIN" shop={config?.businessName} words="Your restaurant’s owner gives you this PIN. It opens tables and orders only." colors={colors} err={err} onPin={signIn} />;
   if (!board) {
     return (
       <div className="min-h-screen grid place-items-center p-6 text-center bg-[#f5f6f5]">
@@ -253,6 +257,9 @@ export default function WaiterPage() {
               onOrder={() => setOrderFor(table.id)} onCheck={openCheck}
               onStop={(r, l, why) => act(`x-${r.id}-${l.lid}`, () => api.stop(r.id, l.lid, why), !owner && l.st !== 'new' ? 'The owner was asked.' : '')}
               onPaid={(m, w) => { if (window.confirm(`${placeName(table)}: ${inr(table.session.total)} paid by ${w}?`)) act('paid', () => api.paid(table.session.id, m), `${placeName(table)} paid.`); }}
+              guests={config && stayOn(config) && table.kind !== 'room' ? () => stayGuests(slug, hash) : null}
+              onRoom={(g) => act('paid', () => stayTableBill(slug, hash, table.session.id, g.id), `${placeName(table)}: on the bill of room ${g.rooms[0]}.`)}
+              onRoomBack={() => act('paid', () => stayTableBill(slug, hash, table.session.id, null), `${placeName(table)} is open again.`)}
               onClear={() => act('clear', () => api.clear(table.id), `${placeName(table)} is free.`)} />
           )}
         </main>
@@ -291,47 +298,6 @@ function Empty({ Icon, title, text }) {
       <span className="mx-auto w-14 h-14 rounded-full bg-white border border-gray-200 grid place-items-center text-gray-700"><Icon size={26} /></span>
       <p className="mt-3 text-[17px] font-extrabold">{title}</p>
       <p className="mt-1 text-[15px] text-gray-600 leading-relaxed">{text}</p>
-    </div>
-  );
-}
-
-function PinPad({ shop, colors, err, onPin }) {
-  const [pin, setPin] = useState('');
-  const [busy, setBusy] = useState(false);
-  const key = async (k) => {
-    if (busy) return;
-    const next = k === 'x' ? pin.slice(0, -1) : (pin + k).slice(0, 4);
-    setPin(next);
-    if (next.length < 4 || k === 'x') return;
-    setBusy(true);
-    const ok = await onPin(next);
-    if (!ok) { setBusy(false); setPin(''); }
-  };
-  useEffect(() => {
-    const onKey = (e) => { if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('x'); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-  return (
-    <div className="min-h-screen bg-white flex items-center justify-center p-5">
-      <div className="w-full max-w-xs text-center space-y-5">
-        <div>
-          <span className="mx-auto w-14 h-14 rounded-2xl grid place-items-center text-white" style={{ backgroundColor: colors.button }}><UserRound size={27} /></span>
-          <h1 className="mt-3 text-xl font-extrabold text-gray-900">Waiter PIN</h1>
-          <p className="mt-1 text-sm text-gray-600">{shop || 'Loading…'}</p>
-        </div>
-        <div className="flex justify-center gap-3.5" aria-label={`${pin.length} of 4 digits`} role="status">
-          {[0, 1, 2, 3].map((i) => <span key={i} className="w-4 h-4 rounded-full border-2 border-gray-900" style={{ backgroundColor: i < pin.length ? '#111827' : 'transparent' }} />)}
-        </div>
-        <p role="alert" className="min-h-[20px] text-sm font-bold text-red-700">{busy ? '' : err}</p>
-        <div className="grid grid-cols-3 gap-2.5">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, 'x'].map((k) => (k === '' ? <span key="gap" /> : (
-            <button key={k} type="button" disabled={busy} onClick={() => key(String(k))} aria-label={k === 'x' ? 'Delete' : undefined}
-              className="h-16 rounded-2xl bg-gray-100 active:bg-gray-200 text-2xl font-extrabold text-gray-900 grid place-items-center disabled:opacity-50">{k === 'x' ? <Delete size={24} /> : k}</button>
-          )))}
-        </div>
-        <p className="text-[13px] text-gray-600 leading-relaxed">Your restaurant’s owner gives you this PIN. It opens tables and orders only.</p>
-      </div>
     </div>
   );
 }
@@ -377,7 +343,7 @@ function RingCard({ slug, api, colors }) {
   );
 }
 
-function TableView({ t, owner, busy, onOrder, onCheck, onStop, onPaid, onClear }) {
+function TableView({ t, owner, busy, guests, onOrder, onCheck, onStop, onPaid, onRoom, onRoomBack, onClear }) {
   const s = t.session;
   const open = s?.status === 'open';
   const rounds = s?.rounds || [];
@@ -395,12 +361,14 @@ function TableView({ t, owner, busy, onOrder, onCheck, onStop, onPaid, onClear }
               {left > 0 && <p className="text-sm font-bold text-red-700">{plural(left, 'dish')} not served yet.</p>}
               <p className="text-sm text-gray-700">Mark it paid by</p>
               <div className="grid grid-cols-3 gap-2">{PAID_BY.map(([m, w]) => <button key={m} type="button" disabled={!!busy} onClick={() => onPaid(m, w)} className={DARK}>{w}</button>)}</div>
+              {guests ? <RoomBill total={s.total} load={guests} busy={!!busy} onPut={onRoom} /> : null}
             </>
           ) : (
             <>
-              <p className="text-[15px]">Paid{s.paidBy ? ` ${{ online: 'online', cash: 'in cash', upi: 'by UPI', card: 'by card' }[s.paidBy] || ''}` : ''}.</p>
+              <p className="text-[15px]">{s.paidBy === 'room' ? 'On the room bill. They pay when they check out.' : <>Paid{s.paidBy ? ` ${{ online: 'online', cash: 'in cash', upi: 'by UPI', card: 'by card' }[s.paidBy] || ''}` : ''}.</>}</p>
               {left > 0 && <p className="text-sm font-bold text-red-700">{plural(left, 'dish')} not served yet.</p>}
               <button type="button" disabled={!!busy} onClick={onClear} className={`${DARK} w-full`}>Clear the table</button>
+              {s.paidBy === 'room' && guests ? <button type="button" disabled={!!busy} onClick={onRoomBack} className="min-h-[44px] text-sm font-semibold text-gray-600 underline underline-offset-2">Wrong room? Take it back</button> : null}
             </>
           )}
         </Card>

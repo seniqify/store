@@ -8,6 +8,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { planWorks } from '../shared/plan-stage.mjs';
 import { isSoldOut, optionSoldOut } from '../src/utils/stockCount.js';
+import { noBar } from '../shared/bar.mjs';
 
 const SB   = 'https://uoyqbexemoheipwrtkcz.supabase.co';
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVveXFiZXhlbW9oZWlwd3J0a2N6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk2OTYzMTksImV4cCI6MjA5NTI3MjMxOX0.LWkT6EUVGuUIUE38XYGcfmn8DgAKMz3JC20bxuTCcx0';
@@ -163,7 +164,7 @@ export default async function handler(req, res) {
       return;
     }
 
-    const config = await loadStore(slug);
+    const config = noBar(await loadStore(slug));
     if (!config)          { res.status(404).json({ error: 'Store not found.' }); return; }
     if (!aiEnabled(config)) { res.status(403).json({ error: 'The assistant is not enabled for this store.' }); return; }
 

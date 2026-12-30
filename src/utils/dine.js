@@ -241,7 +241,7 @@ export function mergedLines(rounds = []) {
     for (const i of r.items || []) {
       const k = [i.productId, i.name, i.variant || '', i.price].join('|');
       const hit = map.get(k);
-      if (hit) hit.qty += i.qty; else map.set(k, { key: k, name: i.name, variant: i.variant || '', price: Number(i.price) || 0, qty: i.qty });
+      if (hit) hit.qty += i.qty; else map.set(k, { key: k, name: i.name, variant: i.variant || '', price: Number(i.price) || 0, qty: i.qty, ...(i.bar ? { bar: true } : {}) });
     }
   }
   return [...map.values()];

@@ -1,6 +1,7 @@
 // Shared SEO helpers for the render function. Pure string/JSON builders — no I/O.
 import { categoryLinkId } from './_categoryLink.js';
 import { isSoldOut } from '../src/utils/stockCount.js';
+import { noBar } from '../shared/bar.mjs';
 // (Underscore prefix tells Vercel this is a helper, not a routable function.)
 
 export function esc(s = '') {
@@ -63,6 +64,7 @@ const TYPE_SCHEMA = {
 // `marketplace` false (a merchant's own domain): no PocketLink Marketplace
 // breadcrumb and no marketplace link — that domain never leads to other shops.
 export function storeSeo(config, slug, origin, rating = null, section = null, item = null, { storeBase = `${origin}/${slug}`, marketplace = true } = {}) {
+  config = noBar(config);
   const name    = config.businessName || 'Local business';
   const cat     = config.category || '';
   const city    = config.city || '';

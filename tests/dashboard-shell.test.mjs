@@ -23,7 +23,7 @@ const TABS = [
 ];
 
 test('menu groups: the hotel’s own group first, only the tabs a shop has, empty groups dropped', () => {
-  assert.deepEqual(NAV_GROUPS.map((g) => g.title), ['Hotel', 'Run', 'Grow', 'Understand', 'Set up']);
+  assert.deepEqual(NAV_GROUPS.map((g) => g.title), ['Hotel', 'Services', 'Run', 'Grow', 'Understand', 'Set up']);
   const g = navGroups(TABS);
   assert.deepEqual(g.map((x) => x.title), ['Run', 'Grow', 'Understand', 'Set up']);
   assert.deepEqual(g[0].items.map((t) => t.key), ['home', 'orders', 'payments', 'delivery']);
@@ -32,6 +32,8 @@ test('menu groups: the hotel’s own group first, only the tabs a shop has, empt
   assert.deepEqual(service.map((x) => x.title), ['Run', 'Set up']);
   const hotel = navGroups([{ key: 'home' }, { key: 'rooms' }, { key: 'desk' }, { key: 'settings' }]);
   assert.deepEqual(hotel.map((x) => [x.title, x.items.map((t) => t.key)]), [['Hotel', ['desk', 'rooms']], ['Run', ['home']], ['Set up', ['settings']]]);
+  const resort = navGroups(['prices', 'staff', 'act', 'spa', 'house', 'desk'].map((key) => ({ key })));
+  assert.deepEqual(resort.map((x) => [x.title, x.items.map((t) => t.key)]), [['Hotel', ['desk']], ['Services', ['house', 'spa', 'act', 'staff', 'prices']]]);
   assert.deepEqual(navGroups([]), []);
 });
 
@@ -98,12 +100,12 @@ test('the dashboard uses the new frame and drops the slide-out drawer', () => {
   assert.match(MANAGE, /onClick=\{\(\) => goTab\('more'\)\} aria-label="More sections"/);
   // A computer never stays on the phone-only "More" screen. 'start' = the front desk of a hotel, Home for the rest.
   assert.match(MANAGE, /if \(isDesktop && tab === 'more'\) setTab\('start'\);/);
-  assert.match(MANAGE, /const tab = tabNow === 'start' \? \(hotel \? 'desk' : 'home'\)/);
+  assert.match(MANAGE, /const tab = lodge && FOOD_TABS\.has\(tabNow\) \? 'desk' : tabNow === 'start' \? \(hotel \? 'desk' : 'home'\)/);
   // Lock still clears the PIN, so the PIN screen comes back.
   assert.match(MANAGE, /const lock {6}= \(\) => \{ forgetOwnerReads\(\); setPinVerified\(false\); setStorePin\(''\);/);
   // The new-order count still drives the red Orders badge, now through the bell too.
   // Reviews also carries a number: delivered orders nobody has asked (2026-11-16).
-  assert.match(MANAGE, /const badges {4}= \{ quotes: quoteNews, orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length, whatsapp: /);
+  assert.match(MANAGE, /const badges {4}= \{ house: houseNews, quotes: quoteNews, orders: newCount, reviews: reviewToAsk, tables: tableAlerts\.waiting\.length, whatsapp: /);
   assert.match(MANAGE, /<AlertsBell newCount=\{newCount\}/);
 });
 

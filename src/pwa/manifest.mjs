@@ -4,6 +4,7 @@
 //   manage   the shop owner's dashboard: "PocketLink", PocketLink's icon,
 //            opening /{slug}/manage, with shortcuts on a long press
 //   waiter   a restaurant waiter's phone: "Waiter", opening /{slug}/waiter
+//   team     the phone of a hotel's staff: "Team", opening /{slug}/team
 //   shop     a customer's copy of one shop: its name, its colour, its own icon
 //            (api/app-icon), opening the shop. On a merchant's own domain the
 //            shop is the whole site, so its base is '' (the root).
@@ -49,14 +50,16 @@ export function manageManifest(slug, cfg = {}) {
   };
 }
 
-export function waiterManifest(slug, cfg = {}) {
+export const waiterManifest = (slug, cfg) => staffManifest(slug, cfg, 'waiter', 'Waiter', 'orders to check, dishes to serve and tables.');
+export const teamManifest = (slug, cfg) => staffManifest(slug, cfg, 'team', 'Team', 'rooms, housekeeping, spa and activities.');
+function staffManifest(slug, cfg, page, name, words) {
   const shop = clean(cfg?.businessName, 40) || slug;
-  const base = `/${slug}/waiter`;
+  const base = `/${slug}/${page}`;
   return {
     id: base,
-    name: `Waiter · ${shop}`,
-    short_name: 'Waiter',
-    description: `${shop}: orders to check, dishes to serve and tables.`,
+    name: `${name} · ${shop}`,
+    short_name: name,
+    description: `${shop}: ${words}`,
     start_url: `${base}?source=app`,
     scope: base,
     display: 'standalone',

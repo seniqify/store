@@ -128,7 +128,7 @@ test('Google and WhatsApp see a hotel, not a food shop', () => {
 
 test('the dashboard: a hotel starts at the front desk, a restaurant keeps its Home', () => {
   const m = read('../src/pages/ManageStore.jsx');
-  assert.match(m, /const tab = tabNow === 'start' \? \(hotel \? 'desk' : 'home'\)/);
+  assert.match(m, /const tab = lodge && FOOD_TABS\.has\(tabNow\) \? 'desk' : tabNow === 'start' \? \(hotel \? 'desk' : 'home'\)/);
   assert.match(m, /: hotel \? \(tabNow === 'stay' \? 'prices' : tabNow\)/);
   assert.match(m, /enabled: pinVerified && hotel,/, 'other shops never ask for rooms');
   assert.match(m, /\{isRestaurant && !hotel && <StayIntroCard /);

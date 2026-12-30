@@ -22,6 +22,7 @@ import { normalizeHost, routingEnabled, routingMode } from './_hosts.js';
 import { createResolver } from './_resolve.js';
 import { sendNotConnected, sendUnavailable, sendNotFound, sendRedirect, TEST_ROBOTS } from './_pages.js';
 import { isDemoShop } from '../shared/demo-shops.mjs';
+import { isBar } from '../shared/bar.mjs';
 
 const ORIGIN  = 'https://www.pocketlink.store';
 const STATIC  = [...SITE_PATHS, '/marketplace', '/plans', '/start', '/terms', '/privacy'];
@@ -152,7 +153,7 @@ async function merchantSitemap(res, { env, fetchImpl, host, resolver }) {
   const locs = [
     base + '/',
     ...cats.filter((c) => c && c.id && c.id !== 'all').map((c) => `${base}/c/${categoryLinkId(c)}`),
-    ...products.filter((p) => p && p.id != null && p.id !== '').slice(0, 5000).map((p) => `${base}/p/${p.id}`),
+    ...products.filter((p) => p && p.id != null && p.id !== '' && !isBar(p)).slice(0, 5000).map((p) => `${base}/p/${p.id}`),
   ];
   const lm = row.updated_at ? `<lastmod>${new Date(row.updated_at).toISOString().slice(0, 10)}</lastmod>` : '';
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

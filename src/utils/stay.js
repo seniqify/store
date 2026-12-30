@@ -27,6 +27,8 @@ export const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 export const firstName = (s) => String(s || '').trim().split(/\s+/)[0] || '';
 export const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }).toLowerCase() : '');
+/** 960 -> '4:00 pm' */
+export const tmText = (m) => `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${m % 1440 < 720 ? 'am' : 'pm'}`;
 export const when = (iso) => (iso ? `${new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}, ${clock(iso)}` : '');
 
 // ── The rules ────────────────────────────────────────────────────────────────
@@ -70,8 +72,10 @@ export function stayRules(config = {}) {
   };
 }
 export const stayOn = (config) => stayRules(config).on;
-/** A hotel's address opens its rooms; its food menu is at ?menu, and a dish keeps its own page. */
-export const hotelView = (config, { pathname = '', search = '' } = {}) => stayOn(config) && !/\/[pc]\/[^/]+\/?$/.test(pathname) && !new URLSearchParams(search).has('menu');
+/** A hotel's address opens its rooms; its food menu is at ?menu, and a dish keeps its own page. A lodge has no menu. */
+export const hotelView = (config, { pathname = '', search = '' } = {}) => stayOn(config) && !/\/[pc]\/[^/]+\/?$/.test(pathname) && (isLodge(config) || !new URLSearchParams(search).has('menu'));
+/** Rooms and services only, no restaurant (utils/resort.js). */
+export const isLodge = (config) => config?.stay?.kind === 'lodge';
 export const allRooms = (rules) => rules.types.flatMap((t) => t.rooms);
 export const typeOf = (rules, room) => rules.types.find((t) => t.rooms.includes(room)) || null;
 export const outText = (rules) => (rules.out24 ? '24 hours after you come' : `before ${rules.outAt}`);
@@ -107,7 +111,9 @@ export function lineText(l) {
   if (l.k === 'bed') return `${many(l.q, 'extra bed')}, ${many(l.n, 'night')}`;
   if (l.k === 'bf') return l.amt ? `Breakfast for ${l.q}, ${many(l.n, 'day')}` : 'Breakfast, included';
   if (l.k === 'pick') return `Pick up from ${l.t}`;
-  if (l.k === 'food') return `Food: ${l.t || 'waiting for the kitchen'}`;
+  if (l.k === 'food') return `Food${l.table ? ` at table ${l.table}` : ''}: ${l.t || 'waiting for the kitchen'}`;
+  if (l.k === 'spa') return `${l.t}, ${dayText(l.d)} ${tmText(l.s)}`;
+  if (l.k === 'act') return `${l.t}, ${people(l.q)}, ${dayText(l.d)} ${tmText(l.s)}`;
   if (l.k === 'keep') return 'Advance kept by the hotel';
   return l.t || '';
 }
@@ -344,6 +350,7 @@ export function stayMessage(kind, b, { hotel, rules, address = '', map = '' }) {
   }
   if (kind === 'room') return lines(hi, `Welcome to ${hotel}. This is your room page: order food, ask for towels or cleaning, and see your bill.`, link);
   if (kind === 'pay') return lines(hi, `${formatINR(b.advDue && !b.bill.paid ? b.advDue : b.bill.due)} is to be paid for your stay at ${hotel} (${what}, ${dayText(b.from)}). You can pay here:`, link);
+  if (kind === 'bill' && b.bills?.length > 1) return lines(hi, `Thank you for staying at ${hotel}. Your ${b.bills.length} bills: ${b.bills.map((x) => `Bill ${x.no}, ${formatINR(x.total)}`).join('; ')}.`, link, 'We would be happy if you give us your stars there.');
   if (kind === 'bill') return lines(hi, `Thank you for staying at ${hotel}. Your bill of ${formatINR(b.bill.total)}:`, link, 'We would be happy if you give us your stars there.');
   if (kind === 'cancelled') return lines(hi, `Your booking ${b.no} at ${hotel} is cancelled.`, b.bill.back > 0 && `We give you back ${formatINR(b.bill.back)}.`);
   return lines(hi, link);

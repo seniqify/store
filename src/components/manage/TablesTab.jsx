@@ -19,16 +19,19 @@ import {
   dineBoard, dinePaid, dinePrint, dineClear, dineMove, dineRoundSetOwner, dineBillFix, floorApi,
 } from '../../utils/dineService';
 import { hashPin } from '../../utils/pinHash';
+import { stayOn } from '../../utils/stay';
+import { stayGuests, stayTableBill } from '../../utils/stayService';
 import { tableSoundOn, setTableSoundOn, playTableBell } from '../../utils/notifySound';
 import { useServerNow } from '../../hooks/useServerNow';
 import CheckOrder from '../dine/CheckOrder';
 import { AskCard, CallCard, CantCard, HeldCard, ReadyCard, RoundCard } from '../dine/FloorCards';
+import RoomBill from '../dine/RoomBill';
 import DineOrderModal from './DineOrderModal';
 import DineSetup from './DineSetup';
 import DineSettings from './DineSettings';
 import DineChanges from './DineChanges';
 
-const PAID_WORD = { online: 'Paid online', cash: 'Cash', upi: 'UPI', card: 'Card' };
+const PAID_WORD = { online: 'Paid online', cash: 'Cash', upi: 'UPI', card: 'Card', room: 'On the room bill' };
 const COUNTER = ['cash', 'upi', 'card'];
 
 export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswered, onSaveWith, saveStatus }) {
@@ -372,6 +375,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, api, onC
     act(`pay-${t.id}`, () => dinePaid(slug, pin, s.id, method, null), `${placeName(t)} paid. ${room ? 'Free it when it is ready' : 'Clear it when it is cleaned'}.`);
   };
   const [cgst, sgst] = gstHalves(s?.gst);
+  const onRoom = s?.paidBy === 'room';
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 space-y-3.5">
@@ -447,6 +451,10 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, api, onC
                   </button>
                 ))}
               </div>
+              {stayOn(config) && !room && Number(s.subtotal) > 0 && (
+                <RoomBill total={s.total} load={() => stayGuests(slug, pin)} busy={!!busy} buttonStyle={{ backgroundColor: colors.button }}
+                  onPut={(g) => act(`pay-${t.id}`, () => stayTableBill(slug, pin, s.id, g.id), `${placeName(t)}: on the bill of room ${g.rooms[0]}. Clear it when it is cleaned.`)} />
+              )}
               <p className="text-xs text-gray-600">Guests who pay from their phone turn paid by themselves.</p>
               <button type="button" onClick={() => { if (window.confirm(`Guests at ${placeName(t)} left without paying, or opened it by mistake? This cancels the orders.`)) act(`cx-${t.id}`, () => dineClear(slug, pin, t.id, true), `${placeName(t)} cancelled and free.`); }}
                 className="text-[12.5px] font-semibold text-gray-600 underline underline-offset-2">{room ? 'Cancel this room’s bill' : 'Cancel this table'}</button>
@@ -456,7 +464,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, api, onC
           {s.status === 'paid' && (
             <div className="space-y-2.5">
               <p className="rounded-xl border border-violet-300 bg-violet-50 px-3 py-2.5 text-[13.5px] text-violet-950">
-                <b>Paid {inr(s.total)} · {PAID_WORD[s.paidBy] || 'Paid'}</b>{s.billNo ? ` · Bill ${s.billNo}` : ''}
+                <b>{onRoom ? `${inr(s.total)}, on the room bill. They pay at check-out.` : <>Paid {inr(s.total)} · {PAID_WORD[s.paidBy] || 'Paid'}</>}</b>{s.billNo ? ` · Bill ${s.billNo}` : ''}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={openBill} className="h-11 rounded-xl border border-gray-300 bg-white text-[13px] font-bold flex items-center justify-center gap-1.5"><ExternalLink size={15} /> View bill</button>
@@ -466,6 +474,7 @@ function TableDetail({ t, tables, slug, pin, colors, config, busy, act, api, onC
                 className="w-full h-12 rounded-xl bg-gray-900 text-white text-sm font-extrabold flex items-center justify-center gap-2">
                 <Check size={17} /> {room ? 'Room ready: make it free' : 'Table cleaned: make it free'}
               </button>
+              {onRoom && <button type="button" disabled={!!busy} onClick={() => act(`fx-${t.id}`, () => stayTableBill(slug, pin, s.id, null), `${placeName(t)} is open again.`)} className="min-h-[44px] text-[13px] font-semibold text-gray-600 underline underline-offset-2">Wrong room? Take it back</button>}
               {COUNTER.includes(s.paidBy) && (fixing ? (
                 <div className="rounded-xl border border-gray-200 p-2.5 space-y-2">
                   <p className="text-[12.5px] font-bold text-gray-700">How was it really paid?</p>

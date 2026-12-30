@@ -4,12 +4,14 @@ import { useRef, useState } from 'react';
 import { ExternalLink, ImagePlus, Plus, QrCode, X } from 'lucide-react';
 import { formatINR } from '../../../utils/currency';
 import { GST, LOOKS, addDays, many, nightPrice, people, readRooms, roomsInUse, roomsText, setupProblem, stayFaq, stayRules } from '../../../utils/stay';
+import { cleanServices, serviceProblem } from '../../../utils/resort';
 import { compressImageFile } from '../../../utils/imageCompress';
 import { isBase64Image, uploadSingleImage } from '../../../utils/imageStorage';
 import { Btn, Card, Field, Pill, Problem, Switch } from '../../booking/parts';
 import { cx, inputCls } from '../../booking/ui';
 import { Questions } from '../booking/ShopLists';
 import { num, useDesk } from './ctx';
+import ServicesPart, { KindCard, WifiCard } from './ServicesPart';
 import { DateIn, Note, Rs } from './pieces';
 
 const newId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -65,10 +67,10 @@ function TypeCard({ t, n, change, remove, slug, onBad }) {
 }
 
 export default function SetupTab() {
-  const { config, onSaveWith, saveStatus, slug, go, board, say, pageUrl, stay, run, today } = useDesk();
+  const { config, onSaveWith, saveStatus, slug, go, board, say, pageUrl, stay, run, today, part: want } = useDesk();
   const first = config.stay || START;
   const [draft, setDraft] = useState(first);
-  const [part, setPart] = useState('rooms');
+  const [part, setPart] = useState(want === 'serv' ? 'serv' : 'rooms');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const saving = busy || saveStatus === 'saving';
@@ -85,12 +87,14 @@ export default function SetupTab() {
   async function save() {
     const on = draft.on !== false; const m = on ? setupProblem(types) : '';
     if (m) { setError(m); setPart('rooms'); return; }
+    const m2 = serviceProblem(draft);
+    if (m2) { setError(m2); setPart('serv'); return; }
     const used = roomsInUse(board, types);
     if (used.length) { setError(`${roomsText(used)} ${used.length > 1 ? 'have' : 'has'} a guest or a booking. Change their room first, then take the number off.`); setPart('rooms'); return; }
     const badDay = special.find((x) => !x.from || !x.to || x.to < x.from);
     if (badDay) { setError(`Choose both days of ${badDay.name || 'the special days'}.`); setPart('rooms'); return; }
     const words = (l, ...k) => (l || []).filter((x) => k.every((y) => String(x[y] ?? '').trim() !== ''));
-    const next = { ...draft, on, types: types.map((t) => ({ ...t, name: t.name.trim(), base: t.base || 2, max: Math.max(t.base || 2, t.max || 2) })), facts: words(facts, 't', 'd'), far: words(far, 't', 'km').map((x) => ({ t: x.t, km: Number(x.km) || 0 })), ...(draft.faq ? { faq: words(draft.faq, 'q', 'a') } : {}) };
+    const next = { ...draft, ...cleanServices(draft), on, types: types.map((t) => ({ ...t, name: t.name.trim(), base: t.base || 2, max: Math.max(t.base || 2, t.max || 2) })), facts: words(facts, 't', 'd'), far: words(far, 't', 'km').map((x) => ({ t: x.t, km: Number(x.km) || 0 })), ...(draft.faq ? { faq: words(draft.faq, 'q', 'a') } : {}) };
     setBusy(true); setError('');
     const ok = await onSaveWith({ stay: next });
     setBusy(false);
@@ -108,10 +112,11 @@ export default function SetupTab() {
           <p className="text-[14px] text-gray-700 mt-0.5">{live ? 'Off: your page shows the food menu, as before. Bookings you have stay.' : 'Write your kinds of rooms, their numbers and prices, then tap Save. You get a front desk, a calendar and a guest register.'}</p></div>
         {live ? <><Btn size="sm" kind="line" icon={ExternalLink} href={pageUrl}>See your page</Btn><Switch on={draft.on !== false} label="Take room bookings" onClick={() => set({ on: draft.on === false })} /></> : null}
       </Card>
-      <div className="flex gap-2 overflow-x-auto scrollbar-hide" role="tablist">{[['rooms', 'Rooms and prices'], ['rules', 'Rules'], ['page', 'Your page']].map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => setPart(k)} className={cx('shrink-0 min-h-[46px] px-4 rounded-xl text-[15px] font-bold', part === k ? 'bg-gray-900 text-white' : 'bg-white border border-gray-200 text-gray-800')}>{t}</button>)}</div>
+      <div className="flex gap-2 overflow-x-auto scrollbar-hide" role="tablist">{[['rooms', 'Rooms and prices'], ['serv', 'Services'], ['rules', 'Rules'], ['page', 'Your page']].map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => setPart(k)} className={cx('shrink-0 min-h-[46px] px-4 rounded-xl text-[15px] font-bold', part === k ? 'bg-gray-900 text-white' : 'bg-white border border-gray-200 text-gray-800')}>{t}</button>)}</div>
 
       {part === 'rooms' ? (
         <>
+          <KindCard draft={draft} set={set} />
           {types.map((t, i) => <TypeCard key={t.id} t={t} n={i + 1} slug={slug} onBad={setError} change={(p) => putType(t.id, p)} remove={() => set({ types: types.filter((x) => x.id !== t.id) })} />)}
           <Card className="p-5">
             <p className="text-[15.5px] font-bold">{types.length ? 'Another kind of room' : 'What kinds of rooms do you have?'}</p>
@@ -143,7 +148,7 @@ export default function SetupTab() {
             <div className="px-5 pb-4 pt-3"><Btn size="sm" kind="line" icon={Plus} onClick={() => set({ special: [...special, { name: '', from: addDays(day, 7), to: addDays(day, 8), pct: 20 }] })}>Add days</Btn></div>
           </Card>
         </>
-      ) : part === 'rules' ? (
+      ) : part === 'serv' ? <ServicesPart draft={draft} set={set} onBad={setError} /> : part === 'rules' ? (
         <>
           <Card>
             <Row t="Guests choose the room number" d="Yes: they see the keys and take one. No: they choose the kind of room, and the system gives them a free number." side={<Switch on={r.pickKey} label="Guests choose the room number" onClick={() => set({ pickKey: !r.pickKey })} />} />
@@ -164,7 +169,7 @@ export default function SetupTab() {
           <Card>
             <Row t="Colours of your page"><div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 w-full">{Object.entries(LOOKS).map(([k, l]) => <button key={k} type="button" aria-pressed={(draft.look || 'peacock') === k} onClick={() => set({ look: k })} className={cx('rounded-xl border-2 p-2 text-left', (draft.look || 'peacock') === k ? 'border-gray-900' : 'border-gray-200')}><span className="h-12 rounded-lg flex items-end justify-end p-2" style={{ background: l.board }}><i className="w-5 h-7 rounded" style={{ background: l.fob }} /></span><span className="block mt-1.5 px-1 text-[13.5px] font-bold">{l.name}</span></button>)}</div></Row>
             <Row t="Big photo, name and one line about you" d="They come from Settings, as before."><Btn size="sm" kind="line" onClick={() => go('settings')}>Open Settings</Btn></Row>
-            <Row t="Show your food on the page" d="Five dishes and a button to the menu." side={<Switch on={draft.food !== false} label="Show your food on the page" onClick={() => set({ food: draft.food === false })} />} />
+            {draft.kind === 'lodge' ? null : <Row t="Show your food on the page" d="Five dishes and a button to the menu." side={<Switch on={draft.food !== false} label="Show your food on the page" onClick={() => set({ food: draft.food === false })} />} />}
           </Card>
           <Card>
             <div className="px-5 pt-4"><h2 className="text-[16.5px] font-extrabold">In the hotel</h2><p className="text-[14px] text-gray-700 mt-0.5">What guests ask on the phone before they book.</p></div>
@@ -179,7 +184,8 @@ export default function SetupTab() {
           </Card>
           <Questions items={draft.faq || []} onChange={(v) => set({ faq: v.length ? v : undefined })} />
           {draft.faq?.length ? null : <p className="px-1 -mt-3 text-[14px] text-gray-700">Without your own questions your page answers these: {stayFaq({ stay: draft }, r).map((x) => x.q.replace(/\?$/, '')).join('; ')}.</p>}
-          {live ? <Card><Row t="Food from the room" d="Every room can have a card with a QR code: guests scan it and order. Guests who booked on your page do not need it, their room page has the menu."><Btn size="sm" kind="line" icon={QrCode} onClick={cards}>Make a card for every room</Btn></Row><Row t="Wi-Fi name and password" d="A guest sees them on the room page after check-in. Write them in Kitchen and tables, Set up."><Btn size="sm" kind="line" onClick={() => go('tables')}>Open Kitchen and tables</Btn></Row></Card> : null}
+          {live && draft.kind === 'lodge' ? <WifiCard /> : null}
+          {live && draft.kind !== 'lodge' ? <Card><Row t="Food from the room" d="Every room can have a card with a QR code: guests scan it and order. Guests who booked on your page do not need it, their room page has the menu."><Btn size="sm" kind="line" icon={QrCode} onClick={cards}>Make a card for every room</Btn></Row><Row t="Wi-Fi name and password" d="A guest sees them on the room page after check-in. Write them in Kitchen and tables, Set up."><Btn size="sm" kind="line" onClick={() => go('tables')}>Open Kitchen and tables</Btn></Row></Card> : null}
         </>
       )}
       {error ? <Problem>{error}</Problem> : null}

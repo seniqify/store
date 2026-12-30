@@ -94,7 +94,6 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     dineOff(config.slug).then((ids) => { if (alive) setOffToday(ids); });
     return () => { alive = false; };
   }, [isRestaurant, config.slug]);
-  const products = withOff(allProducts, offToday);
   // Restaurants: dine-in (order from the table card), takeaway (no address) or
   // delivery. The choice sets the checkout's pickup / delivery.
   const modes = isRestaurant ? restaurantModes(config) : [];
@@ -110,6 +109,8 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   // page shows the menu and how to order; it never sends a dine-in order through
   // the delivery checkout.
   const dineIn = isRestaurant && mode === 'dinein';
+  // What is on the bar bill (alcohol) is only for guests at a table or in a room.
+  const products = withOff(dineIn ? allProducts : (allProducts || []).filter((p) => !p?.bar), offToday);
   const [dineHint, setDineHint] = useState(false);
   // The menu in the guest's language: the same choice as on the table page, kept
   // on this phone. English until the guest picks one.
