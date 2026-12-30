@@ -17,10 +17,11 @@ test.before(async () => {
   await base();
   await db.exec(read('hotel-rooms-forward.sql'));
   await db.exec(read('hotel-rooms-forward.sql'));   // twice: safe to run again
+  for (const f of globalThis.LATER || []) await db.exec(read(f));   // tests/resort-old-ways.test.mjs
 });
 test.beforeEach(async () => { await wipe(); await setCfg(); await online(false); });
 
-test('every line of the verify file passes', async () => {
+test('every line of the verify file passes', { skip: Boolean(globalThis.LATER) }, async () => {
   const rows = (await db.exec(read('hotel-rooms-verify.sql'))).at(-1).rows;
   assert.equal(rows.length, 7);
   for (const r of rows) assert.equal(r.result, 'PASS', `${r.id} ${r.what}`);
@@ -340,7 +341,7 @@ test('a hotel whose plan ended long ago: the stay ends, no order row is written'
   assert.equal((await one('select count(*)::int as n from public.orders')).n, paused ? 0 : 1);
 });
 
-test('undo takes the functions away and keeps the guests', async () => {
+test('undo takes the functions away and keeps the guests', { skip: Boolean(globalThis.LATER) }, async () => {
   ok(await add());
   await db.exec(read('hotel-rooms-ROLLBACK.sql'));
   assert.equal((await one("select count(*)::int as n from pg_proc where proname like 'stay\\_%'")).n, 0);
