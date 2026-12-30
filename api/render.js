@@ -15,6 +15,7 @@ import { PL_ORIGIN, PL_HOSTS, normalizeHost, classifyHost, routingEnabled, routi
 import { createResolver } from './_resolve.js';
 import { sendNotConnected, sendUnavailable, sendNotFound, sendRedirect, TEST_ROBOTS } from './_pages.js';
 import { storeRoute } from '../src/utils/customDomainRoutes.js';
+import { noBar } from '../shared/bar.mjs';
 
 export { PL_ORIGIN, normalizeHost };
 
@@ -304,7 +305,7 @@ export default async function handler(req, res, deps = {}) {
         // Product ids are compared as strings and case-insensitively, because
         // the path was lowercased above and ids are not guaranteed to be.
         const item = productId
-          ? (config.products || []).find((p) => p && String(p.id).toLowerCase() === productId) || null
+          ? (noBar(config).products || []).find((p) => p && String(p.id).toLowerCase() === productId) || null
           : null;
         // Where this store lives: {origin}/{slug}, or -- with routing on -- its
         // connected merchant domain, which then carries the canonical (the page is
@@ -449,7 +450,7 @@ async function renderMerchantDomain(req, res, { env, fetchImpl, host, deps, mode
   const id = route.kind === 'home' ? null : route.id.toLowerCase();
   const section = route.kind === 'category' ? resolveCategory(config.categories, id) : null;
   const item = route.kind === 'product'
-    ? (config.products || []).find((p) => p && String(p.id).toLowerCase() === id) || null
+    ? (noBar(config).products || []).find((p) => p && String(p.id).toLowerCase() === id) || null
     : null;
 
   const origin = `https://${host}`;

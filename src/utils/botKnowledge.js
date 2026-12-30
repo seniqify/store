@@ -1,6 +1,7 @@
 import { formatINR } from './currency';
 import { paragraphsToDocxBlob } from './docxWriter';
 import { finishedOptions } from './stockCount.js';
+import { isBar } from '../../shared/bar.mjs';
 
 /**
  * WhatsApp AI Knowledge document generator.
@@ -98,7 +99,7 @@ function prettyPhone(raw) {
 }
 
 function normalizedProducts(config) {
-  return Array.isArray(config.products) ? config.products.filter((p) => p && clean(p.name)) : [];
+  return Array.isArray(config.products) ? config.products.filter((p) => p && clean(p.name) && !isBar(p)) : [];
 }
 
 // ── Structured content (single source of truth) ───────────────────────────────

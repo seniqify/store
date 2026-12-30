@@ -6,9 +6,10 @@
 import { applyOffersToProducts, applyCartOffers } from './offers.mjs';
 import { priceOrder, calcCartTotals } from './pricing.mjs';
 import { shopOffers } from './plan-stage.mjs';
+import { noBar } from './bar.mjs';
 
 /** The shop's products with today's sale prices. */
-export const productsToday = (config, now = new Date()) => applyOffersToProducts((config.products || []).filter((p) => p && p.id != null), shopOffers(config, now.getTime()), now, 330);
+export const productsToday = (config, now = new Date()) => applyOffersToProducts((noBar(config).products || []).filter((p) => p && p.id != null), shopOffers(config, now.getTime()), now, 330);
 
 /** Turned off by the shop, which can take money online (src/utils/codChoice.js). */
 export const codOff = (config) => config.payments?.codOff === true && Boolean(config.payments?.razorpay);
