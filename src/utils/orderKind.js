@@ -9,14 +9,15 @@
  *
  * `destination` tells them apart. It is written by us, never typed:
  *   dine_bill_order    'Table 5 · Dine-in' | 'Room 101 · Room service'
- *   stay_order         'Room 101 · Hotel stay' | 'Rooms 101, 102 · Hotel stay' (a hotel guest who left)
+ *   stay_order         'Room 101 · Hotel stay' | 'Rooms 101, 102 · Hotel stay' (a bill of a hotel guest)
+ *   stay_team_do       'Spa · Hotel stay' | 'Activities · Hotel stay' (somebody from outside)
  *   CustomerDetailsForm '🥡 Takeaway' (restaurants) | '🏪 Pickup' (other shops)
  * Anything else is an address. Only the START counts: "Near Pickup Point, MG
  * Road" is an address.
  */
 const lower = (v) => String(v ?? '').toLowerCase().trim();
 const BILL = /^(table|room) (.+) · (dine-in|room service)$/i;
-const STAY = /^(rooms?) (.+) · hotel stay$/i;
+const STAY = /^(?:(rooms?) (.+)|(spa|activities)) · hotel stay$/i;
 const PICKUP = /^[^\p{L}\p{N}]*(takeaway|pickup)\b/iu;
 
 /** The customer collects it: "🥡 Takeaway" (restaurants) or "🏪 Pickup". */
@@ -31,6 +32,8 @@ export const paidWhere = (o) => (isStayBill(o) ? 'at the front desk' : 'at the t
 /** { key, group, label }: 'table' | 'room' | 'stay' | 'takeaway' | 'delivery'. Rooms are in the tables' group. */
 export function orderKind(o) {
   const stay = STAY.exec(String(o?.destination || ''));
+  // Somebody who does not stay here had a massage or a boat ride, and paid at the desk.
+  if (stay && stay[3]) return { key: 'stay', group: 'stay', label: lower(stay[3]) === 'spa' ? 'Spa' : 'Activities' };
   if (stay) return { key: 'stay', group: 'stay', label: `${lower(stay[1]) === 'room' ? 'Room' : 'Rooms'} ${stay[2]}, stay` };
   const bill = BILL.exec(String(o?.destination || ''));
   if (bill) {

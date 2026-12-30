@@ -153,7 +153,7 @@ test('sold out for today: no screen offers the dish, and the menu itself is not 
   assert.equal(withOff(menu, []), menu);
   assert.equal(menu[1].inStock, undefined);
   const home = read('src/pages/Home.jsx');
-  assert.match(home, /const products = withOff\(allProducts, offToday\);/);
+  assert.match(home, /const products = withOff\(dineIn \? allProducts : \(allProducts \|\| \[\]\)\.filter\(\(p\) => !p\?\.bar\), offToday\);/);
 });
 
 // ── A wrong PIN ──────────────────────────────────────────────────────────────

@@ -114,8 +114,10 @@ export function billParts(b, { kind = 'resort', lines = b.left } = {}) {
     return { id, name: `${PART[id]} bill`, lines: mine, sum: two(sum(mine, (l) => l.amt)), sub: partWords(id, mine), on: (b.bills || []).filter((x) => x.parts.includes(id)).map((x) => x.no) };
   }).filter((p) => p.sum || p.on.length || kind !== 'lodge' || p.id === 'room' || p.id === 'serv');
 }
+/** The number of the bill a line is already on, or null. */
+export const billOf = (b, key) => (b.bills || []).find((x) => (x.lines || []).some((l) => l.key === key))?.no || null;
 /** Spa and activities that are booked but not over yet: ask before the guest goes. */
-export const stillBooked = (b) => (b.serv || []).filter((x) => x.st === 'ok' && !x.past);
+export const stillBooked = (b) => (b.serv || []).filter((x) => x.st === 'ok' && !x.past).map((x) => ({ ...x, bill: billOf(b, `s${x.id}`) }));
 /** What is open on the bills: { due, back, open: not on a bill yet }. */
 export function billMoney(b) {
   const bills = b.bills || [];
@@ -218,11 +220,11 @@ export function earnRows(earn, kind) {
 /** What this guest booked and asked for: [{ key, t, sub, word, live, off: how to take it back }]. */
 export function myList(b) {
   const serv = (b.serv || []).filter((s) => s.st !== 'no' || (s.why && s.why !== 'You cancelled it')).map((s) => ({
-    key: `s${s.id}`, t: s.k === 'act' && s.n > 1 ? `${s.t}, ${people(s.n)}` : s.t, sub: `${dayNear(s.d, b.today)}, ${tmText(s.s)}${s.who ? `, with ${s.who}` : ''}`,
-    word: s.st === 'no' ? s.why : s.st === 'done' || s.past ? 'Done' : 'Booked', live: s.st === 'ok' && !s.past, stop: s.st === 'no', at: `${s.d}${String(s.s).padStart(4, '0')}`,
-    off: b.st === 'in' && s.st === 'ok' && !s.past ? ['unbook', { id: s.id }] : null,
+    key: `s${s.id}`, t: s.k === 'act' && s.n > 1 ? `${s.t}, ${people(s.n)}` : s.t, sub: s.st === 'no' ? `${dayNear(s.d, b.today)}, ${tmText(s.s)}. ${s.why}` : `${dayNear(s.d, b.today)}, ${tmText(s.s)}${s.who ? `, with ${s.who}` : ''}`,
+    word: s.st === 'no' ? 'Cancelled' : s.st === 'done' || s.past ? 'Done' : 'Booked', live: s.st === 'ok' && !s.past, stop: s.st === 'no', at: `${s.d}${String(s.s).padStart(4, '0')}`,
+    off: b.st === 'in' && s.st === 'ok' && !s.past && !billOf(b, `s${s.id}`) ? ['unbook', { id: s.id }] : null,
   }));
-  const asks = (b.asks || []).map((a) => { const [word, live] = askState(a); return { key: `a${a.k}`, t: a.t, sub: a.amt ? `Housekeeping, ${formatINR(a.amt)}` : 'Housekeeping', word, live, at: `${String(a.at).slice(0, 10)}`, off: live && !a.go && b.st === 'in' ? ['unask', { k: a.k }] : null }; });
+  const asks = (b.asks || []).map((a) => { const [word, live] = askState(a); return { key: `a${a.k}`, t: a.t, sub: a.amt ? `Housekeeping, ${formatINR(a.amt)}` : 'Housekeeping', word, live, at: `${String(a.at).slice(0, 10)}`, off: live && !a.go && b.st === 'in' && !billOf(b, `a${a.k}`) ? ['unask', { k: a.k }] : null }; });
   return [...serv, ...asks].sort((a, c) => Number(c.live) - Number(a.live) || (a.live ? a.at.localeCompare(c.at) : c.at.localeCompare(a.at)));
 }
 export const servWords = (s, today) => `${s.t}${s.k === 'act' ? `, ${people(s.n)}` : ''}, ${dayNear(s.d, today).toLowerCase() === 'today' ? 'today' : dayText(s.d)} ${tmText(s.s)}`;

@@ -34,6 +34,12 @@ test('the kind is read from how the order was made, and an address stays a deliv
     assert.equal(isTableBill({ destination: d }), false);
   }
   assert.equal(orderKind(null).key, 'delivery');
+  // A hotel: the bill of a guest, and somebody from outside who came for the spa or a boat ride.
+  for (const [d, label] of [['Room 101 · Hotel stay', 'Room 101, stay'], ['Rooms 101, 102 · Hotel stay', 'Rooms 101, 102, stay'], ['Spa · Hotel stay', 'Spa'], ['Activities · Hotel stay', 'Activities']]) {
+    assert.deepEqual(orderKind({ destination: d }), { key: 'stay', group: 'stay', label });
+    assert.equal(isTableBill({ destination: d }), true, 'nothing is sent anywhere');
+  }
+  assert.equal(orderKind({ destination: 'Spa Road, near Hotel Stay Inn' }).key, 'delivery');
 });
 
 test('only a delivery says COD', () => {

@@ -1205,7 +1205,7 @@ as $fn$
            'gstin', (select d.gstin from public.dine_settings d where d.store_slug = b.store_slug),
            'canCancel', b.status = 'booked' or (b.status = 'unpaid' and b.hold_until > now()),
            'canReview', b.status = 'out' and b.order_id is not null and b.stars is null and b.phone <> '',
-           'menu', case when b.status = 'in' then (select coalesce(jsonb_agg(jsonb_build_object('room', u.room, 'label', t.label, 'code', t.code) order by u.n), '[]'::jsonb)
+           'menu', case when b.status = 'in' and s.config -> 'stay' ->> 'kind' is distinct from 'lodge' then (select coalesce(jsonb_agg(jsonb_build_object('room', u.room, 'label', t.label, 'code', t.code) order by u.n), '[]'::jsonb)
                       from unnest(b.rooms) with ordinality u(room, n) join public.dine_tables t on t.id = public.stay_table(b.store_slug, u.room)) else '[]'::jsonb end,
            'wifi', case when b.status = 'in' then (select jsonb_build_object('name', d.wifi_name, 'pass', d.wifi_pass) from public.dine_settings d where d.store_slug = b.store_slug and d.wifi_name is not null) end)
     from public.stay_bookings b join public.stores s on s.slug = b.store_slug
@@ -1367,6 +1367,7 @@ declare
   v_sum    numeric;
   v_tax    numeric;
   v_no     integer := case when jsonb_typeof(p -> 'n') = 'number' then public.stay_num(p, 'n', 0, 1000, 0)::integer end;
+  v_seen   boolean;
 begin
   select * into b from public.stay_bookings x where x.id = p_id for update;
   select public.stay_rules(s.config) into r from public.stores s where s.slug = b.store_slug;
@@ -1430,8 +1431,9 @@ begin
     if v_amt > 0 and b.status in ('out', 'cancelled') and v_amt > (v_bill ->> 'due')::numeric then
       raise exception 'Only % is left to pay.', public.push_inr((v_bill ->> 'due')::numeric) using errcode = 'P0001';
     end if;
+    v_seen := v_amt > 0 and (v_no is null or coalesce(b.said_bill, v_no) = v_no);
     update public.stay_bookings set pays = b.pays || (jsonb_build_object('how', v_how, 'amt', v_amt, 'at', now()) || case when v_no is null then '{}'::jsonb else jsonb_build_object('bill', v_no) end),
-           said_at = case when v_amt > 0 then null else said_at end, said_amt = case when v_amt > 0 then null else said_amt end where id = b.id;
+           said_at = case when v_seen then null else said_at end, said_amt = case when v_seen then null else said_amt end, said_bill = case when v_seen then null else said_bill end where id = b.id;
     v_what := case when v_amt > 0 then public.push_inr(v_amt) || ' received, ' else public.push_inr(-v_amt) || ' given back, ' end || case v_how when 'upi' then 'UPI' when 'site' then 'travel site' else v_how end || case when v_no is null then '' else ', bill ' || v_no end;
   elsif p_action = 'unmoney' then
     -- A wrong entry. Money that came through Razorpay is never wiped.

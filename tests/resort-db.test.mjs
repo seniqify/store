@@ -2,6 +2,7 @@
 // memory), on top of the live hotel and restaurant rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { serviceRules, spaTimes, spaWho } from '../src/utils/resort.js';
 import { base, db, one, rpc, own, set, change, day, today, setCfg, phone, priceOf, read, hash, fnOf, HOTEL } from './helpers/stay-db.mjs';
 
 const STAY = {
@@ -49,6 +50,12 @@ test('the settings: lodge, resort, lists, and what the owner wrote wrong', async
   const l = await more({ ...STAY, kind: 'lodge', sgst: 18 });
   assert.deepEqual([l.kind, l.spa, l.act, l.gst, l.house.length], ['lodge', null, null, 18, 2]);
   const bad = await more({ house: 'x', spa: { on: true, from: 'a', items: [{ t: 'no id' }, 5, { id: 'a', t: 'A', mins: 9999, price: -5 }] }, act: { on: true, items: [{ id: 'b', t: 'B', times: ['9', 9999, 540, 540] }] } });
+  // The page reads the same settings the same way.
+  for (const stay of [{}, STAY, { ...STAY, kind: 'lodge', sgst: 18 }, { ...STAY, sgst: 7, gst: 12 }, { house: [], spa: { on: false }, act: { on: true, items: [] } }, { spa: { on: true, from: 1400, to: 5, l1: 900, l2: 100, items: [{ id: 'x', t: '  Two   words ', price: 12.5, mins: 5 }] }, act: { on: true, items: [{ id: 'y', t: 'Y', seats: 0, times: [900, 60] }] } }]) {
+    const page = serviceRules({ ...HOTEL, stay: { ...HOTEL.stay, ...stay } }); const db_ = await more(stay); const bare = (p) => (p ? { ...p, items: p.items.map(({ photo: _p, about: _a, ...x }) => x) } : null);
+    for (const k of ['kind', 'house', 'gst']) assert.deepEqual(page[k], db_[k], `${k} of ${JSON.stringify(stay).slice(0, 80)}`);
+    for (const k of ['spa', 'act']) assert.deepEqual(bare(page[k]), db_[k], `${k} of ${JSON.stringify(stay).slice(0, 80)}`);
+  }
   assert.equal(bad.house.length, 6); assert.deepEqual(bad.spa.items, [{ id: 'a', t: 'A', mins: 300, on: true, price: 0 }]); assert.deepEqual(bad.act.items[0].times, [540]);
 });
 
@@ -197,7 +204,11 @@ test('the guest says a bill is paid by UPI', async () => {
   await doIt(b.id, 'bill', { parts: ['room'] }); await doIt(b.id, 'bill', { parts: ['serv'] });
   assert.match((await change(b.token, 'said', { amt: 100, bill: 2 })).ERROR, /bill has changed/);
   ok(await change(b.token, 'said', { amt: 150, bill: 2 }));
-  b = await doIt(b.id, 'got'); assert.deepEqual(b.bills.map((x) => x.due), [room, 0]);
+  // Money for bill 1 does not wipe what the guest said about bill 2; money for bill 2 does.
+  b = await doIt(b.id, 'money', { n: 1, how: 'cash', amt: 100 }); assert.deepEqual([b.saidBill, Number(b.saidAmt)], [2, 150]);
+  b = await doIt(b.id, 'got'); assert.deepEqual(b.bills.map((x) => x.due), [room - 100, 0]);
+  ok(await change(b.token, 'said', { amt: room - 100, bill: 1 }));
+  b = await doIt(b.id, 'money', { n: 1, how: 'cash', amt: room - 100 }); assert.deepEqual([b.saidAt, b.saidAmt, b.saidBill], [null, null, null]);
 });
 
 test('a table’s bill on the room, and back', async () => {
@@ -236,6 +247,12 @@ test('spa: nobody is booked twice, lunch is free, the guest chooses', async () =
   assert.match((await change(c.token, 'spa', { item: 'old', day: d, s: 900 })).ERROR, /not offered/);
   assert.match((await change(c.token, 'spa', { item: 'oil', day: d, s: 750 })).ERROR, /just taken/);
   assert.match((await change(c.token, 'spa', { item: 'oil', day: day(9), s: 900 })).ERROR, /choose the day/);
+  // The desk's own list (spaWho) and the database find the same free times and people.
+  const t = ok(await own('stay_team')); const spa = serviceRules({ stay: STAY }).spa;
+  for (const item of spa.items.filter((i) => i.on)) for (const sex of ['f', 'm', null]) {
+    const mine = spaTimes(spa, item.mins).filter((m) => spaWho({ spa, staff: t.staff, serv: t.serv, day: d, today, min: t.min }, m, item.mins, { sex }) !== null);
+    assert.deepEqual((await free(item.id)).filter((q) => q[sex || 'any']).map((q) => q.s), mine, `${item.id} ${sex}`);
+  }
   // The page never decides the price or the person.
   const x = ok(await change(c.token, 'spa', { item: 'oil', day: d, s: 900, price: 1, who: 'Boss' })); assert.equal(x.serv.find((q) => q.s === 900).price, 1800);
   b = await see(b.id); assert.equal(parts(b).serv, 1800); assert.equal(b.serv[0].who, 'Lata');
@@ -316,6 +333,7 @@ test('earned today, part by part, for the owner', async () => {
 test('a lodge: rooms and services, no restaurant, no spa', async () => {
   await cfg({ kind: 'lodge', bf: 120 }); const b = await add({ bf: true });
   assert.deepEqual(Object.keys(parts(b)), ['room'], 'breakfast stands with the room');
+  assert.deepEqual((await rpc('stay_booking', { p_token: b.token })).menu, [], 'no kitchen, no menu');
   assert.match((await change(b.token, 'spa', { item: 'oil', day: day(1), s: 600 })).ERROR, /not offered/);
 });
 

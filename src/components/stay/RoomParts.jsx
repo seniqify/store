@@ -29,6 +29,8 @@ function Days({ b, day, onPick }) {
   if (days.length < 2) return null;
   return <div className="hs-days">{days.map((d) => { const w = dayNear(d, b.today); return <button key={d} type="button" aria-pressed={day === d} aria-label={dayText(d)} onClick={() => onPick(d)}>{w === 'Today' || w === 'Tomorrow' ? w : dayText(d).slice(0, 3)}<strong>{Number(d.slice(8))}</strong></button>; })}</div>;
 }
+/** Late in the evening the page opens on tomorrow, when nothing is left today. */
+const startDay = (b, last) => (b.to > b.today && Number(b.min) >= last ? addDays(b.today, 1) : b.today);
 const Offline = ({ again }) => <p className="hs-note">We could not see the free times. Check your internet. <button type="button" className="hs-link" onClick={again}>Try again</button></p>;
 
 // ── Housekeeping ─────────────────────────────────────────────────────────────
@@ -79,7 +81,7 @@ function MyList({ b, say, busy, only = null, title }) {
 // ── Spa ──────────────────────────────────────────────────────────────────────
 function Spa({ b, spa, token, say, busy, home }) {
   const items = spa.items.filter((x) => x.on);
-  const [id, setId] = useState(items.length === 1 ? items[0].id : ''); const [day, setDay] = useState(b.today);
+  const [id, setId] = useState(items.length === 1 ? items[0].id : ''); const [day, setDay] = useState(() => startDay(b, spa.to - Math.min(...items.map((x) => x.mins))));
   const [sex, setSex] = useState('any'); const [at, setAt] = useState(null); const [got, setGot] = useState(null); const [tries, setTries] = useState(0);
   const key = `${id}|${day}`; const item = items.find((x) => x.id === id);
   const booked = b.serv.length;
@@ -135,8 +137,8 @@ function Activity({ b, a, day, token, say, busy, home }) {
     <article className={`hs-act${a.photo ? '' : ' bare'}`}>
       {a.photo ? <div className="img"><img src={a.photo} alt="" loading="lazy" /></div> : null}
       <div className="in2">
-        <div className="hd"><h3>{a.t}</h3><b>{cost(a.price)}</b></div>
-        {a.about || a.price ? <p>{a.about}{a.about && a.price ? ' ' : ''}{a.price ? 'For one person.' : ''}</p> : <p />}
+        <div className="hd"><h3>{a.t}</h3><b>{cost(a.price)}{a.price ? <small> a person</small> : null}</b></div>
+        <p>{a.about}</p>
         {stop ? <p className="off">Not {low(day, b.today)}{stop.why ? `: ${stop.why.toLowerCase()}` : ''}.</p>
           : !now ? <p className="hs-soft" role="status">Looking…</p> : now.list === null ? <Offline again={() => setTries((x) => x + 1)} />
             : now.list.length ? <div className="hs-times">{now.list.map((x) => <button key={x.s} type="button" disabled={x.left < 1} aria-pressed={at === x.s && x.left > 0} onClick={() => setAt(at === x.s ? null : x.s)}>{tmText(x.s)}<small>{x.left < 1 ? 'Full' : `${x.left} left`}</small></button>)}</div>
@@ -206,7 +208,7 @@ export default function RoomPage({ b, token, more, rules, vars, shop, foodPhoto,
   const [toast, setToast] = useState(''); const [which, setWhich] = useState(false);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 3400); return () => clearTimeout(id); }, [toast]);
   const spa = (more.spa?.items || []).filter((x) => x.on); const acts = (more.act?.items || []).filter((x) => x.on);
-  const [day, setDay] = useState(b.today); const actDay = day >= b.today && day <= (b.to > b.today ? b.to : b.today) ? day : b.today;
+  const [day, setDay] = useState(() => startDay(b, Math.max(0, ...acts.flatMap((x) => x.times)))); const actDay = day >= b.today && day <= (b.to > b.today ? b.to : b.today) ? day : b.today;
   const asked = params.get('part');
   const part = { spa: spa.length, act: acts.length, house: 1, bill: 1 }[asked] ? asked : '';
   const open = (p) => { setParams({ part: p }, { state: { home: true } }); window.scrollTo(0, 0); };
@@ -262,7 +264,7 @@ export default function RoomPage({ b, token, more, rules, vars, shop, foodPhoto,
         <div>
           <button type="button" className="hs-mybill" onClick={() => open('bill')}><span>{b.bill.back > 0 ? 'You get back' : owed > 0 ? 'To pay now' : 'All paid'}<b>{owed > 0 ? formatINR(owed) : <Check size={26} strokeWidth={3} />}</b></span><span className="go">{b.bills.length > 1 ? 'See my bills' : 'See my bill'}<ChevronRight size={20} /></span></button>
           {b.bills.length ? <p className="hs-soft" style={{ marginTop: 10 }}>The desk has made {many(b.bills.length, 'bill')} for you.</p> : b.leaveAt ? <p className="hs-note" style={{ marginTop: 14 }}>The desk is making your final bill. Please bring the key.</p> : null}
-          <div style={{ marginTop: 32 }}><MyList b={b} say={say} busy={busy} title="Your list" /></div>
+          <MyList b={b} say={say} busy={busy} title="Your list" />
           {b.wifi?.name ? <section><h2>Wi-Fi</h2><p>{b.wifi.name}{b.wifi.pass ? <>, password <b className="select-all">{b.wifi.pass}</b></> : null}</p></section> : null}
           <section>{contact}</section>
         </div>

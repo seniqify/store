@@ -112,7 +112,7 @@ function Work({ slug, hash, config, colors, signOut }) {
   const todo = houseBoard(team.house, team.today, role === 'house' ? team.who.name : '');
   const count = { desk: stay.board ? needsYou(stay.board).filter((n) => n.rank < 4).length : 0, house: team.house ? (role === 'house' ? todo.todo.length + todo.doing.length : todo.todo.length) : 0 };
   const bar = tabs.length > 5 ? tabs.slice(0, 4) : tabs; const rest = tabs.slice(bar.length);
-  const Tab = ({ k, className }) => { const [t, Icon] = TAB[k]; return <button type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)} className={className}><Icon size={21} strokeWidth={tab === k ? 2.6 : 2} aria-hidden="true" />{t}{count[k] ? <span className="min-w-[20px] h-5 px-1 rounded-full bg-red-700 text-white text-[12px] font-extrabold grid place-items-center max-lg:absolute max-lg:top-1 max-lg:left-1/2 max-lg:ml-2">{count[k]}</span> : null}</button>; };
+  const Tab = ({ k, className, row }) => { const [t, Icon] = TAB[k]; return <button type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)} className={className}><Icon size={21} strokeWidth={tab === k ? 2.6 : 2} aria-hidden="true" />{t}{count[k] ? <span className={`min-w-[20px] h-5 px-1 rounded-full bg-red-700 text-white text-[12px] font-extrabold grid place-items-center${row ? '' : ' max-lg:absolute max-lg:top-1 max-lg:left-1/2 max-lg:ml-2'}`}>{count[k]}</span> : null}</button>; };
   return (
     <div className="min-h-screen bg-[#f5f6f5] text-gray-900 pb-28 lg:pb-10">
       <header className="sticky top-0 z-20 bg-white border-b border-gray-200">
@@ -133,7 +133,7 @@ function Work({ slug, hash, config, colors, signOut }) {
       </main>
       {tabs.length > 1 ? (
         <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-gray-200" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          {more ? <div className="border-b border-gray-200 p-2 grid grid-cols-2 gap-1">{rest.map((k) => <Tab key={k} k={k} className={`relative min-h-[50px] px-3 rounded-xl inline-flex items-center gap-2.5 text-[14.5px] font-bold ${tab === k ? 'bg-gray-100' : ''}`} />)}</div> : null}
+          {more ? <div className="border-b border-gray-200 p-2 grid grid-cols-2 gap-1">{rest.map((k) => <Tab key={k} k={k} row className={`relative min-h-[50px] px-3 rounded-xl inline-flex items-center gap-2.5 text-[14.5px] font-bold ${tab === k ? 'bg-gray-100' : ''}`} />)}</div> : null}
           <div className="grid" style={{ gridTemplateColumns: `repeat(${bar.length + (rest.length ? 1 : 0)}, minmax(0, 1fr))` }}>
             {bar.map((k) => <Tab key={k} k={k} className={`relative h-16 flex flex-col items-center justify-center gap-0.5 text-[12.5px] ${tab === k ? 'font-extrabold text-gray-900' : 'font-semibold text-gray-600'}`} />)}
             {rest.length ? <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className={`h-16 flex flex-col items-center justify-center gap-0.5 text-[12.5px] ${rest.includes(tab) ? 'font-extrabold text-gray-900' : 'font-semibold text-gray-600'}`}><Menu size={21} aria-hidden="true" />More</button> : null}
