@@ -9,7 +9,7 @@ import { inr, gstHalves, instagramUrl, placeWord } from '../utils/dine';
 import { rupeesInWords } from '../utils/payroll';
 import InstagramGlyph from '../components/dine/InstagramGlyph';
 
-const PAID_BY = { online: 'Paid online', cash: 'Paid in cash', upi: 'Paid by UPI', card: 'Paid by card' };
+const PAID_BY = { online: 'Paid online', cash: 'Paid in cash', upi: 'Paid by UPI', card: 'Paid by card', room: 'On the room bill' };
 const money = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function when(iso) {
@@ -79,7 +79,7 @@ export default function DineBill() {
             <tbody>
               {bill.lines.map((l, i) => (
                 <tr key={i} className="align-top">
-                  <td className="py-0.5 pr-1">{l.name}{l.variant ? ` (${l.variant})` : ''}</td>
+                  <td className="py-0.5 pr-1">{l.name}{l.variant ? ` (${l.variant})` : ''}{l.bar && bill.gstOn ? <span className="text-gray-600">, no GST</span> : null}</td>
                   <td className="py-0.5 text-right">{l.qty}</td>
                   <td className="py-0.5 text-right">{money(l.price)}</td>
                   <td className="py-0.5 text-right">{money(l.price * l.qty)}</td>

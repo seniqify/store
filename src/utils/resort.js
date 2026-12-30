@@ -46,6 +46,12 @@ export function withPhotos(more, config) {
   const add = (part) => (more?.[part] ? { ...more[part], items: more[part].items.map((x) => ({ photo: '', about: '', ...own[part]?.items.find((y) => y.id === x.id), ...x })) } : null);
   return more ? { ...more, spa: add('spa'), act: add('act') } : own;
 }
+/** What the room page has, in words: 'food, spa, activities, housekeeping and your bill'. */
+export function roomPageWords(more, config) {
+  const on = (p) => (more?.[p]?.items || []).some((x) => x.on !== false);
+  const food = more?.kind !== 'lodge' && config?.stay?.food !== false && list(config?.products).some((p) => p?.name && p.inStock !== false);
+  return `${[food && 'food', on('spa') && 'spa', on('act') && 'activities', 'housekeeping'].filter(Boolean).join(', ')} and your bill`;
+}
 /** What is wrong with these settings, in words, or '' when they can be saved. */
 export function serviceProblem(stay) {
   const name = (x) => String(x?.t ?? '').trim(); const lodge = stay.kind === 'lodge';
@@ -63,6 +69,12 @@ export function serviceProblem(stay) {
     const idle = l.find((x) => !list(x.times).length); if (idle) return `When does ${name(idle)} take place? Add a time.`;
   }
   return '';
+}
+/** What is saved: names without spaces around them, whole numbers, times in order. */
+export function cleanServices(draft) {
+  const whole = (v) => Number(String(v ?? '').replace(/\D/g, '')) || 0;
+  const clean = (l) => list(l).map((x) => ({ ...x, t: String(x.t || '').trim(), price: whole(x.price), ...(x.times ? { times: [...x.times].sort((a, b) => a - b) } : {}), ...('seats' in x ? { seats: Math.max(1, whole(x.seats)) } : {}) }));
+  return { ...(draft.house ? { house: clean(draft.house) } : {}), ...(draft.spa ? { spa: { ...draft.spa, items: clean(draft.spa.items) } } : {}), ...(draft.act ? { act: { ...draft.act, items: clean(draft.act.items) } } : {}) };
 }
 /** Half hours of a day, to choose from: [600, '10:00 am'] */
 export const halfHours = (from = 0, to = 1410) => Array.from({ length: Math.floor((to - from) / 30) + 1 }, (_, i) => from + i * 30).map((m) => [m, tmText(m)]);
@@ -220,6 +232,17 @@ export const ROLES = { desk: 'Front desk', house: 'Housekeeping', spa: 'Spa', ac
 export const ROLE_DOES = { desk: 'Rooms, guests, bills', house: 'Cleaning, towels, laundry', spa: 'Treatments and their times', act: 'Seats and names' };
 /** The screens a person opens on their own phone. */
 export const roleTabs = (role, more) => ({ desk: ['desk', 'rooms', 'roomcal', 'guests', 'house', ...(more?.spa ? ['spa'] : []), ...(more?.act ? ['act'] : [])], house: ['house'], spa: ['spa'], act: ['act'] })[role] || [];
+
+/** What this person's phone rings for: { all: a key for every piece of work, waiting: a guest waits and nobody has it }. */
+export function workFor(team) {
+  const { role, name } = team.who || {}; const mine = (w) => !w || w === name;
+  if (role === 'house') {
+    const asks = list(team.house?.asks).filter((a) => !a.done && mine(a.who));
+    return { all: [...asks.map((a) => `a${a.b}${a.k}${a.who || ''}`), ...list(team.house?.jobs).filter((j) => !j.done && mine(j.who)).map((j) => `j${j.id}${j.who || ''}`), ...list(team.house?.rooms).filter((r) => mine(r.who)).map((r) => `c${r.room}${r.at}${r.who || ''}`)], waiting: asks.some((a) => !a.who && !a.go) };
+  }
+  if (role === 'spa' || role === 'act') return { all: list(team.serv).filter((s) => s.k === role && s.st === 'ok' && (role === 'act' || mine(s.who))).map((s) => `s${s.id}`), waiting: false };
+  return { all: [], waiting: false };
+}
 
 // ── WhatsApp, one bill ───────────────────────────────────────────────────────
 export function billText(b, x, { hotel, link }) {

@@ -1,8 +1,9 @@
 // A guest's stay at a hotel: pocketlink.store/stay/<token>. The link is the key
 // (stay_booking / stay_change). Before coming: the booking and what is to pay;
-// once the desk has checked them in: the room page (food, towels, the bill);
-// after leaving: the bill to keep, and the stars. Food is ordered on the menu
-// page of the room itself (pages/TablePage.jsx) and lands on this bill.
+// once the desk has checked them in: the room page (components/stay/RoomParts.jsx:
+// food, spa, activities, housekeeping, the bill); after leaving: the bills to
+// keep, and the stars. Food is ordered on the menu page of the room itself
+// (pages/TablePage.jsx) and lands on this bill. ?bill=2 opens one bill alone.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, MapPin, MessageCircle, Phone, Printer, Star } from 'lucide-react';
@@ -11,12 +12,15 @@ import { loadBusiness } from '../utils/BusinessLoader';
 import { checkBookingPaid, payBooking } from '../utils/bookingService';
 import { stayBooking, stayChange } from '../utils/stayService';
 import { waTo } from '../utils/booking';
-import { ASKS, ETAS, clock, dayNear, dayText, firstName, hotelAddress, hotelMap, many, nightsBetween, outText, people, roomsText, stayRules, stayUpi, stayVars, typeOf } from '../utils/stay';
+import { ETAS, clock, dayNear, dayText, firstName, hotelAddress, hotelMap, many, nightsBetween, outText, people, roomsText, stayRules, stayUpi, stayVars, typeOf } from '../utils/stay';
+import { roomPageWords, withPhotos } from '../utils/resort';
 import { BillLines, GuestSheet, Picks, RoomKey } from '../components/stay/GuestParts';
+import RoomPage, { Bills } from '../components/stay/RoomParts';
 import { TOKEN, keepStay, useStayFonts } from '../components/stay/guestKit';
 import '../components/stay/guest.css';
 
 const LEAVE = ['Now', 'In an hour', 'Tomorrow morning'];
+const whole = (b) => (b ? { ...b, bills: b.bills || [], left: b.left || [], serv: b.serv || [], stops: b.stops || [], menu: b.menu || [] } : null);
 
 export default function StayPage() {
   const { token = '' } = useParams();
@@ -28,14 +32,13 @@ export default function StayPage() {
   const [busy, setBusy] = useState('');
   const [fresh, setFresh] = useState(params.get('new') === '1');   // the "it is yours" screen
   const [sheet, setSheet] = useState('');             // 'cancel' | 'leave'
-  const [other, setOther] = useState('');
   const [why, setWhy] = useState('');
   const [stars, setStars] = useState(0);
   const [words, setWords] = useState('');
   const asked = useRef(false);
   useStayFonts();
 
-  const load = useCallback(() => stayBooking(token).then((x) => { setB(x || null); setOffline(false); return x; }, () => { setOffline(true); return null; }), [token]);
+  const load = useCallback(() => stayBooking(token).then((x) => { setB(whole(x)); setOffline(false); return x; }, () => { setOffline(true); return null; }), [token]);
   useEffect(() => { if (TOKEN.test(token)) load(); }, [token, load]);
   const slug = b?.shop?.slug;
   useEffect(() => {
@@ -60,11 +63,12 @@ export default function StayPage() {
 
   const act = useCallback(async (key, fn) => {
     setBusy(key); setError('');
-    try { const x = await fn(); if (x?.no) setB(x); return x || true; } catch (e) { setError(e.message); load(); return null; } finally { setBusy(''); }
+    try { const x = whole(await fn()); if (x?.no) setB(x); return x || true; } catch (e) { setError(e.message); load(); return null; } finally { setBusy(''); }
   }, [load]);
   const say = (action, p) => act(action, () => stayChange(token, action, p));
 
   const vars = useMemo(() => stayVars(config), [config]);
+  const has = b?.more; const more = useMemo(() => withPhotos(has, config), [has, config]);
   const color = vars['--act'];
   const pay = useCallback(async () => {
     const was = b.st;
@@ -131,7 +135,6 @@ export default function StayPage() {
   const head = {
     unpaid: [`Pay to keep ${what.toLowerCase()}`, `We keep it for you until ${clock(b.hold)}`],
     booked: [`${what} ${is} kept for you`, `${dayNear(b.from, b.today)} to ${dayText(b.to)}, ${many(n, 'night')}, ${people(b.guests)}`],
-    in: [what, b.to <= b.today ? `You leave today, ${outText(rules)}` : `You stay till ${dayText(b.to)}, ${outText(rules)}`],
     out: [`Thank you, ${firstName(b.name)}`, `${what}, ${dayText(b.from)} to ${dayText(b.to)}`],
     cancelled: [b.by === 'time' ? 'This room was not kept' : 'Booking cancelled', b.by === 'time' ? 'It was not paid in time. Please choose your room again.' : `${what}, ${dayText(b.from)} to ${dayText(b.to)}`],
   }[b.st];
@@ -148,65 +151,75 @@ export default function StayPage() {
 
   const contact = <><a className="hs-btn line" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={19} />Message the hotel</a></>;
   const openFood = () => { try { localStorage.setItem('pl_dine_guest', JSON.stringify({ name: b.name, phone: b.phone })); } catch { /* private mode */ } };
-  const waiting = (b.asks || []).filter((a) => !a.done); const isAsked = (t) => waiting.find((a) => a.t === t);
-  const toggleAsk = (t) => { const a = isAsked(t); return say(a ? 'unask' : 'ask', a ? { k: a.k } : { t }); };
+  const call = <a className="hs-round" href={tel} aria-label="Call the hotel"><Phone size={20} /></a>;
+  const paper = { name: shop.name, address: place, gst: config?.gst || b.gstin };
+  const papers = { b, shop: paper, online: shop.online, upi: shop.upi, onPay: pay, onSaid: (p) => say('said', p), busy };
+  const leaving = sheet === 'leave' ? (
+    <GuestSheet label="Leaving" vars={vars} onClose={() => setSheet('')} foot={<button type="button" className="hs-btn line" onClick={() => setSheet('')}>Not yet</button>}>
+      <h2>When do you leave?</h2><p>The desk makes your bill ready, so you do not wait.</p>
+      <Picks list={LEAVE} on={() => false} disabled={busy === 'leave'} onPick={async (t) => { if (await say('leave', { t: t.toLowerCase() })) setSheet(''); }} />
+    </GuestSheet>
+  ) : null;
+
+  // One bill alone: the link the desk sends for it.
+  const only = Number(params.get('bill'));
+  if (only && b.bills.some((x) => x.no === only)) {
+    return (
+      <div className="hs hs-my" style={vars}>
+        <header className="hs-wrap hs-dots thin hs-noprint"><nav><button type="button" onClick={() => setParams({}, { replace: true })}><ChevronLeft size={22} />My stay</button>{call}</nav><h1>{b.bills.length > 1 ? `Bill ${only}` : 'My bill'}</h1><p>{shop.name}</p></header>
+        <div className="hs-wrap"><div className="hs-part">{error ? <p className="hs-problem" role="alert">{error}</p> : null}<Bills {...papers} only={only} /></div></div>
+      </div>
+    );
+  }
+  if (b.st === 'in') {
+    const dish = (config?.products || []).find((p) => p?.image && p.inStock !== false && !p.bar)?.image;
+    return (
+      <>
+        <RoomPage b={b} token={token} more={more} rules={rules} vars={vars} shop={paper} foodPhoto={dish} openFood={openFood} foodLink={(m) => `/${shop.slug}/t/${encodeURIComponent(m.label)}-${m.code}?stay=${token}`}
+          say={say} busy={busy} error={error} payCard={payCard} onPay={pay} onLeave={() => setSheet('leave')} contact={contact} tel={call} call={{ online: shop.online, upi: shop.upi, slug: shop.slug }} />
+        {leaving}
+      </>
+    );
+  }
 
   return (
     <div className="hs hs-my" style={vars}>
-      <header className="hs-wrap hs-dots">
-        <nav><a href={again}><ChevronLeft size={22} />{shop.name}</a><a className="hs-round" href={tel} aria-label="Call the hotel"><Phone size={20} /></a></nav>
+      <header className={`hs-wrap hs-dots${b.bills.length ? ' hs-noprint' : ''}`}>
+        <nav><a href={again}><ChevronLeft size={22} />{shop.name}</a>{call}</nav>
         <div className="top">{known && b.st !== 'cancelled' ? <RoomKey room={b.rooms[0]} /> : null}<div><h1>{head[0]}</h1><p>{head[1]}</p></div></div>
       </header>
       <div className="hs-wrap cols">
         <div>
           {error ? <p className="hs-problem" role="alert">{error}</p> : null}
           {b.st === 'unpaid' ? payCard : null}
-          {b.st === 'in' && b.menu.length ? (
-            <section className="hs-noprint" style={{ marginBottom: 40 }}>
-              {b.menu.map((m) => <a key={m.code} className="hs-order" onClick={openFood} href={`/${shop.slug}/t/${encodeURIComponent(m.label)}-${m.code}?stay=${token}`}><span>{b.menu.length > 1 ? `Order food to room ${m.room}` : 'Order food to your room'}<small>It goes on your room bill</small></span><ArrowRight size={26} /></a>)}
-            </section>
-          ) : null}
           {b.st === 'cancelled' ? (
             <section>
               {bill.paid > 0 ? <><h2>Your money</h2><BillLines bill={bill} />{bill.back > 0 ? <p className="hs-note" style={{ marginTop: 14 }}>The hotel gives you back {formatINR(bill.back)}. Ask them on WhatsApp if it takes long.</p> : null}</> : b.why && b.by !== 'time' ? <p className="hs-note">Reason: {b.why}</p> : null}
               <div className="row"><a className="hs-btn" href={again}>See rooms again</a>{contact}</div>
             </section>
+          ) : b.st === 'out' && b.bills.length ? (
+            <section><h2 className="hs-noprint">{b.bills.length > 1 ? 'Your bills' : 'Your bill'}{bill.due > 0 ? '' : ', paid'}</h2><Bills {...papers} /></section>
           ) : (
             <section>
-              <h2>{b.st === 'out' ? (bill.due > 0 ? 'Your bill' : 'Your bill, paid') : b.st === 'in' ? 'My bill' : 'Your booking'}</h2>
+              <h2>{b.st === 'out' ? (bill.due > 0 ? 'Your bill' : 'Your bill, paid') : 'Your booking'}</h2>
               <BillLines bill={bill} tax={b.gstRate > 0} hideRooms={known ? '' : 'Room'} />
               {bill.gst > 0 ? <p className="hs-soft" style={{ marginTop: 6 }}>GST in this bill: {formatINR(bill.gst)}</p> : null}
               <div className="hs-print"><p>{shop.name}{place ? `, ${place}` : ''}</p>{config?.gst ? <p>GST number {config.gst}</p> : null}<p>Booking {b.no}, {b.name}, {b.phone}. {dayText(b.from)} to {dayText(b.to)}, {people(b.guests)}.</p></div>
               {b.st === 'out' ? <div className="row hs-noprint"><button type="button" className="hs-btn line" onClick={() => window.print()}><Printer size={19} />Print or save the bill</button></div> : null}
             </section>
           )}
-          {b.st === 'booked' || b.st === 'in' || b.st === 'out' ? <div style={{ marginTop: 24 }}>{b.st === 'in' && b.to > b.today && !b.leaveAt ? null : payCard}</div> : null}
-          {b.st === 'in' ? <section className="hs-noprint" style={{ marginTop: 24 }}>{b.leaveAt ? <p className="hs-note">The desk is making your final bill. Please bring the key.</p> : <button type="button" className="hs-btn line" onClick={() => setSheet('leave')}>I am leaving, make my bill</button>}</section> : null}
+          {b.st === 'booked' || (b.st === 'out' && !b.bills.length) ? <div style={{ marginTop: 24 }}>{payCard}</div> : null}
         </div>
 
         <div className="hs-noprint">
           {b.st === 'booked' ? (
             <>
               <section><h2>When you come</h2>
-                <p className="hs-note">{rules.out24 ? 'Come at any time' : `Come after ${rules.inAt}`} with an ID for every adult. When the desk checks you in, this page becomes your room page: food, towels and your bill.</p>
+                <p className="hs-note">{rules.out24 ? 'Come at any time' : `Come after ${rules.inAt}`} with an ID for every adult. When the desk checks you in, this page becomes your room page: {roomPageWords(more, config)}.</p>
                 {place ? <p style={{ marginTop: 14 }}>{place}</p> : null}
                 <div className="row">{map ? <a className="hs-btn" href={map} target="_blank" rel="noopener noreferrer"><MapPin size={19} />Show me the way</a> : null}{contact}</div>
               </section>
               <section><h2>When will you reach?</h2><Picks list={ETAS} on={(t) => b.eta === t} disabled={busy === 'eta'} onPick={(t) => say('eta', { eta: t })} /></section>
-            </>
-          ) : null}
-          {b.st === 'in' ? (
-            <>
-              <section><h2>Need something?</h2>
-                <Picks list={[...ASKS, ...waiting.map((a) => a.t).filter((t) => !ASKS.includes(t))]} on={isAsked} disabled={busy === 'ask' || busy === 'unask'} onPick={toggleAsk} />
-                <form style={{ display: 'flex', gap: 8, marginTop: 10 }} onSubmit={async (e) => { e.preventDefault(); if (other.trim().length > 1 && await say('ask', { t: other.trim() })) setOther(''); }}>
-                  <label className="hs-field" style={{ flex: 1, margin: 0 }}><input value={other} onChange={(e) => setOther(e.target.value)} placeholder="Something else" aria-label="Something else" maxLength={80} /></label>
-                  <button type="submit" className="hs-btn" disabled={other.trim().length < 2 || busy === 'ask'}>Ask</button>
-                </form>
-                {waiting.length ? <p className="hs-soft" style={{ marginTop: 10 }}>The desk has it. Tap once more to take it back.</p> : null}
-              </section>
-              {b.wifi?.name ? <section><h2>Wi-Fi</h2><p>{b.wifi.name}{b.wifi.pass ? <>, password <b className="select-all">{b.wifi.pass}</b></> : null}</p></section> : null}
-              <section>{contact}</section>
             </>
           ) : null}
           {b.st === 'out' ? (
@@ -230,12 +243,6 @@ export default function StayPage() {
           <h2>Cancel your booking?</h2>
           <p>{bill.paid <= 0 ? 'You have paid nothing, so there is nothing to give back.' : b.keep > 0 ? `It is late, so the hotel keeps ${formatINR(b.keep)}. You get back ${formatINR(bill.paid - b.keep)}.` : `You get back ${formatINR(bill.paid)}, all you have paid.`}</p>
           <Picks list={['My plan changed', 'Found another place', 'Wrong days', 'Other']} on={(t) => why === t} onPick={(t) => setWhy(why === t ? '' : t)} />
-        </GuestSheet>
-      ) : null}
-      {sheet === 'leave' ? (
-        <GuestSheet label="Leaving" vars={vars} onClose={() => setSheet('')} foot={<button type="button" className="hs-btn line" onClick={() => setSheet('')}>Not yet</button>}>
-          <h2>When do you leave?</h2><p>The desk makes your bill ready, so you do not wait.</p>
-          <Picks list={LEAVE} on={() => false} disabled={busy === 'leave'} onPick={async (t) => { if (await say('leave', { t: t.toLowerCase() })) setSheet(''); }} />
         </GuestSheet>
       ) : null}
     </div>

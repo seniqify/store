@@ -683,7 +683,8 @@ as $fn$
     select coalesce(jsonb_agg(jsonb_build_object('sid', q.id, 'room', q.room, 'at', q.opened_at, 'amt', (z.tot ->> 'total')::numeric, 'gst', (z.tot ->> 'gst')::numeric,
              'rate', z.tot -> 'gstRate', 'sub', z.tot -> 'subtotal', 'bar', coalesce(z.tot -> 'bar', '0'::jsonb), 'tip', z.tot -> 'tip', 'table', q.tbl,
              'items', (select coalesce(string_agg((i.value ->> 'name') || ' x ' || (i.value ->> 'qty'), ', ' order by i.ordinality), '') from jsonb_array_elements(z.items) with ordinality i),
-             'lines', z.items, 'wait', (select count(*) from public.dine_rounds w where w.session_id = q.id and w.status = 'held')) order by q.opened_at), '[]'::jsonb)
+             'lines', z.items, 'wait', (select count(*) from public.dine_rounds w where w.session_id = q.id and w.status = 'held'),
+             'cook', (select count(*) from public.dine_rounds w where w.session_id = q.id and w.status in ('new', 'cooking', 'ready'))) order by q.opened_at), '[]'::jsonb)
       from (select s.id, s.opened_at, r.room, null::text as tbl
               from unnest(b.rooms) r(room)
               join public.dine_sessions s on s.table_id = public.stay_table(b.store_slug, r.room) and s.status = 'open' and s.stay_id is null
@@ -897,7 +898,7 @@ begin
   v_lines := v_lines || v_serv;
   v_food := public.stay_food(b);
   select coalesce(sum((x.value ->> 'amt')::numeric), 0) into v_eat from jsonb_array_elements(v_food) x;
-  select v_lines || coalesce(jsonb_agg(jsonb_build_object('k', 'food', 't', x.value -> 'items', 'r', x.value -> 'room', 'table', x.value -> 'table', 'at', x.value -> 'at', 'wait', x.value -> 'wait', 'amt', x.value -> 'amt') order by x.ordinality), '[]'::jsonb)
+  select v_lines || coalesce(jsonb_agg(jsonb_build_object('k', 'food', 't', x.value -> 'items', 'r', x.value -> 'room', 'table', x.value -> 'table', 'cook', x.value -> 'cook', 'at', x.value -> 'at', 'wait', x.value -> 'wait', 'amt', x.value -> 'amt') order by x.ordinality), '[]'::jsonb)
     into v_lines from jsonb_array_elements(v_food) with ordinality x;
   v_total := v_room + v_s + v_eat;
   return jsonb_build_object('lines', v_lines, 'total', v_total, 'paid', v_paid, 'due', greatest(0, v_total - v_paid), 'back', greatest(0, v_paid - v_total),

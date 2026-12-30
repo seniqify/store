@@ -39,7 +39,7 @@ function BillCard({ b, x, from }) {
         </div>
       ) : (
         <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[14.5px] font-bold text-emerald-800"><Check size={17} strokeWidth={3} aria-hidden="true" />Paid{mine.length ? `, ${[...new Set(mine.map((p) => PAID_BY[p.how] || p.how))].join(' and ')}` : ''}
-          {last ? <button type="button" disabled={Boolean(busy)} onClick={() => go('off', 'unmoney', { i: last.i }, 'That payment is taken off.')} className="min-h-[36px] px-1 text-[13.5px] font-semibold text-gray-600 underline underline-offset-2">Not right? Take it off</button> : null}</p>
+          {last && b.st === 'in' ? <button type="button" disabled={Boolean(busy)} onClick={() => go('off', 'unmoney', { i: last.i }, 'That payment is taken off.')} className="min-h-[36px] px-1 text-[13.5px] font-semibold text-gray-600 underline underline-offset-2">Not right? Take it off</button> : null}</p>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Btn kind="line" onClick={() => openSheet({ k: 'paper', id: b.id, no: x.no, from })}>See the bill</Btn>
@@ -101,7 +101,7 @@ export function CheckOutSheet({ b, at }) {
     <Sheet title={!here ? `Bills of ${firstName(b.name)}` : making && bills.length ? 'Generate another bill' : `Check out ${firstName(b.name)}`} vars={vars} onClose={shut} foot={foot}>
       {making && bills.length ? <button type="button" onClick={() => setAnother(false)} className="-mt-2 mb-3 min-h-[40px] text-[14px] font-bold text-[var(--tx)]">Back to the bills</button> : !here || at?.from === 'bk' ? <Back onClick={() => show(b.id)} /> : null}
       <p className="text-[15px]"><b>{roomsText(b.rooms)}</b>, {here ? 'here since' : 'was here from'} {dayText(b.from)}{here ? '' : ` to ${dayText(b.to)}`}.{b.leaveT && here ? ` Wants to leave ${b.leaveT}.` : ''}</p>
-      {wait ? <div className="mt-3 space-y-2"><Note warn>A food order from this room waits for your OK. Accept or cancel it first, then make the bill.</Note>{can('tables') ? <Btn size="sm" kind="line" onClick={() => { shut(); go('tables'); }}>Open the kitchen</Btn> : null}</div> : null}
+      {wait ? <div className="mt-3 space-y-2"><Note warn>A food order from this room waits {can('tables') ? 'for your OK. Accept or cancel it first, then make the bill.' : 'for the OK of the waiter or the owner. After that you can make the food bill.'}</Note>{can('tables') ? <Btn size="sm" kind="line" onClick={() => { shut(); go('tables'); }}>Open the kitchen</Btn> : null}</div> : null}
       {soon.length ? <div className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-[14.5px] text-amber-950"><p>Booked, but not over yet. Cancel it if they are not staying for it.</p><ul className="mt-1.5 space-y-1">{soon.map((s) => <li key={s.id} className="flex items-center gap-3"><b className="flex-1">{servWords(s, today)}</b><Btn size="sm" kind="line" onClick={() => teamDo(`${s.k}.no`, { id: s.id, why: 'Checked out before' }, `${s.t} is cancelled and off the bill.`)}>Cancel it</Btn></li>)}</ul></div> : null}
 
       {making ? (

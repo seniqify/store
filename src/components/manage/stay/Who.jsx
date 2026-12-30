@@ -4,9 +4,6 @@ import { firstName } from '../../../utils/stay';
 import { useDesk } from './ctx';
 import { Pills } from './pieces';
 
-/** What the database needs from { b, name, phone }, or null while it is not complete. */
-export const whoArgs = (v) => (v.b && v.b !== 'new' ? { b: v.b } : v.b === 'new' && v.name.trim().length > 1 && (!v.phone || /^[6-9]\d{9}$/.test(v.phone)) ? { name: v.name.trim(), phone: v.phone } : null);
-
 export function Who({ value, set }) {
   const { team } = useDesk();
   return (

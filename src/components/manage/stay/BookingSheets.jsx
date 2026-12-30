@@ -1,10 +1,12 @@
-// Everything about one booking: the card itself, check in, check out, money, the
-// bill, the dates, another room, the details, cancelling.
+// Everything about one booking: the card itself, check in, money, the bill, the
+// dates, another room, the details, cancelling. Check out is in BillSheets.jsx.
 import { useState } from 'react';
-import { Ban, BedDouble, CalendarDays, IndianRupee, LogIn, LogOut, MessageCircle, Pencil, Phone, Plus, Undo2 } from 'lucide-react';
+import { Ban, BedDouble, CalendarDays, CalendarPlus, Check, IndianRupee, LogIn, LogOut, MessageCircle, Pencil, Phone, Plus, ReceiptText, Undo2 } from 'lucide-react';
 import { formatINR } from '../../../utils/currency';
-import { SOURCES, addDays, clock, cutBill, dayNear, dayText, firstName, freeRooms, inRoom, isFree, isLive, isSite, keyProblem, many, nightPrice, nightsBetween, people, roomState, roomsText, takenOf, when } from '../../../utils/stay';
+import { SOURCES, addDays, clock, dayNear, dayText, firstName, freeRooms, inRoom, isFree, isLive, isSite, keyProblem, many, nightPrice, nightsBetween, people, roomState, roomsText, takenOf, when } from '../../../utils/stay';
+import { PART, askState, partNames, servWords } from '../../../utils/resort';
 import { Btn, Field, Pill, Sheet } from '../../booking/parts';
+import { Said } from './BillSheets';
 import { num, useDesk } from './ctx';
 import { Back, Bill, DateIn, IdBox, Note, Pills, Rs, StChip, Stepper, Sub, Tick, Ways } from './pieces';
 
@@ -17,8 +19,10 @@ function useGo(b) {
 }
 
 export function BookingSheet({ b }) {
-  const { vars, shut, openSheet, wa, today, act } = useDesk();
+  const { vars, shut, openSheet, wa, today, act, more, can, go } = useDesk();
   const live = b.st === 'booked' || b.st === 'in'; const asks = (b.asks || []).filter((a) => !a.done);
+  const bills = b.bills || []; const serv = (b.serv || []).filter((s) => s.st === 'ok'); const here = b.st === 'in';
+  const cook = here ? b.bill.lines.filter((l) => l.k === 'food' && l.cook > 0) : [];
   const to = (k, more) => () => openSheet({ k, id: b.id, ...more });
   const facts = [
     ['Stay', `${dayText(b.from)} to ${dayText(b.to)}, ${many(nightsBetween(b.from, b.to), 'night')}`], ['People', `${b.guests}${b.others ? `: ${b.others}` : ''}`],
@@ -27,34 +31,51 @@ export function BookingSheet({ b }) {
     b.note && ['Note', b.note], b.why && ['Why cancelled', b.why], b.stars && ['Stars', `${b.stars} of 5`],
   ].filter(Boolean);
   const msg = { booked: ['booked', 'Send the booking'], in: ['room', 'Send the room page'], out: ['bill', 'Send the bill'], cancelled: ['cancelled', 'Tell them'] }[b.st];
-  const foot = b.st === 'in' ? <Btn size="lg" icon={LogOut} className="flex-1" onClick={to('out')}>Check out</Btn>
+  const foot = here ? <Btn size="lg" icon={LogOut} className="flex-1" onClick={to('out', { from: 'bk' })}>Check out</Btn>
     : b.st === 'booked' && b.from <= today ? <Btn size="lg" icon={LogIn} className="flex-1" onClick={to('in')}>Check in</Btn>
       : b.bill.back > 0 ? <Btn size="lg" className="flex-1" onClick={to('money', { back: true })}>Give back {formatINR(b.bill.back)}</Btn>
+        : b.st === 'out' && bills.length ? <Btn size="lg" className="flex-1" onClick={to('out', { from: 'bk' })}>{b.bill.due > 0 ? `Take ${formatINR(b.bill.due)}` : bills.length > 1 ? 'See the bills' : 'See the bill'}</Btn>
         : b.st === 'out' && b.bill.due > 0 ? <Btn size="lg" className="flex-1" onClick={to('money')}>Take {formatINR(b.bill.due)}</Btn> : null;
   return (
     <Sheet title={b.name} vars={vars} onClose={shut} foot={foot}>
       <div className="flex flex-wrap items-center gap-2"><b className="text-[15.5px]">{what(b)}</b><StChip st={b.st} /><span className="text-[13.5px] text-gray-600">Booking {b.no}</span></div>
       {b.phone ? <div className="mt-3 flex flex-wrap gap-2"><Btn size="sm" kind="line" icon={Phone} href={`tel:+91${b.phone}`}>{b.phone}</Btn>{msg ? <Btn size="sm" kind="line" icon={MessageCircle} href={wa(b, msg[0])}>{msg[1]}</Btn> : null}{live && b.bill.due > 0 ? <Btn size="sm" kind="line" icon={MessageCircle} href={wa(b, 'pay')}>Ask to pay</Btn> : null}</div> : null}
-      {b.saidAt ? <div className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-[14.5px]"><p>{firstName(b.name)} says <b>{formatINR(b.saidAmt)}</b> is paid by UPI. Check your UPI app.</p><div className="mt-2.5 flex gap-2"><Btn size="sm" onClick={() => act(b.id, 'got', {}, 'Written on the bill.')}>It came</Btn><Btn size="sm" kind="line" onClick={() => act(b.id, 'notgot', {}, 'The guest sees that it is still to pay.')}>Not yet</Btn></div></div> : null}
+      {b.saidAt ? <Said b={b} /> : null}
       {b.st === 'booked' && b.advDue > 0 && b.bill.paid <= 0 && !b.saidAt ? <div className="mt-3"><Note warn>The first part of {formatINR(b.advDue)} is not paid yet.</Note></div> : null}
-      {asks.length ? <ul className="mt-3 space-y-2">{asks.map((a) => <li key={a.k} className="rounded-xl bg-amber-50 pl-4 pr-2 py-2 flex items-center gap-3"><span className="flex-1 text-[14.5px]"><b>{a.t}</b><span className="block text-[13px]">Asked at {clock(a.at)}</span></span><Btn size="sm" onClick={() => act(b.id, 'askdone', { k: a.k }, 'Done. The guest sees it on their page.')}>Done</Btn></li>)}</ul> : null}
+      {asks.length || serv.length || cook.length ? (
+        <>
+          <Sub>Going on now</Sub>
+          <ul className="space-y-2">
+            {cook.map((l, i) => <Now key={`f${i}`} t={`Food${l.table ? ` at table ${l.table}` : ''}: ${l.t}`} sub="The kitchen is on it">{can('tables') ? <Btn size="sm" kind="line" onClick={() => { shut(); go('tables'); }}>Kitchen</Btn> : null}</Now>)}
+            {asks.map((a) => <Now key={a.k} warn={!a.who && !a.go} t={a.t} sub={`${askState(a)[0]}, ${clock(a.at)}${a.amt ? `. ${formatINR(a.amt)} on the bill` : ''}`}><Btn size="sm" onClick={() => act(b.id, 'askdone', { k: a.k }, 'Done. The guest sees it on their page.')}>Done</Btn></Now>)}
+            {serv.map((s) => <Now key={s.id} t={s.t} sub={`${servWords(s, today).slice(s.t.length + 2)}${s.price ? `, ${formatINR(s.price * s.n)}` : ''}`}><Btn size="sm" kind="line" onClick={() => openSheet({ k: 'serv', sid: s.id })}>Open</Btn></Now>)}
+          </ul>
+        </>
+      ) : null}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">{facts.map(([t, d]) => <div key={t} className={String(d).length > 34 ? 'col-span-2' : ''}><dt className="text-[13px] text-gray-600">{t}</dt><dd className="text-[14.5px] font-semibold break-words">{d}</dd></div>)}</dl>
-      <Sub>Bill</Sub>
+      {bills.length ? <><Sub>{bills.length > 1 ? 'Bills' : 'Bill'}</Sub><ul className="space-y-2">{bills.map((x) => <li key={x.no}><button type="button" onClick={to('paper', { no: x.no })} className="w-full rounded-xl border border-gray-200 px-4 py-2.5 flex items-center gap-3 text-left hover:bg-gray-50"><span className="flex-1 text-[14.5px]"><b>Bill {x.no}</b><span className="block text-[13.5px] text-gray-600">{partNames(x)}{x.gst ? `, ${x.name}` : ''}</span></span><span className="text-right text-[14.5px] font-bold tabular-nums">{formatINR(x.total)}<span className={`flex items-center justify-end gap-1 text-[13px] ${x.due > 0 ? 'text-amber-800' : 'text-emerald-800'}`}>{x.due > 0 ? `${formatINR(x.due)} to pay` : x.due < 0 ? `Give back ${formatINR(-x.due)}` : <><Check size={13} strokeWidth={3} aria-hidden="true" />Paid</>}</span></span></button></li>)}</ul></> : null}
+      <Sub>{bills.length ? 'Everything of this stay' : 'Bill'}</Sub>
       <Bill bill={b.bill} pays={b.pays} onLine={live ? (l) => act(b.id, 'uncharge', { id: l.id }, `${l.t} is off the bill.`) : undefined} onPay={live ? (i) => act(b.id, 'unmoney', { i }, 'That payment is taken off.') : undefined} />
       {live ? (
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Btn kind="line" icon={IndianRupee} onClick={to('money')}>Take money</Btn>
           <Btn kind="line" icon={Plus} onClick={to('charge')}>Add to the bill</Btn>
+          {here ? <Btn kind="line" icon={ReceiptText} onClick={to('out', { from: 'bk' })}>Make a bill</Btn> : null}
+          {here && more.spa && can('spa') ? <Btn kind="line" icon={CalendarPlus} onClick={() => openSheet({ k: 'spanew', b: b.id })}>Book the spa</Btn> : null}
+          {here && more.act && can('act') ? <Btn kind="line" icon={CalendarPlus} onClick={() => openSheet({ k: 'actnew', b: b.id })}>Book an activity</Btn> : null}
           <Btn kind="line" icon={CalendarDays} onClick={to('dates')}>{b.st === 'in' ? 'More nights' : 'Change dates'}</Btn>
           <Btn kind="line" icon={BedDouble} onClick={to('move')}>Change room</Btn>
           <Btn kind="line" icon={Pencil} onClick={to('edit')}>{b.kyc || b.st !== 'in' ? 'Change details' : 'Write the ID'}</Btn>
-          {b.st === 'booked' ? <Btn kind="red" icon={Ban} onClick={to('cancel')}>Cancel booking</Btn> : b.bill.food ? null : <Btn kind="line" icon={Undo2} onClick={() => act(b.id, 'notin', {}, 'Check-in taken back. The booking waits again.')}>Not here yet</Btn>}
+          {b.st === 'booked' ? <Btn kind="red" icon={Ban} onClick={to('cancel')}>Cancel booking</Btn> : b.bill.food || bills.length || b.serv?.length ? null : <Btn kind="line" icon={Undo2} onClick={() => act(b.id, 'notin', {}, 'Check-in taken back. The booking waits again.')}>Not here yet</Btn>}
         </div>
       ) : null}
       {b.log?.length ? <details className="mt-4"><summary className="min-h-[44px] flex items-center text-[14px] font-bold text-gray-700 cursor-pointer">What happened</summary><ul className="space-y-1.5 text-[13.5px] text-gray-700">{[...b.log].reverse().map((l, i) => <li key={i}>{when(l.at)}: {l.what}{l.who && l.who !== 'Hotel' ? ` (${l.who.toLowerCase()})` : ''}</li>)}</ul></details> : null}
     </Sheet>
   );
 }
+
+/** One thing that is being done for this guest. */
+const Now = ({ t, sub, warn = false, children }) => <li className={`rounded-xl pl-4 pr-2 py-2 flex items-center gap-3 ${warn ? 'bg-amber-50' : 'bg-gray-50'}`}><span className="flex-1 text-[14.5px]"><b>{t}</b><span className="block text-[13.5px]">{sub}</span></span>{children}</li>;
 
 export function CheckInSheet({ b }) {
   const { vars, shut, board, openSheet, stay, run, show, say } = useDesk();
@@ -102,36 +123,6 @@ export function CheckInSheet({ b }) {
   );
 }
 
-export function CheckOutSheet({ b }) {
-  const { vars, shut, today, openSheet, stay, run, go } = useDesk();
-  const cut = cutBill(b, today);
-  const [some, setSome] = useState(true);              // leaving early: pay only the nights they stayed
-  const [how, setHow] = useState('cash');
-  const [busy, setBusy] = useState(false);
-  const bill = cut && some ? cut : b.bill;
-  const wait = b.bill.lines.some((l) => l.k === 'food' && l.wait > 0);
-  async function leave() {
-    setBusy(true);
-    const later = how === 'later';
-    const x = await run(() => stay.set(b.id, 'out', { ...(cut && some ? { bill: 'stayed' } : {}), ...(later ? (bill.due > 0 ? { later: true } : {}) : { how }), ...(bill.due > 0 && !later ? { amt: bill.due } : {}) }));
-    setBusy(false);
-    if (x) openSheet({ k: 'done', id: b.id, what: 'out' }); else stay.reload();
-  }
-  const word = how === 'later' ? 'Check out, money comes later' : bill.due > 0 ? `Got ${formatINR(bill.due)}, check out` : bill.back > 0 ? `Gave back ${formatINR(bill.back)}, check out` : 'Check out';
-  return (
-    <Sheet title={`Check out ${firstName(b.name)}`} vars={vars} onClose={shut} foot={wait ? <Btn size="lg" className="flex-1" onClick={() => { shut(); go('tables'); }}>Open the kitchen</Btn> : <Btn size="lg" className="flex-1" busy={busy} onClick={leave}>{word}</Btn>}>
-      <p className="text-[15px]"><b>{what(b)}</b>, here since {dayText(b.from)}.{b.leaveT ? ` Wants to leave ${b.leaveT}.` : ''}</p>
-      {wait ? <div className="mt-3"><Note warn>A food order from this room waits for your OK. Accept or cancel it first, then make the bill.</Note></div> : null}
-      {cut ? <><Sub>{firstName(b.name)} booked till {dayText(b.to)}</Sub><Pills list={[[true, `Bill ${many(cut.n, 'night')}`], [false, `Bill all ${many(nightsBetween(b.from, b.to), 'night')}`]]} value={some} onPick={setSome} /></> : null}
-      <Sub>Bill</Sub>
-      <Bill bill={bill} pays={b.pays} />
-      <button type="button" onClick={() => openSheet({ k: 'charge', id: b.id, out: true })} className="mt-1 min-h-[44px] text-[14.5px] font-bold text-[var(--tx)]">Add something, or give a discount</button>
-      {bill.due > 0 ? <><Sub>How do they pay {formatINR(bill.due)}?</Sub><Pills list={[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['later', 'Later']]} value={how} onPick={setHow} />{how === 'later' ? <p className="mt-2 text-[14px] text-gray-700">It stays on your Needs you list till the money comes.</p> : null}</>
-        : bill.back > 0 ? <><Sub>How do you give back {formatINR(bill.back)}?</Sub><Pills list={[['cash', 'Cash'], ['upi', 'UPI'], ['later', 'Later']]} value={how} onPick={setHow} /></> : null}
-    </Sheet>
-  );
-}
-
 /** Money that came online goes back the same way. */
 const Online = ({ b }) => (b.pays.some((p) => p.how === 'online') ? <div className="mt-3"><Note>They paid online. Send it back in your Razorpay account (Transactions, then Refund), and write it here too.</Note></div> : null);
 
@@ -155,20 +146,24 @@ export function MoneySheet({ b, at }) {
   );
 }
 
-const QUICK = ['Laundry', 'Taxi', 'Room heater', 'Late leaving', 'Early check-in', 'Extra bed', 'Water bottle'];
+// What the desk adds most, and the bill it belongs to.
+const QUICK = [['Laundry', 'serv'], ['Taxi', 'serv'], ['Room heater', 'serv'], ['Water bottle', 'serv'], ['Late leaving', 'room'], ['Early check-in', 'room'], ['Extra bed', 'room'], ['Something broken', 'serv']];
 export function ChargeSheet({ b, at }) {
-  const { vars, shut, show, openSheet } = useDesk();
+  const { vars, shut, show, openSheet, more } = useDesk();
+  const [part, setPart] = useState('serv');
   const [t, setT] = useState(''); const [amt, setAmt] = useState(''); const [less, setLess] = useState(false);
   const [busy, go] = useGo(b);
   const back = () => (at.out ? openSheet({ k: 'out', id: b.id }) : show(b.id));
-  const save = () => go('charge', { t: t.trim() || 'Discount', amt: less ? -num(amt) : num(amt) }, less ? 'Discount given. The guest sees it on their bill.' : 'Added. The guest sees it on their bill.', back);
+  const save = () => go('charge', { t: t.trim() || 'Discount', amt: less ? -num(amt) : num(amt), part }, less ? 'Discount given. The guest sees it on their bill.' : 'Added. The guest sees it on their bill.', back);
   return (
     <Sheet title={less ? 'Give a discount' : 'Add to the bill'} vars={vars} onClose={shut} foot={<Btn size="lg" className="flex-1" busy={busy} disabled={!num(amt) || (!less && t.trim().length < 2)} onClick={save}>{less ? 'Give the discount' : 'Add'}</Btn>}>
       <Back onClick={back} />
-      <Pills list={[[false, 'Add an amount'], [true, 'Discount']]} value={less} onPick={(v) => { setLess(v); setT(''); }} />
-      {less ? null : <div className="mt-4 flex flex-wrap gap-2">{QUICK.map((q) => <button key={q} type="button" onClick={() => setT(q)} className={`min-h-[42px] px-3.5 rounded-full border text-[14px] font-bold ${t === q ? 'border-[var(--ac)] bg-[var(--tint)] text-[var(--tx)]' : 'border-gray-300 bg-white'}`}>{q}</button>)}</div>}
+      <Pills list={[[false, 'Add an amount'], [true, 'Discount']]} value={less} onPick={(v) => { setLess(v); setT(''); setPart(v ? 'room' : 'serv'); }} />
+      {less ? null : <div className="mt-4 flex flex-wrap gap-2">{QUICK.map(([q, p]) => <button key={q} type="button" onClick={() => { setT(q); setPart(p); }} className={`min-h-[42px] px-3.5 rounded-full border text-[14px] font-bold ${t === q ? 'border-[var(--ac)] bg-[var(--tint)] text-[var(--tx)]' : 'border-gray-300 bg-white'}`}>{q}</button>)}</div>}
       <div className="mt-4 grid gap-3 sm:grid-cols-2"><Field id="ch-t" label={less ? 'Why (if you like)' : 'What is it?'} maxLength={60} value={t} onChange={(e) => setT(e.target.value)} /><Rs id="ch-amt" label="How much?" max={6} value={amt} onChange={setAmt} /></div>
-      {less ? null : <p className="mt-4 text-[14px] text-gray-600">Food ordered from the room comes on the bill by itself.</p>}
+      <Sub>{less ? 'Off which bill?' : 'On which bill?'}</Sub>
+      <Pills list={['room', 'serv', ...(more.kind === 'lodge' ? [] : ['food', 'bar'])].map((p) => [p, PART[p]])} value={part} onPick={setPart} />
+      {less || more.kind === 'lodge' ? null : <p className="mt-4 text-[14px] text-gray-600">Food ordered from the room comes on the bill by itself.</p>}
     </Sheet>
   );
 }

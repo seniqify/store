@@ -7,10 +7,10 @@ import { addDays, dayNear, dayText, firstName, many, people, tmText } from '../.
 import { STOP_WHY, seatsLeft, seatsOf } from '../../../utils/resort';
 import { Btn, Card, Field, Pill, Sheet, Spinner } from '../../booking/parts';
 import { cx, inputCls } from '../../booking/ui';
-import { useDesk } from './ctx';
+import { useDesk, whoArgs } from './ctx';
 import { Note, Pills, Stepper, Sub } from './pieces';
 import { Days, Off } from './SpaTab';
-import { Who, whoArgs } from './Who';
+import { Who } from './Who';
 
 function Activity({ a, day }) {
   const { team, today, openSheet, teamDo, me } = useDesk();
@@ -68,15 +68,18 @@ export default function ActTab() {
 
 export function ActBookSheet({ at }) {
   const { vars, shut, team, teamDo, more, today } = useDesk();
-  const a = more.act.items.find((x) => x.id === at.item);
+  const [item, setItem] = useState(at.item || more.act.items.find((x) => x.on)?.id);
+  const a = more.act.items.find((x) => x.id === item);
   const [day, setDay] = useState(at.day || today); const [guest, setGuest] = useState({ b: at.b || '', name: '', phone: '' });
   const [s, setS] = useState(null); const [n, setN] = useState(2); const [busy, setBusy] = useState(false);
-  const stop = team.stops.some((x) => x.item === a.id && x.d === day);
-  const times = stop ? [] : a.times.filter((m) => day > today || m > team.min - 60).map((m) => [m, seatsLeft(team.serv, a, day, m)]);
+  const stop = team.stops.some((x) => x.item === a?.id && x.d === day);
+  const times = stop || !a ? [] : a.times.filter((m) => day > today || m > team.min - 60).map((m) => [m, seatsLeft(team.serv, a, day, m)]);
   const pick = times.find(([m]) => m === s); const g = whoArgs(guest);
   const save = async () => { setBusy(true); const x = await teamDo('act.book', { item: a.id, day, s, n, ...g }, `${people(n)} for ${a.t}, ${tmText(s)}.`); setBusy(false); if (x) shut(); };
+  if (!a) return <Sheet title="Book an activity" vars={vars} onClose={shut}><Note>All activities are switched off.</Note></Sheet>;
   return (
-    <Sheet title={a.t} vars={vars} onClose={shut} foot={<Btn size="lg" className="flex-1" busy={busy} disabled={!pick || pick[1] < n || !g} onClick={save}>{!g ? 'Who comes?' : !pick ? 'Choose a time' : pick[1] < n ? `Only ${many(pick[1], 'seat')} left` : a.price ? `Add, ${formatINR(a.price * n)}${guest.b !== 'new' ? ' on the bill' : ''}` : 'Add'}</Btn>}>
+    <Sheet title={at.item ? a.t : 'Book an activity'} vars={vars} onClose={shut} foot={<Btn size="lg" className="flex-1" busy={busy} disabled={!pick || pick[1] < n || !g} onClick={save}>{!g ? 'Who comes?' : !pick ? 'Choose a time' : pick[1] < n ? `Only ${many(pick[1], 'seat')} left` : a.price ? `Add, ${formatINR(a.price * n)}${guest.b !== 'new' ? ' on the bill' : ''}` : 'Add'}</Btn>}>
+      {at.item ? null : <><Sub>Which activity?</Sub><Pills list={more.act.items.filter((x) => x.on).map((x) => [x.id, x.t])} value={item} onPick={(v) => { setItem(v); setS(null); }} /></>}
       <Sub>Who comes?</Sub><Who value={guest} set={setGuest} />
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div><label htmlFor="ac-day" className="block text-[13.5px] font-bold text-gray-800 mb-1.5">Day</label><select id="ac-day" className={inputCls} value={day} onChange={(e) => setDay(e.target.value)}>{Array.from({ length: 14 }, (_, k) => addDays(today, k)).map((d) => <option key={d} value={d}>{dayNear(d, today)}</option>)}</select></div>

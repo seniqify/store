@@ -15,7 +15,8 @@ import { restaurantModes } from '../utils/dine';
 import { PAGE, waTo } from '../utils/booking';
 import { isValidUpiVpa } from '../utils/upiLink';
 import { stayBook, stayBooking, stayShop } from '../utils/stayService';
-import { ETAS, addDays, allRooms, dayNear, dayText, draftBill, eachNight, firstPart, freeRooms, hotelAddress, hotelMap, isDate, kmText, many, nextOpen, nightPrice, nightsBetween, outText, people, roomFor, roomsText, stayFaq, stayPage, stayRules, stayToday, stayVars, typeTotal } from '../utils/stay';
+import { ETAS, addDays, allRooms, dayNear, dayText, draftBill, eachNight, firstPart, freeRooms, hotelAddress, hotelMap, isDate, kmText, many, nextOpen, nightPrice, nightsBetween, outText, people, roomFor, roomsText, stayFaq, stayPage, stayRules, stayToday, stayVars, tmText, typeTotal } from '../utils/stay';
+import { roomPageWords, serviceRules } from '../utils/resort';
 import { BillLines, Counter, DatePick, GuestSheet, Option, Photos, Picks, RoomKey } from '../components/stay/GuestParts';
 import { keepStay, rememberStay, useStayFonts } from '../components/stay/guestKit';
 import '../components/stay/guest.css';
@@ -28,6 +29,7 @@ export default function HotelTemplate({ onCartCountChange }) {
   const { slug, businessName, tagline, logo, coverImage, whatsappNumber, city, gst } = config;
   const rules = useMemo(() => stayRules(config), [config]);
   const extra = useMemo(() => stayPage(config), [config]);
+  const has = useMemo(() => serviceRules(config), [config]);   // housekeeping, spa, activities
   const vars = useMemo(() => stayVars(config), [config]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -135,7 +137,8 @@ export default function HotelTemplate({ onCartCountChange }) {
   const long = String(businessName || '').length > 13 ? ' long' : '';
   const place = hotelAddress(config); const map = hotelMap(config);
   const stats = reviewStats(reviews); const said = reviews.filter((r) => r.comment.trim());
-  const food = config.stay?.food === false ? [] : (config.products || []).filter((p) => p?.name && p.inStock !== false && Number(p.price) > 0);
+  const lodge = has.kind === 'lodge'; const spa = (has.spa?.items || []).filter((x) => x.on); const acts = (has.act?.items || []).filter((x) => x.on);
+  const food = lodge || config.stay?.food === false ? [] : (config.products || []).filter((p) => p?.name && p.inStock !== false && !p.bar && Number(p.price) > 0);
   const foodPhoto = food.find((p) => p.image)?.image; const sends = restaurantModes(config).some((m) => m !== 'dinein');
   const farMax = Math.max(1, ...extra.far.map((x) => x.km));
   const closed = shop && !shop.open;
@@ -208,6 +211,31 @@ export default function HotelTemplate({ onCartCountChange }) {
         })}
       </section>
 
+      {/* ── Spa, things to do, housekeeping of a lodge ── */}
+      {spa.length ? (
+        <section className="hs-spa">
+          <div className="img"><img src={spa.find((x) => x.photo)?.photo || '/site/stay/spa.webp'} alt="" loading="lazy" /></div>
+          <div className="txt">
+            <h2>Spa</h2><p>Choose the treatment and the time on your room page. You see only the times that are free.</p>
+            <ul>{spa.map((x) => <li key={x.id}><span>{x.t}<small>{x.mins} minutes</small></span><b>{x.price ? formatINR(x.price) : 'Free'}</b></li>)}</ul>
+          </div>
+        </section>
+      ) : null}
+      {acts.length ? (
+        <section className="hs-band hs-wrap"><h2>Things to do</h2>
+          <div className="hs-acts">{acts.map((x) => <article key={x.id} className={x.photo ? '' : 'bare'}>{x.photo ? <div className="img"><img src={x.photo} alt="" loading="lazy" /></div> : null}<h3>{x.t}</h3><p>{x.price ? `${formatINR(x.price)} a person` : 'Free for our guests'}{x.times.length ? `, ${x.times.slice(0, 4).map(tmText).join(', ')}` : ''}</p></article>)}</div>
+        </section>
+      ) : null}
+      {lodge && has.house.length ? (
+        <section className="hs-house">
+          <div className="img"><img src="/site/stay/towels.webp" alt="" loading="lazy" /></div>
+          <div className="txt">
+            <h2>Ask from your room</h2><p>Your room page opens on your phone when you check in. Tap what you need, and our housekeeping sees it at once.</p>
+            <ul>{has.house.filter((x) => !/not coming/i.test(x.t)).slice(0, 10).map((x) => <li key={x.id}><span>{x.t}</span><b>{x.price ? formatINR(x.price) : 'Free'}</b></li>)}</ul>
+          </div>
+        </section>
+      ) : null}
+
       {/* ── Food, distances, facts ── */}
       {food.length ? (
         <section className={`hs-food${foodPhoto ? ' two' : ''}`}>
@@ -226,7 +254,7 @@ export default function HotelTemplate({ onCartCountChange }) {
         </section>
       ) : null}
       {extra.facts.length ? (
-        <section className="hs-band hs-wrap hs-have"><h2>In the hotel</h2>
+        <section className="hs-band hs-wrap hs-have"><h2>{lodge ? 'In the lodge' : 'In the hotel'}</h2>
           <dl>{extra.facts.map((x) => <div key={x.t}><dt>{x.t}</dt><dd>{x.d}</dd></div>)}</dl>
         </section>
       ) : null}
@@ -242,7 +270,7 @@ export default function HotelTemplate({ onCartCountChange }) {
           <ol className="hs-steps">
             <li><div><b>{rules.out24 ? 'Come at any time' : `Come after ${rules.inAt}`}</b><p>{rules.out24 ? 'You can stay for 24 hours, then the next day starts.' : `Leave before ${rules.outAt} on the last day.`}</p></div></li>
             <li><div><b>Bring an ID for every adult</b><p>We look at it at the desk and write only the last 4 digits.</p></div></li>
-            <li><div><b>Take your key</b><p>Your room page opens on your phone, for {food.length ? 'food, ' : ''}towels and the bill.</p></div></li>
+            <li><div><b>Take your key</b><p>Your room page opens on your phone, for {roomPageWords(has, config).replace('your bill', 'the bill')}.</p></div></li>
           </ol>
         </div>
         <div><h2>Questions</h2>{stayFaq(config, rules).map((x) => <details key={x.q}><summary>{x.q}<Plus size={22} /></summary><p>{x.a}</p></details>)}</div>

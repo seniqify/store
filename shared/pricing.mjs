@@ -320,7 +320,8 @@ export function priceOrder(config, request, now = new Date(), offsetMinutes = 33
   for (const sel of lines) {
     const product = catalog.get(String(sel?.productId ?? ''));
     if (!product) return { ok: false, reason: 'product_unavailable', productId: String(sel?.productId ?? '') };
-    if (product.inStock === false) {
+    // Alcohol (bar) is served at a table or in a room only, never sent home.
+    if (product.inStock === false || product.bar === true) {
       return { ok: false, reason: 'product_unavailable', productId: String(product.id) };
     }
     const r = resolveLineStrict(product, sel);

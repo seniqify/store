@@ -7,9 +7,9 @@ import { addDays, dayNear, dayText, firstName, tmText } from '../../../utils/sta
 import { spaPeople, spaTimes, spaWho } from '../../../utils/resort';
 import { Btn, Card, Pill, Sheet, Spinner, Switch } from '../../booking/parts';
 import { cx, inputCls } from '../../booking/ui';
-import { useDesk } from './ctx';
+import { useDesk, whoArgs } from './ctx';
 import { H, Note, Pills, Sub } from './pieces';
-import { Who, whoArgs } from './Who';
+import { Who } from './Who';
 
 const ROW = 46;
 const SEX = { f: 'Lady', m: 'Man' };
