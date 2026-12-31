@@ -9,7 +9,7 @@ import { useAdmin } from './adminContext.js';
 import { payrollInputs, payrollPersonSave, payrollBankSave, payrollSettingsSave, payrollLeftSave } from './adminService.js';
 import { canDo, SALES_ROLE as ROLE_NAME } from './adminLogic.js';
 import { istDate } from '../crm/crmLogic.js';
-import { monthOf, payrollRules, rupees, dateLabel, DAY_RATES, PROF_TAX, payDay, lockDay, monthLabel, addMonths, payoutOf, maskPayTo } from '../utils/payroll.js';
+import { monthOf, payrollRules, rupees, dateLabel, DAY_RATES, PROF_TAX, payDay, openDay, OPEN_DAYS, monthLabel, addMonths, payoutOf, maskPayTo } from '../utils/payroll.js';
 import { ifscLookup } from '../utils/ifsc.js';
 import { Chip, Panel, Spinner, Notice, Empty } from './ui.jsx';
 import { btn, input, label, th, td, muted } from './adminStyles.js';
@@ -99,7 +99,7 @@ function PersonRow({ s, p, owner, onSaved }) {
 }
 
 const NUM = [
-  ['pay_day', 'Pay day (of the next month, 1 to 28)'], ['lock_day', 'Attendance locks on (day of the next month)'],
+  ['pay_day', 'Pay day (of the next month, 1 to 28)'],
   ['paid_leave', 'Paid leave a month (days)'], ['leave_carry_max', 'Unused leave carried over, at most (days)'], ['leave_back_days', 'Leave can be asked up to (days back, for sick days)'],
   ['travel_per_km', 'Field travel: ₹ per km'], ['travel_cap', 'Field travel: most in a day (₹)'], ['road_factor', 'Road factor (roads are not straight)'],
 ];
@@ -122,6 +122,7 @@ function Rules({ settings, owner, onSaved }) {
     e.preventDefault(); setBusy(true); setMsg(null);
     const v = { ...f, nowork_paid_until: f.nowork_paid_until || null };
     for (const [k] of NUM) v[k] = Number(f[k]);
+    v.lock_day = Number(f.lock_day);
     try { await payrollSettingsSave(v, why.trim() || null); setMsg({ kind: 'ok', text: 'Saved. The next drafts use these rules.' }); setWhy(''); await onSaved(); }
     catch (x) { setMsg({ kind: 'error', text: x.message }); } finally { setBusy(false); }
   };
@@ -131,6 +132,7 @@ function Rules({ settings, owner, onSaved }) {
         <fieldset disabled={!owner} className="m-0 p-0 border-0 space-y-4">
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
             {NUM.map(([k, t]) => <div key={k}><label className={label} htmlFor={`s-${k}`}>{t}</label><input id={`s-${k}`} inputMode="decimal" className={input} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value.replace(/[^0-9.]/g, '') })} /></div>)}
+            <div><label className={label} htmlFor="s-open">Salaries can be made from</label><select id="s-open" className={input} value={f.lock_day} onChange={(e) => setF({ ...f, lock_day: Number(e.target.value) })}>{OPEN_DAYS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
             <div><label className={label} htmlFor="s-rate">One day's pay</label><select id="s-rate" className={input} value={f.day_rate} onChange={(e) => setF({ ...f, day_rate: e.target.value })}>{DAY_RATES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
             <div><label className={label} htmlFor="s-trial">Trial: "Logged in, no work" days paid until</label><input id="s-trial" type="date" className={input} value={f.nowork_paid_until} onChange={(e) => setF({ ...f, nowork_paid_until: e.target.value })} /></div>
             <div><label className={label} htmlFor="s-co">Company name on the payslip</label><input id="s-co" className={input} maxLength={120} value={f.company_name} onChange={(e) => setF({ ...f, company_name: e.target.value })} placeholder="Your company's legal name" /></div>
@@ -140,7 +142,7 @@ function Rules({ settings, owner, onSaved }) {
             {SWITCH.map(([k, t]) => <li key={k} className="flex items-center gap-3 py-2.5 border-b border-[#18231d]"><span className="flex-1 text-[13.5px]">{t}</span><Toggle on={!!f[k]} label={t} onChange={() => setF({ ...f, [k]: !f[k] })} /></li>)}
           </ul>
         </fieldset>
-        <p className={`m-0 text-[12.5px] ${muted}`}>With these rules, {monthLabel(month)} locks on {dateLabel(lockDay(month, f))} and is paid on {dateLabel(payDay(month, f))}. Paid each month: present, late, half day (half), weekly offs, holidays and paid leave (half days too). Not paid: absent, leave over the allowance, days after the last working day, and "Logged in, no work" after the trial. With one day's pay "÷ days in that month", weekly offs and holidays are paid even to someone absent around them (absent all month still earns 4 to 5 days); "÷ working days" counts only working days, so absent all month is ₹0.</p>
+        <p className={`m-0 text-[12.5px] ${muted}`}>With these rules, the {monthLabel(month)} salaries can be made from {dateLabel(openDay(month, f))} and are paid on {dateLabel(payDay(month, f))}.{f.lock_day < 0 ? ' The last day itself counts as worked for everyone at work, unless a manager marks them absent or it is leave.' : ''} Paid each month: present, late, half day (half), weekly offs, holidays and paid leave (half days too). Not paid: absent, leave over the allowance, days after the last working day, and "Logged in, no work" after the trial. With one day's pay "÷ days in that month", weekly offs and holidays are paid even to someone absent around them (absent all month still earns 4 to 5 days); "÷ working days" counts only working days, so absent all month is ₹0.</p>
         {owner ? (
           <div className="flex flex-wrap gap-2.5 items-end">
             <div className="flex-1 min-w-[240px]"><label className={label} htmlFor="s-why">Reason for the change (goes in the log)</label><input id="s-why" className={input} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Paid leave 2 days from January" /></div>

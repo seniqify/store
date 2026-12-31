@@ -1,7 +1,7 @@
 // Salary: the sales team's month, worked out from the CRM (attendance, leave,
 // holidays, incentives, field visits) with utils/payroll.js, the same rules the
-// CRM calendar uses. Owner and Finance see it; drafts are saved after the
-// month locks, the Owner approves, then whoever pays marks it paid with the
+// CRM calendar uses. Owner and Finance see it; drafts are saved from the day
+// Salary setup says (the month's last day or later), the Owner approves, then whoever pays marks it paid with the
 // reference. Nothing here moves money. The database checks every step
 // (supabase/salary-forward.sql) and writes each one to the audit log.
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -16,7 +16,7 @@ import { leaveBooks } from '../utils/leaveBook.js';
 import { canDo, toCsv, SALES_ROLE as ROLE_NAME, whenLabel, managerAction, managerDays, managerDetail, managerReason } from './adminLogic.js';
 import { istDate, incentiveTerm, PACKAGE_NAME } from '../crm/crmLogic.js';
 import {
-  monthPays, draftOf, monthOf, monthEnd, addMonths, monthLabel, dayLabel, dateLabel, payDay, rupees, lineAmount, linesOf,
+  monthPays, draftOf, monthOf, monthEnd, addMonths, monthLabel, dayLabel, dateLabel, payDay, openDay, lastDayGap, rupees, lineAmount, linesOf,
   isManualLine, orderedLines, PAY_DAY, PAID_BY, payoutOf } from '../utils/payroll.js';
 import { openPayslip } from '../utils/payslipPdf.js';
 import { Chip, Icon, Kpi, Panel, Spinner, Notice, Empty } from './ui.jsx';
@@ -69,6 +69,7 @@ function rowsOf(d, pays) {
       id, slip: s, pay: p, name: src.name, role: src.role, base: src.base_monthly, days: src.days || {}, lines: src.lines || [],
       net: src.net, status: s ? s.status : 'preview',
       stale: !!(s && s.status === 'draft' && p && p.net + manual !== s.net),
+      gap: lastDayGap(s, p, { today: d.today, end: d.to }),
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -77,15 +78,16 @@ const daysText = (d) => `${String(d.paid ?? 0).replace(/\.0$/, '')} / ${d.in_mon
 
 function Steps({ d, rows }) {
   const slips = d.slips || [];
-  const ended = d.today > d.to;
+  const opens = openDay(d.month, d.settings);
+  const ended = d.today > d.to || (d.locked && d.today === d.to);
   const made = slips.length > 0 && rows.every((r) => r.slip);
   const approved = made && slips.every((s) => s.status !== 'draft');
   const paid = approved && slips.every((s) => s.status === 'paid');
   const paidN = slips.filter((s) => s.status === 'paid').length;
   const steps = [
-    [ended, 'Month ended', dayLabel(d.to)],
-    [d.locked, 'Attendance locked', d.locked ? `Locked ${dayLabel(d.lock_on)}` : `${dayLabel(d.lock_on)} · fix marks in the CRM before then`],
-    [made, 'Drafts made', made ? `${slips.length} people` : d.locked ? 'Ready to make' : `After ${dayLabel(d.lock_on)}`],
+    [ended, d.today > d.to || !ended ? 'Month ended' : 'Last day of the month', dayLabel(d.to)],
+    [d.locked, d.locked ? 'Salaries are open' : 'Salaries open', d.locked ? `Since ${dayLabel(opens)}` : `${dayLabel(opens)} · fix marks in the CRM before then`],
+    [made, 'Drafts made', made ? `${slips.length} people` : d.locked ? 'Ready to make' : `From ${dayLabel(opens)}`],
     [approved, approved ? 'Approved' : 'Owner approves', approved ? 'All approved' : 'Check each line first'],
     [paid, 'Pay, then mark paid', `${dayLabel(payDay(d.month, d.settings))} · ${paidN} of ${rows.length} paid`],
   ];
@@ -177,7 +179,8 @@ export default function AdminSalary() {
   const { me, path } = useAdmin();
   const { month: mParam } = useParams();
   const today = istDate();
-  const month = /^\d{4}-\d{2}$/.test(mParam || '') ? `${mParam}-01` : addMonths(monthOf(today), -1);
+  // The month whose salary is due: last month, and on a month's last day the month itself.
+  const month = /^\d{4}-\d{2}$/.test(mParam || '') ? `${mParam}-01` : today === monthEnd(monthOf(today)) ? monthOf(today) : addMonths(monthOf(today), -1);
   const { d, err, load, pays } = useMonth(month);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
@@ -236,7 +239,8 @@ export default function AdminSalary() {
   };
 
   let action = null;
-  if (!d.locked && rows.length) action = <span className={`text-[13px] ${muted}`}>Drafts after {dayLabel(d.lock_on)}</span>;
+  const opens = openDay(month, d.settings);
+  if (!d.locked && rows.length) action = <span className="text-[13.5px] font-bold text-amber-200">Opens on {dayLabel(opens)}</span>;
   else if (d.locked && toMake.length && (!slips.length || stale.length || toMake.some((p) => !slips.find((s) => s.user_id === p.user_id)))) {
     action = <button type="button" className={btn.primary} disabled={!!busy} onClick={make}>{busy === 'make' ? 'Saving…' : `${slips.length ? 'Make again' : 'Make'} ${toMake.length === 1 ? `a draft for ${nameOf(toMake[0].user_id).split(' ')[0]}` : `${toMake.length} drafts`} · ${rupees(toMake.reduce((a, p) => a + p.net, 0))}`}</button>;
   }
@@ -244,7 +248,15 @@ export default function AdminSalary() {
     ? <button type="button" className={btn.primary} disabled={!!busy || drafts.some((s) => stale.some((r) => r.id === s.user_id))} onClick={approveAll}>{busy === 'approve' ? 'Approving…' : `Approve ${drafts.length} · ${rupees(drafts.reduce((a, s) => a + s.net, 0))}`}</button> : null;
 
   const checks = [];
-  if (!d.locked) checks.push(['warn', `Preview. ${monthLabel(month)} locks on ${dayLabel(d.lock_on)}; until then attendance can still change. Drafts can be made after that.`]);
+  if (!d.locked) checks.push(['warn', `Preview. You can make and approve the ${monthLabel(month)} salaries from ${dayLabel(opens)}. Until then attendance can still change. The day is set in Salary setup.`]);
+  const lastDay = dayLabel(d.to);
+  const waiting = d.locked && d.today === d.to ? rows.filter((r) => (r.status === 'preview' || r.status === 'draft') && r.pay?.days.last_open) : [];
+  if (d.locked && d.today === d.to && rows.length) checks.push(['ok', `${lastDay} is not over yet, so it counts as worked, except for anyone on leave or marked absent.`]);
+  if (waiting.length) checks.push(['warn', `Not started yet on ${lastDay}, counted as a full day: ${waiting.map((r) => r.name).join(', ')}. If someone does not come, their manager marks them Absent in the CRM before you approve.`]);
+  for (const r of rows.filter((x) => x.gap)) {
+    const parts = [r.gap.money ? `${rupees(Math.abs(r.gap.money))} ${r.gap.money > 0 ? 'too much' : 'too little'}` : '', r.gap.leave ? `${r.gap.leave} paid leave ${r.gap.leave === 1 ? 'day' : 'days'} left out` : ''].filter(Boolean).join(', ');
+    checks.push(['warn', `${r.name}: ${lastDay} turned out different after this salary was made: ${parts}. ${r.status === 'approved' ? 'Not paid yet: open it, put it back to draft and make the draft again.' : r.gap.money ? `Paid already: add a ${r.gap.money > 0 ? 'deduction' : 'bonus'} of ${rupees(Math.abs(r.gap.money))} to the next salary.` : 'Paid already: give the day off back next month.'}`]);
+  }
   for (const s of early) {
     checks.push(['warn', `${nameOf(s.user_id)} joined on ${dateLabel(joinedAfter(s.user_id))}, after ${monthLabel(month)}, so there is no salary for this month. This one was made before that check.`,
       canApprove ? <button type="button" className={`${btn.small} ml-auto flex-none`} disabled={!!busy} onClick={() => removeEarly(s)}>{busy === `rm-${s.id}` ? 'Removing…' : 'Remove it'}</button> : null]);
@@ -438,7 +450,7 @@ export function AdminSalaryPerson() {
                   {(p?.cells || []).map((c, i) => {
                     if (!c) return <div key={`x${i}`} />;
                     const hand = byHand.find((e) => e.kind === 'day' && e.day_from === c.day);
-                    const said = `${dateLabel(c.day)}: ${PAY_DAY[c.status]?.label || 'to come'}${hand ? `, marked by hand by ${hand.by_name}` : ''}`;
+                    const said = `${dateLabel(c.day)}: ${c.open ? 'Not over yet, counted as worked' : PAY_DAY[c.status]?.label || 'to come'}${hand ? `, marked by hand by ${hand.by_name}` : ''}`;
                     return (
                       <div key={c.day} title={said} aria-label={said}
                         className={`h-9 rounded-lg grid place-items-center text-[12.5px] font-extrabold ${CELL[c.status] || ''} ${hand ? 'ring-2 ring-amber-300' : ''}`}>{c.n}</div>
@@ -499,7 +511,7 @@ export function AdminSalaryPerson() {
         <div className="flex-[2_1_340px] min-w-0 space-y-5">
           <Panel title={status === 'paid' ? 'Paid' : status === 'approved' ? 'Pay, then mark paid' : status === 'draft' ? 'Approve' : 'Not saved yet'}>
             <div className="p-4 space-y-3">
-              {status === 'preview' && <p className="m-0 text-[13.5px] text-[#c8d6ce]">This is what the CRM shows so far. {d.locked ? 'Make the drafts on the Salary page to save it.' : `Drafts can be made after ${dayLabel(d.lock_on)}.`}</p>}
+              {status === 'preview' && <p className="m-0 text-[13.5px] text-[#c8d6ce]">This is what the CRM shows so far. {d.locked ? 'Make the drafts on the Salary page to save it.' : `You can make it from ${dayLabel(openDay(d.month, d.settings))}.`}</p>}
               {status === 'draft' && (canApprove ? (
                 <>
                   <p className="m-0 text-[13.5px] text-[#c8d6ce]">Check the lines and the days. Add a bonus or a deduction below if needed. Nothing is paid by the system.</p>

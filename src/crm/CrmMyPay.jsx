@@ -181,7 +181,7 @@ export default function CrmMyPay() {
           </section>
 
           <section aria-label="So far this month" className={`${card} overflow-hidden`}>
-            <div className="px-4 pt-3 pb-2"><h2 className="m-0 text-[15px] font-extrabold">So far this month</h2><div className="text-[12.5px] text-gray-600">Tap a line to see how. It can change until the month locks on the 2nd.</div></div>
+            <div className="px-4 pt-3 pb-2"><h2 className="m-0 text-[15px] font-extrabold">So far this month</h2><div className="text-[12.5px] text-gray-600">Tap a line to see how. It can change until the Owner approves it.</div></div>
             <Lines lines={shown} openIdx={open} setOpen={setOpen} />
             {jn.joinedThisMonth && <p className="m-0 px-4 py-2.5 border-t border-gray-100 text-[12.5px] text-gray-600">Counted from your joining day, {dayLabel(pay.person.joined_on)}. Days before it are not yours, so they are not paid and not counted.</p>}
           </section>
