@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { ExternalLink, ImagePlus, Plus, QrCode, X } from 'lucide-react';
 import { formatINR } from '../../../utils/currency';
-import { GST, LOOKS, addDays, many, nightPrice, people, readRooms, roomsInUse, roomsText, setupProblem, stayFaq, stayRules } from '../../../utils/stay';
+import { GST, LOOKS, addDays, many, nightPrice, people, readRooms, roomsInUse, roomsText, setupProblem, stayFaq, stayRules, staySetUp } from '../../../utils/stay';
 import { cleanServices, serviceProblem } from '../../../utils/resort';
 import { compressImageFile } from '../../../utils/imageCompress';
 import { isBase64Image, uploadSingleImage } from '../../../utils/imageStorage';
@@ -75,7 +75,7 @@ export default function SetupTab() {
   const [error, setError] = useState('');
   const saving = busy || saveStatus === 'saving';
   const bar = saving || JSON.stringify(draft) !== JSON.stringify(first);
-  const r = stayRules({ ...config, stay: draft }); const live = stayRules(config).on;
+  const r = stayRules({ ...config, stay: draft }); const live = stayRules(config).on; const ready = staySetUp(config);
   const set = (p) => { setError(''); setDraft((d) => ({ ...d, ...p })); };
   const types = draft.types || []; const special = draft.special || []; const facts = draft.facts || []; const far = draft.far || [];
   const putType = (id, p) => { setError(''); setDraft((d) => ({ ...d, types: (d.types || []).map((x) => (x.id === id ? { ...x, ...(typeof p === 'function' ? p(x) : p) } : x)) })); };
@@ -108,9 +108,10 @@ export default function SetupTab() {
   return (
     <div className={cx('space-y-5', bar && 'pb-20')}>
       <Card className="p-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex-1 min-w-[230px]"><p className="text-[16px] font-extrabold">{!live ? 'Let guests book a room on your page' : draft.on === false ? 'Room bookings will be off' : 'Your page takes room bookings'}</p>
-          <p className="text-[14px] text-gray-700 mt-0.5">{live ? 'Off: your page shows the food menu, as before. Bookings you have stay.' : 'Write your kinds of rooms, their numbers and prices, then tap Save. You get a front desk, a calendar and a guest register.'}</p></div>
-        {live ? <><Btn size="sm" kind="line" icon={ExternalLink} href={pageUrl}>See your page</Btn><Switch on={draft.on !== false} label="Take room bookings" onClick={() => set({ on: draft.on === false })} /></> : null}
+        <div className="flex-1 min-w-[230px]"><p className="text-[16px] font-extrabold">{!ready ? 'Let guests book a room on your page' : draft.on === false ? (live ? 'Room bookings will be off' : 'Room bookings are off') : live ? 'Your page takes room bookings' : 'Room bookings will be on'}</p>
+          <p className="text-[14px] text-gray-700 mt-0.5">{live ? 'Off: your page shows the food menu, as before. Bookings you have stay.' : ready ? 'Your rooms and prices are kept. Switch this on and tap Save, and guests can book a room on your page.' : 'Write your kinds of rooms, their numbers and prices, then tap Save. You get a front desk, a calendar and a guest register.'}</p></div>
+        {live ? <Btn size="sm" kind="line" icon={ExternalLink} href={pageUrl}>See your page</Btn> : null}
+        {ready ? <Switch on={draft.on !== false} label="Take room bookings" onClick={() => set({ on: draft.on === false })} /> : null}
       </Card>
       <div className="flex gap-2 overflow-x-auto scrollbar-hide" role="tablist">{[['rooms', 'Rooms and prices'], ['serv', 'Services'], ['rules', 'Rules'], ['page', 'Your page']].map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => setPart(k)} className={cx('shrink-0 min-h-[46px] px-4 rounded-xl text-[15px] font-bold', part === k ? 'bg-gray-900 text-white' : 'bg-white border border-gray-200 text-gray-800')}>{t}</button>)}</div>
 
