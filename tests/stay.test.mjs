@@ -52,6 +52,19 @@ test('every price the page shows is the price the server takes', async () => {
   }
 });
 
+test('room bookings that were switched off can be switched on again', () => {
+  const off = { ...HOTEL, stay: { ...HOTEL.stay, on: false } };
+  assert.equal(S.stayOn(off), false);
+  assert.equal(S.staySetUp(off), true, 'the rooms are still written down, so the switch stays on the screen');
+  assert.equal(S.stayOn({ ...off, stay: { ...off.stay, on: true } }), true);
+  // nothing to switch before the first room is written
+  assert.equal(S.staySetUp({ businessType: 'restaurant' }), false);
+  assert.equal(S.staySetUp({ businessType: 'restaurant', stay: { on: false, types: [{ id: 'a', name: 'Room', price: 900, rooms: [] }] } }), false);
+  assert.equal(S.staySetUp({ ...HOTEL, businessType: 'product' }), false);
+  const screen = read('../src/components/manage/stay/SetupTab.jsx');
+  assert.match(screen, /\{ready \? <Switch on=\{draft\.on !== false\} label="Take room bookings"/);
+});
+
 test('free rooms, the next free days, and the same answer from the board', async () => {
   await setCfg(); await db.exec('delete from public.stay_bookings');
   const add = (rooms, a, z, x = {}) => own('stay_add', { p: { name: 'Vijay Shinde', guests: 1, from: day(a), to: day(z), rooms, ...x } });

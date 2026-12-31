@@ -72,6 +72,8 @@ export function stayRules(config = {}) {
   };
 }
 export const stayOn = (config) => stayRules(config).on;
+/** Rooms are written down, also while room bookings are switched off. */
+export const staySetUp = (config) => stayRules({ ...config, stay: { ...config?.stay, on: true } }).on;
 /** A hotel's address opens its rooms; its food menu is at ?menu, and a dish keeps its own page. A lodge has no menu. */
 export const hotelView = (config, { pathname = '', search = '' } = {}) => stayOn(config) && !/\/[pc]\/[^/]+\/?$/.test(pathname) && (isLodge(config) || !new URLSearchParams(search).has('menu'));
 /** Rooms and services only, no restaurant (utils/resort.js). */
