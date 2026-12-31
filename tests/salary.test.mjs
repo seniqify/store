@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  computePay, payrollRules, payDay, lockDay, profTax, travelDays, kmBetween, rupeesInWords, maskPayTo,
+  computePay, payrollRules, payDay, lockDay, openDay, OPEN_DAYS, lastDayGap, profTax, travelDays, kmBetween, rupeesInWords, maskPayTo,
   monthLabel, addMonths, monthDays, draftOf, lineAmount, PAYROLL_DEFAULTS,
 } from '../src/utils/payroll.js';
 import { istInstant } from '../src/crm/crmLogic.js';
@@ -158,4 +158,80 @@ test('SQL: Owner approves, Finance pays, the CRM shows only your own, nothing is
   const back = read('supabase/salary-ROLLBACK.sql');
   assert.match(back, /drop trigger if exists payroll_incentive_guard/);
   assert.doesNotMatch(back.replace(/--.*$/gm, ''), /drop table/, 'the rollback keeps every salary record');
+});
+
+// Founder, 2026-12-31: salaries are made on the month's last day and paid on the 1st.
+const lastDayRules = { lock_day: -1, pay_day: 1 };
+const DEC = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+const decRows = DEC.filter((d) => new Date(`${d}T00:00:00Z`).getUTCDay() !== 0).map((d) => ({ staff_id: 'u1', day: d, first_seen_at: iso(d, 9, 20), last_seen_at: iso(d, 18, 30) }));
+const dec = { ...base, month: '2026-12-01', today: '2026-12-31', attendance: decRows, holidays: [], leaves: [], incentives: [], advances: [], rules: lastDayRules };
+
+test('the open day: the last day, the 1st, or later', () => {
+  assert.equal(openDay('2026-12-01', lastDayRules), '2026-12-31');
+  assert.equal(openDay('2027-02-01', lastDayRules), '2027-02-28');
+  assert.equal(openDay('2028-02-01', lastDayRules), '2028-02-29');
+  assert.equal(openDay('2026-12-01', { lock_day: 0 }), '2027-01-01');
+  assert.equal(openDay('2026-12-01', {}), '2027-01-03', 'the old rule: locked on the 2nd, open on the 3rd');
+  assert.equal(payDay('2026-12-01', lastDayRules), '2027-01-01');
+  assert.equal(payDay('2027-07-01', lastDayRules), '2027-07-31', '1 Aug 2027 is a Sunday: paid the day before, when the month is open already');
+  assert.equal(payrollRules({ lock_day: -5 }).lock_day, -1);
+  assert.deepEqual(OPEN_DAYS.map(([k]) => k), [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  for (const [k, w] of OPEN_DAYS.slice(1)) assert.match(w, new RegExp(`The ${Number(openDay('2026-12-01', { lock_day: k }).slice(8))}(st|nd|rd|th) of the next month`), 'the words say the day it opens');
+});
+
+test('made on the last day: that day counts, so nobody loses a day', () => {
+  const full = computePay(dec);
+  assert.deepEqual([full.complete, full.days.paid, full.net], [true, 31, 14000]);
+  assert.equal(full.days.last_open, undefined, 'already at work: nothing to point at');
+  const notYet = { ...dec, attendance: decRows.filter((r) => r.day !== '2026-12-31') };
+  const p = computePay(notYet);
+  assert.deepEqual([p.complete, p.days.paid, p.net, p.days.last_open], [true, 31, 14000, 1]);
+  assert.equal(p.cells.filter(Boolean).at(-1).open, true);
+  // with the old rule the last day stays open, as before
+  const old = computePay({ ...notYet, rules: {} });
+  assert.deepEqual([old.complete, old.days.paid, old.days.last_open], [false, 30, undefined]);
+  // a day before the last one nothing is assumed
+  assert.equal(computePay({ ...notYet, today: '2026-12-30', attendance: decRows.filter((r) => r.day < '2026-12-30') }).complete, false);
+});
+
+test('made on the last day: absent, leave, days off and leaving still count as they are', () => {
+  const rest = decRows.filter((r) => r.day !== '2026-12-31');
+  const absent = computePay({ ...dec, attendance: [...rest, { staff_id: 'u1', day: '2026-12-31', status_override: 'absent' }] });
+  assert.deepEqual([absent.days.paid, absent.days.absent, absent.days.last_open], [30, 1, undefined]);
+  const leave = [{ staff_id: 'u1', from_day: '2026-12-31', to_day: '2026-12-31', status: 'approved' }];
+  assert.deepEqual([computePay({ ...dec, attendance: rest, leaves: leave }).days.leave_paid, computePay({ ...dec, attendance: rest, leaves: leave }).days.paid], [1, 31]);
+  assert.equal(computePay({ ...dec, attendance: rest, leaves: leave, rules: { ...lastDayRules, paid_leave: 0 } }).days.paid, 30, 'leave over the allowance');
+  const half = [{ ...leave[0], half: 'second' }];
+  const h = computePay({ ...dec, attendance: rest, leaves: half });
+  assert.deepEqual([h.complete, h.days.paid, h.days.leave_left, h.days.last_open], [true, 31, 0.5, 1]);
+  assert.equal(computePay({ ...dec, attendance: rest, staff: { ...sneha, weekly_off: 4 } }).days.last_open, undefined, '31 Dec 2026 is a Thursday: the weekly off is paid as it is');
+  const worked = computePay({ ...dec, staff: { ...sneha, weekly_off: 4 }, works: [{ staff_id: 'u1', day: '2026-12-31', level: 'full' }] });
+  assert.equal(worked.days.off_worked, 1, 'real work on the last day, a weekly off, still gives the day off back');
+  assert.equal(computePay({ ...dec, attendance: rest, person: { ...person, left_on: '2026-12-30' } }).days.last_open, undefined, 'after the last working day nothing is assumed');
+});
+
+test('once the last day is over, a salary that no longer fits is pointed out', () => {
+  const rest = decRows.filter((r) => r.day !== '2026-12-31'); const end = '2026-12-31';
+  const p = computePay({ ...dec, attendance: rest });
+  const slip = { status: 'approved', made_at: iso('2026-12-31', 17), base_monthly: 14000, lines: p.lines, days: p.days };
+  const after = (attendance, x = {}) => computePay({ ...dec, today: '2027-01-01', attendance, ...x });
+  const came = after(decRows); const gone = after(rest);
+  assert.equal(lastDayGap(slip, p, { today: end, end }), null, 'the day is not over');
+  assert.equal(lastDayGap(slip, came, { today: '2027-01-01', end }), null, 'came to work: nothing to do');
+  assert.deepEqual(lastDayGap(slip, gone, { today: '2027-01-01', end }), { money: Math.round(14000 / 31) + (14000 - Math.round(14000 / 31) - gone.lines[0].amount), leave: 0 });
+  assert.ok(lastDayGap(slip, gone, { today: '2027-01-01', end }).money > 400);
+  assert.equal(lastDayGap({ ...slip, status: 'draft' }, gone, { today: '2027-01-01', end }), null, 'a draft says "make again" by itself');
+  assert.equal(lastDayGap({ ...slip, made_at: iso('2027-01-03', 9) }, gone, { today: '2027-01-04', end }), null, 'made after the month: judged on the full month already');
+  assert.equal(lastDayGap({ ...slip, base_monthly: 12000 }, gone, { today: '2027-01-01', end }), null, 'a raise since then is not a mistake');
+});
+
+test('the salary page opens by the rule, and the database takes the last day', () => {
+  const page = read('src/admin/AdminSalary.jsx');
+  assert.doesNotMatch(page, /after \$\{dayLabel\(d\.lock_on\)\}/);
+  assert.match(page, /Opens on \{dayLabel\(opens\)\}/);
+  assert.match(read('src/admin/AdminSalarySetup.jsx'), /Salaries can be made from/);
+  const sql = read('supabase/salary-last-day-forward.sql'); const before = read('supabase/crm-leave-salary-forward.sql');
+  const fn = (t) => { const s = t.indexOf('create or replace function public.payroll_settings_clean'); return t.slice(s, t.indexOf('$fn$;', s)); };
+  assert.equal(fn(sql).replace('n < -1 or n > 10', 'n < 1 or n > 10'), fn(before), 'only the range changed');
+  assert.equal(fn(read('supabase/salary-last-day-ROLLBACK.sql')), fn(before));
 });

@@ -49,7 +49,7 @@ export function payrollRules(v) {
   return {
     pay_day: Math.min(28, Math.max(1, Math.round(num(s.pay_day, D.pay_day)))),
     sunday_before: bool(s.sunday_before, D.sunday_before),
-    lock_day: Math.min(10, Math.max(1, Math.round(num(s.lock_day, D.lock_day)))),
+    lock_day: Math.min(10, Math.max(-1, Math.round(num(s.lock_day, D.lock_day)))),
     day_rate: ['month_days', '30', 'working'].includes(s.day_rate) ? s.day_rate : D.day_rate,
     paid_leave: Math.max(0, Math.round(num(s.paid_leave, D.paid_leave))),
     leave_carry_max: Math.max(0, Math.round(num(s.leave_carry_max, D.leave_carry_max))),
@@ -125,6 +125,13 @@ export function lockDay(month, rules) {
   const next = addMonths(month, 1);
   return addDay(next, payrollRules(rules).lock_day - 1);
 }
+/** The first day drafts can be saved: the day after the lock. lock_day -1 is the month's own last day, 0 the 1st. */
+export const openDay = (month, rules) => addDay(lockDay(month, rules), 1);
+/** Salary setup's choices for that day: [lock_day, words]. */
+export const OPEN_DAYS = Object.freeze([
+  [-1, 'The last day of the month'], [0, 'The 1st of the next month'],
+  ...['2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th'].map((w, i) => [i + 1, `The ${w} of the next month`]),
+]);
 /** Pay day for a month's salary: in the next month; a Sunday moves to the Saturday before. */
 export function payDay(month, rules) {
   const r = payrollRules(rules);
@@ -227,6 +234,9 @@ export const PAY_DAY = Object.freeze({
  *   leaveLeft    paid leave carried from last month (null: none); leaveBook's
  *                carryInto() gives it even when a month's salary was not run
  * person.left_on, the last working day: days after it are not paid.
+ * When salaries are made on the month's last day (rules.lock_day -1), that day is
+ * not over yet: someone who has not started counts as worked (days.last_open: 1),
+ * unless a manager marked them absent or it is leave.
  * Returns the draft the database expects, plus the calendar and travel days for screens.
  */
 export function computePay({
@@ -243,6 +253,8 @@ export function computePay({
   const holidaySet = new Set((holidays || []).map((h) => h.day || h));
   const isWorking = (day) => weekdayOf(day) !== Number(staff?.weekly_off ?? 0) && !holidaySet.has(day);
   const trialDay = (day) => !!(r.nowork_paid_until && day <= r.nowork_paid_until);
+  const closing = r.lock_day < 0 && today === end;
+  let lastOpen = 0;
 
   // Before joining there is no allowance for the month yet (the joining month has one).
   let leaveAvail = Math.max(0, Number(leaveLeft) || 0) + (joined && joined > end ? 0 : r.paid_leave);
@@ -270,7 +282,13 @@ export function computePay({
     // Days still to come (a weekly off or holiday too) are not paid yet.
     if (day > today) { open++; cells.push({ day, n: cell.n, status: 'future', paid: 0, half: cell.half }); continue; }
     let st = cell.status;
+    let under = cell.under || null;
     let p = null;
+    if (closing && day === end) {
+      if (st === 'today') { st = 'present'; lastOpen = 1; }
+      else if (st === 'leave_half' && under === 'today') { under = 'present'; lastOpen = 1; }
+      else if ((st === 'off' || st === 'holiday') && (cell.work?.level === 'full' || cell.work?.level === 'half')) st = 'off_worked';
+    }
     if (joined && day < joined) st = 'not_joined';
     else if (st === 'before') st = 'precrm';
     else if (st === 'nowork') st = trialDay(day) ? 'nowork_paid' : 'nowork';
@@ -281,17 +299,17 @@ export function computePay({
     } else if (st === 'off_worked') {
       if (r.off_comp) { const g = cell.work?.level === 'half' ? 0.5 : 1; leaveAvail += g; compOff += g; }
     } else if (st === 'leave_half') {
-      if (cell.under === 'future' || cell.under === 'today') { open++; cells.push({ day, n: cell.n, status: cell.under, paid: 0, half: cell.half }); continue; }
+      if (under === 'future' || under === 'today') { open++; cells.push({ day, n: cell.n, status: under, paid: 0, half: cell.half }); continue; }
       const part = leavePart(leaveAvail, leaveUsed, 0.5);
       leaveUsed += part;
-      const workPart = WORKED.includes(cell.under) || (cell.under === 'nowork' && trialDay(day)) ? 0.5 : 0;
+      const workPart = WORKED.includes(under) || (under === 'nowork' && trialDay(day)) ? 0.5 : 0;
       p = part + workPart;
     }
     if (st === 'future' || st === 'today') { open++; cells.push({ day, n: cell.n, status: st, paid: 0 }); continue; }
     if (p === null) p = PAY_DAY[st]?.paid ?? 0;
     if (c[st] !== undefined) c[st]++;
     if (counts) { paid += p; unpaid += 1 - p; }
-    cells.push({ day, n: cell.n, status: st, paid: p, half: cell.half || null, under: cell.under || null });
+    cells.push({ day, n: cell.n, status: st, paid: p, half: cell.half || null, under, ...(lastOpen && day === end ? { open: true } : {}) });
   }
   let lateCut = 0;
   if (r.late_cut && c.late >= 3) {
@@ -364,7 +382,7 @@ export function computePay({
     days: {
       in_month: inMonth, denom, rule: r.day_rate, paid, unpaid, ...c,
       late_cut_days: lateCut, leave_left: leaveLeftAfter, joined_on: joined,
-      leave_used: leaveUsed, comp_off: compOff, ...(leftOn ? { left_on: leftOn } : {}),
+      leave_used: leaveUsed, comp_off: compOff, ...(leftOn ? { left_on: leftOn } : {}), ...(lastOpen ? { last_open: 1 } : {}),
     },
     lines,
     incentive_keys: mine.map((i) => ({ lead_id: i.lead_id, staff_id: i.staff_id })),
@@ -492,6 +510,20 @@ export function monthPays(d, { leaveLeftFor, expenses = [] } = {}) {
       incentives: d.incentives, advances: d.advances, leaveLeft: fromBook ?? d.leave_left?.[person.user_id] ?? null, expenses,
     });
   }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * A salary made on the month's last day, looked at again once that day is over:
+ * how much more (+) or less (-) it paid than the attendance now says, and paid
+ * leave days it left out. null: nothing to put right.
+ *   slip  a saved salary; pay  computePay() for the same month today; end  the month's last day
+ */
+export function lastDayGap(slip, pay, { today, end }) {
+  if (!slip || !pay?.complete || slip.status === 'draft' || today <= end || !slip.made_at) return null;
+  if (istDate(Date.parse(slip.made_at)) > end || slip.base_monthly !== pay.base_monthly) return null;
+  const money = linesOf(slip.lines, 'base') - linesOf(pay.lines, 'base');
+  const leave = (Number(pay.days.leave_left) || 0) - (Number(slip.days?.leave_left) || 0);
+  return money || leave > 0 ? { money, leave: Math.max(0, leave) } : null;
 }
 
 /** The sum of a slip's lines of one kind. */
