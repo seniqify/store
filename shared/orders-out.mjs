@@ -15,8 +15,8 @@ const TEST = { id: 'test', at: null, name: 'Test order', phone: '', address: 'Th
 const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const itemText = (i) => [clean(i?.name), [i?.size, i?.color, i?.variant].map(clean).filter(Boolean).join(', ')].filter(Boolean).join(' - ') + ` x ${Number(i?.qty) || 1}`;
 export const payText = (o) => (o.paid ? 'Paid online' : Number(o.advance) > 0 ? `Advance ${o.advance} paid, rest on delivery` : 'Cash on delivery');
-/** India's date and time: 05-01-2027 14:05. */
-export const indiaTime = (at) => { const d = new Date((at ? Date.parse(at) : Date.now()) + 330 * 60000).toISOString(); return `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)} ${d.slice(11, 16)}`; };
+/** India's date and time, written so that a sheet of any country reads the same day: 2027-01-05 14:05. */
+export const indiaTime = (at) => new Date((at ? Date.parse(at) : Date.now()) + 330 * 60000).toISOString().slice(0, 16).replace('T', ' ');
 
 /** The order as the tools get it. */
 export function orderJson(job) {
@@ -37,8 +37,10 @@ const cell = (v) => { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) ?
 /** The order as one line of the sheet, with the heading for an empty sheet. */
 export function orderLine(job) {
   const o = orderJson(job);
-  return { id: o.test ? `test ${o.created_at_india}` : o.order_id.slice(0, 8).toUpperCase(), columns: COLUMNS,
-    row: [o.test ? `test ${o.created_at_india}` : o.order_id.slice(0, 8).toUpperCase(), cell(o.created_at_india), cell(o.customer_name), cell(o.customer_phone), cell(o.address), cell(o.pincode), cell(o.items_text), o.pieces, o.total, cell(o.payment), cell(o.notes)] };
+  // With a # in front, a number like 1E234567 stays a name and is not counted out.
+  const id = o.test ? `test ${o.created_at_india}` : `#${o.order_id.slice(0, 8).toUpperCase()}`;
+  return { id, columns: COLUMNS,
+    row: [id, cell(o.created_at_india), cell(o.customer_name), cell(o.customer_phone), cell(o.address), cell(o.pincode), cell(o.items_text), o.pieces, o.total, cell(o.payment), cell(o.notes)] };
 }
 
 /**
@@ -59,3 +61,26 @@ export async function sendOrder(job, fetcher = fetch) {
     return { ok: back.status === 200 && (await back.text()).trim() === 'ok', status: back.status };
   } catch { return { ok: false, status: 0 }; }
 }
+
+/**
+ * What the owner pastes into their own Google Sheet (Extensions > Apps Script). It
+ * runs in their account, adds one line for an order and never the same order twice:
+ * we send again when Google was slow to answer.
+ */
+export const SHEET_SCRIPT = `function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var order = JSON.parse(e.postData.contents);
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    if (sheet.getLastRow() === 0) { sheet.appendRow(order.columns); sheet.setFrozenRows(1); }
+    var last = sheet.getLastRow();
+    var ids = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getDisplayValues() : [];
+    var known = ids.some(function (row) { return row[0] === order.id; });
+    if (!known) sheet.appendRow(order.row);
+    return ContentService.createTextOutput('ok');
+  } finally {
+    lock.releaseLock();
+  }
+}
+`;

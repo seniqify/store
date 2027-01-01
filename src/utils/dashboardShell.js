@@ -131,7 +131,7 @@ const SUBTITLES = {
   reviews: 'What buyers say about your shop',
   offers: 'Coupon codes for your buyers',
   ads: 'Facebook and Instagram',
-  apps: 'New looks for your shop page',
+  apps: 'Themes, widgets and connectors',
   abandoned: 'Added to cart but did not buy',
   analytics: 'Sales, profit and visits',
   setup: 'Email, GST, payments, delivery and invoices, in one place',

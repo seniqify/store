@@ -3270,7 +3270,7 @@ const WaSection = lazy(() => import('../components/manage/wa/WaSection'));
 const BookingArea = lazy(() => import('../components/manage/booking/BookingArea'));
 // The front desk of a hotel or lodge: loaded only by restaurants with rooms.
 const StayArea = lazy(() => import('../components/manage/stay/StayArea'));
-// The App store: themes for the shop page (src/looks).
+// The App store: themes, widgets and connectors for the shop page (src/looks, src/apps).
 const AppStoreTab = lazy(() => import('../components/manage/AppStoreTab'));
 // Its sections; `stay` is the same set-up for a restaurant that has no rooms yet.
 const HOTEL_TABS = new Set(['desk', 'rooms', 'roomcal', 'guests', 'house', 'spa', 'act', 'staff', 'prices']);
@@ -4066,7 +4066,9 @@ export default function ManageStore() {
               onLook={(look) => {
                 const dress = (c) => { const theme = { ...c.theme }; delete theme.look; return { ...c, theme: look ? { ...theme, look } : theme }; };
                 setConfig(dress); cacheStore(withoutPrivate(dress(config)));
-              }} />
+              }}
+              onApps={(apps) => { const put = (c) => ({ ...c, apps }); setConfig(put); cacheStore(withoutPrivate(put(config))); }}
+              onOffers={() => goTab('offers')} />
           </Suspense>
         ) : tab === 'ads' ? (
           <div className="animate-pl-fade-up">

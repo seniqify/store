@@ -12,7 +12,6 @@ import { resolveSelection } from './pricing.mjs';
 import { planPaused } from './plan-stage.mjs';
 import { openOption, isSoldOut } from '../src/utils/stockCount.js';
 
-// eslint-disable-next-line no-control-regex
 const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
 const xml = (v) => clean(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const line = (v, n) => [...clean(v).replace(/\s+/g, ' ').trim()].slice(0, n).join('');

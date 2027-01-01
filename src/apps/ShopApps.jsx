@@ -179,7 +179,7 @@ function Arrival({ o }) {
   const pin = useKept('all', 'pin') || ''; const [now] = useState(() => new Date());
   const found = pin.length === 6 ? arrivalDay(o, pin, now) : null;
   return (
-    <div className="ap ap-when"><Truck size={21} />
+    <div className="ap ap-when" data-app="arrival"><Truck size={21} />
       <label><span>{found ? <>Reaches you by <b>{dayWords(found.day)}</b></> : pin.length === 6 ? 'We do not know this PIN code. Please check it.' : 'When will it reach you?'}</span>
         <input value={pin} onChange={(e) => keep('all', 'pin', e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="postal-code" placeholder="PIN code" aria-label="Your PIN code" /></label>
     </div>
@@ -189,7 +189,7 @@ function Sizes({ tables }) {
   const [open, setOpen] = useState(false); const [at, setAt] = useState(0); const t = tables[at] || tables[0];
   return (
     <>
-      <button type="button" className="ap ap-size" onClick={() => setOpen(true)}><Ruler size={19} />Which size fits me?<ChevronRight size={18} /></button>
+      <button type="button" className="ap ap-size" data-app="sizes" onClick={() => setOpen(true)}><Ruler size={19} />Which size fits me?<ChevronRight size={18} /></button>
       {open ? (
         <Sheet title={t.title} onClose={() => setOpen(false)}>
           {tables.length > 1 ? <div className="ap-tabs">{tables.map((x, i) => <button key={x.title} type="button" aria-pressed={i === at} onClick={() => setAt(i)}>{x.title}</button>)}</div> : null}
