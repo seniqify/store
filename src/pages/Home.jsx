@@ -35,6 +35,7 @@ import { onlineOnly } from '../utils/codChoice';
 import { shopOffers } from '../../shared/plan-stage.mjs';
 import { takeRestoreIntent, restoreCartLines, syncCart, syncNote } from '../utils/cartRestore';
 import { isSoldOut, lineLimit, openOption } from '../utils/stockCount';
+import { lowest } from '../looks/looks.mjs';
 
 /**
  * Home — the main storefront page.
@@ -45,7 +46,7 @@ import { isSoldOut, lineLimit, openOption } from '../utils/stockCount';
  * Layout:
  *   Hero → Trust strip → [ProductGrid + OrderForm] | [Sticky cart] → Footer
  */
-export default function Home({ externalCartOpen, onExternalCartClose, onCartCountChange }) {
+export default function Home({ externalCartOpen, onExternalCartClose, onCartCountChange, dress = null, externalAskOpen = false, onExternalAskClose }) {
   const [cartOpen,        setCartOpen]        = useState(false);
   const [checkoutOpen,    setCheckoutOpen]    = useState(false);
   const [askOpen,         setAskOpen]         = useState(false);   // mobile search/AI overlay
@@ -83,6 +84,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   const primaryDark = theme?.primaryDark ?? '#0f766e';
   const freeAbove   = config.cart?.freeShippingAbove ?? 0;
   const premium     = theme?.mode === 'dark';   // Premium Dark storefront → redesigned cards + product page
+  // A theme from the App store draws the top, the sections and the list's frame
+  // (src/looks). The products, cart, checkout and product page below stay these.
+  const look        = dress?.look ?? null;
+  const keep        = look ? { state: { keep: true } } : {};
+  const [under, setUnder] = useState(null);   // "₹199 and below", picked in a theme's budget tiles
 
   // Food stores read better with menu vocabulary ("Browse menu", "7 dishes").
   const isRestaurant = config.businessType === 'restaurant';
@@ -267,10 +273,20 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     const to = id === 'all' ? shopPath(config) : shopPath(config, { categoryId: categoryLinkId(cat) });
     // replace: true — browsing categories must not stack history entries
     // between the shop and wherever the shopper came from.
-    if ((config.slug || config.demoPath) && to !== window.location.pathname) navigate(to, { replace: true });
+    if ((config.slug || config.demoPath) && to !== window.location.pathname) navigate(to, { replace: true, ...keep });
     setLocalCategory(id);
     scrollToProducts();
   };
+
+  const openProduct = (id) => navigate(shopPath(config, { productId: id }), keep);
+
+  // A theme's front page is long: a link to one category lands on its products.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (!look || landed.current) return;
+    landed.current = true;
+    if (categoryId) setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'instant', block: 'start' }), 80);
+  }, [look, categoryId]);
 
   // ── Hero social proof: approved-review aggregate → ★ pill next to the name ──
   const [heroRating, setHeroRating] = useState(null);
@@ -347,6 +363,14 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     }
   }, [externalCartOpen, onExternalCartClose]);
 
+  // ── A theme's own search button → the search screen ──────────────────────
+  useEffect(() => {
+    if (!externalAskOpen) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAskOpen(true);
+    onExternalAskClose?.();
+  }, [externalAskOpen, onExternalAskClose]);
+
   // Load the store's Meta Pixel (paid plans) so their Facebook/Instagram ads can
   // track conversions: the pixel the owner added and, when different, the one
   // their PocketLink ads optimise on. A store with neither clears the last store's.
@@ -390,8 +414,41 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     setCheckoutOpen(true);
   }
 
+  const grid = (
+    <ProductGrid
+      products={under ? saleProducts.filter((p) => lowest(p) <= under) : saleProducts}
+      categories={categories}
+      cart={cart}
+      onAddToCart={handleAddToCart}
+      onIncrease={moreOf}
+      onDecrease={decreaseQty}
+      onSetQty={setLineQty}
+      onOpenDetail={openProduct}
+      activeCategory={activeCategory}
+      onCategoryChange={selectCategory}
+      categoryRailClassName="hidden"   /* category nav now lives in the pills above */
+      showSearch={false}   /* the hero StoreSearchBar above already searches */
+      salesMap={salesMap}  /* real social proof on each card */
+      premium={premium || Boolean(look)}
+      showUnit={Boolean(look?.unit)}
+    />
+  );
+  const saleBanner = liveOffers.length > 0 ? <StoreSaleBanner offers={liveOffers} primary={primary} primaryDark={primaryDark} /> : null;
+  const forLook = look ? {
+    config, look, products: saleProducts, mostLoved, salesMap, cart, waLink, active: activeCategory, max: under,
+    add: handleAddToCart, inc: moreOf, dec: decreaseQty, setQty: setLineQty, open: openProduct, category: selectCategory, toProducts: scrollToProducts,
+    under: (n) => { setUnder(n); if (n) { if (activeCategory !== 'all') selectCategory('all'); else scrollToProducts(); } },
+  } : null;
+
   return (
-    <div className={['min-h-screen bg-[#f8fafc] w-full overflow-x-hidden lg:pb-0', itemCount > 0 ? 'pb-32' : 'pb-16'].join(' ')}>
+    <div className={look ? 'min-h-screen bg-[#f8fafc] w-full lg:pb-0' : `min-h-screen bg-[#f8fafc] w-full overflow-x-hidden lg:pb-0 ${itemCount > 0 ? 'pb-32' : 'pb-16'}`}>
+      {look ? (
+        <>
+          <dress.parts.LookTop s={forLook} sale={saleBanner} />
+          <dress.parts.LookProducts s={forLook}>{grid}</dress.parts.LookProducts>
+          <dress.parts.LookAfter s={forLook} />
+        </>
+      ) : (<>
 
       {/* ── Store hero: cover image OR branded gradient + personal-brand card ── */}
       <header className="relative w-full">
@@ -506,9 +563,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
       )}
 
       {/* ── Sale banner (live scheduled sale) → else static promo ribbon ───── */}
-      {liveOffers.length > 0 ? (
-        <StoreSaleBanner offers={liveOffers} primary={primary} primaryDark={primaryDark} />
-      ) : promoText ? (
+      {saleBanner ?? (promoText ? (
         <div className="w-full px-3 sm:px-4 mt-4">
           <div className="max-w-7xl mx-auto relative overflow-hidden rounded-2xl shadow-sm"
                style={{ background: `linear-gradient(135deg, ${primary}, ${primaryDark})` }}>
@@ -529,7 +584,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
             </div>
           </div>
         </div>
-      ) : null}
+      ) : null)}
 
       {/* Feature badges now live under the store name in the hero (see above). */}
 
@@ -636,22 +691,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               </h2>
             )}
 
-            <ProductGrid
-              products={saleProducts}
-              categories={categories}
-              cart={cart}
-              onAddToCart={handleAddToCart}
-              onIncrease={moreOf}
-              onDecrease={decreaseQty}
-              onSetQty={setLineQty}
-              onOpenDetail={(id) => navigate(shopPath(config, { productId: id }))}
-              activeCategory={activeCategory}
-              onCategoryChange={selectCategory}
-              categoryRailClassName="hidden"   /* category nav now lives in the pills above */
-              showSearch={false}   /* the hero StoreSearchBar above already searches */
-              salesMap={salesMap}  /* real social proof on each card */
-              premium={premium}
-            />
+            {grid}
             </>)}
 
           </div>
@@ -728,10 +768,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
           </aside>
         </div>
       </div>
+      </>)}
 
       {/* ── Mobile Ask / search overlay — opened from the bottom-nav Ask tab ── */}
       {searchable && askOpen && (
-        <div className="lg:hidden fixed inset-0 z-[70] bg-[#f8fafc] flex flex-col">
+        <div className={[look ? '' : 'lg:hidden', 'fixed inset-0 z-[70] bg-[#f8fafc] flex flex-col'].join(' ')}>
           <div className="flex items-center gap-2 px-3 py-3 bg-white border-b border-gray-100 flex-shrink-0">
             <button type="button" onClick={() => setAskOpen(false)} aria-label="Close"
               className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors">
@@ -751,7 +792,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               waLink={waLink}
               aiEnabled={aiAskEnabled}
               referrals={config.localReferrals !== false}
-              onOpenProduct={(id) => { setAskOpen(false); navigate(shopPath(config, { productId: id })); }}
+              onOpenProduct={(id) => { setAskOpen(false); openProduct(id); }}
             />
           </div>
         </div>
@@ -784,9 +825,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
           shown={isRestaurant && lang !== 'en' ? { name: dishName(detailProduct, lang), about: dishAbout(detailProduct, lang) } : null}
           rating={heroRating}
           itemCount={itemCount}
-          onClose={() => navigate(shopPath(config))}
+          onClose={() => navigate(shopPath(config), keep)}
           onAddToCart={handleAddToCart}
-          onViewCart={() => { navigate(shopPath(config)); setCartOpen(true); }}
+          onViewCart={() => { navigate(shopPath(config), keep); setCartOpen(true); }}
           premium={premium}
           config={config}
         />

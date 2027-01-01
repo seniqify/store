@@ -21,6 +21,7 @@ import AdminManagerLog from './AdminManagerLog.jsx';
 import AdminOrders from './AdminOrders.jsx';
 import AdminPeople from './AdminPeople.jsx';
 import AdminCoins from './AdminCoins.jsx';
+import AdminAppStore from './AdminAppStore.jsx';
 import AdminInvoices from './AdminInvoices.jsx';
 import AdminSystem from './AdminSystem.jsx';
 import AdminSalary, { AdminSalaryPerson } from './AdminSalary.jsx';
@@ -133,12 +134,13 @@ function NotAdmin() {
 
 const MENU = [
   ['', 'Home', 'home'], ['stores', 'Stores', 'store'], ['orders', 'Orders and delivery', 'box'], ['billing', 'Billing and plans', 'card'],
-  ['invoices', 'Invoices', 'list'], ['coins', 'Coins and WhatsApp', 'coin'], ['people', 'People and access', 'people'], ['team', 'Sales team', 'people'], ['requests', 'Requests', 'list'],
+  ['invoices', 'Invoices', 'list'], ['coins', 'Coins and WhatsApp', 'coin'], ['app-store', 'App store', 'store'], ['people', 'People and access', 'people'], ['team', 'Sales team', 'people'], ['requests', 'Requests', 'list'],
   ['salary', 'Salary', 'wallet'], ['incentives', 'Incentives', 'coin'], ['manager-log', 'CRM manager log', 'list'], ['system', 'System and switches', 'server'],
   ['log', 'Audit log', 'list'],
 ];
 // Who sees which menu item (the database checks again on every call).
 const SEES = {
+  'app-store': (r) => canDo(r, 'money'),
   team: (r) => canDo(r, 'people') || canDo(r, 'salary'), requests: (r) => canDo(r, 'people') || canDo(r, 'salary'),
   salary: (r) => canDo(r, 'salary'), incentives: (r) => canDo(r, 'salary'),
   'manager-log': (r) => canDo(r, 'people') || canDo(r, 'salary'),
@@ -256,6 +258,7 @@ export default function AdminApp({ base = '' }) {
           <Route path="orders" element={<AdminOrders />} />
           <Route path="people" element={<AdminPeople />} />
           <Route path="coins" element={<AdminCoins />} />
+          <Route path="app-store" element={<AdminAppStore />} />
           <Route path="invoices" element={<AdminInvoices />} />
           <Route path="system" element={<AdminSystem />} />
           <Route path="team" element={<AdminSalesTeam />} />

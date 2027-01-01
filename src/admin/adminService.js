@@ -201,6 +201,10 @@ export const payrollAdvanceRemove = (id, reason) => rpc('admin_payroll_advance_r
 /** The WhatsApp "salary paid" message (sent only when its template is set). */
 export const payrollNotify = (slipId) => fn('admin-salary', { action: 'notify', slipId });
 
+// ── The App store in Manage (supabase/app-store-forward.sql); prices in paise ──
+export const appStore = () => rpc('admin_app_store');
+export const appStoreSet = (item, pricePaise, onSale, reason) => rpc('admin_app_store_set', { p_item: item, p_price_paise: pricePaise, p_on_sale: onSale, p_reason: reason });
+
 // ── GST invoices for payments to PocketLink (supabase/invoices-forward.sql) ──
 export const plSeller = () => rpc('admin_pl_seller');
 export const plSellerSave = (data, reason) => rpc('admin_pl_seller_set', { p_data: data, p_reason: reason });

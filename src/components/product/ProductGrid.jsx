@@ -53,6 +53,7 @@ export default function ProductGrid({
   searchPlaceholder = 'Search products…', showSearch = true,
   salesMap = null,        // Map<productName, {sold,orders,soldWeek}> → real social proof
   premium = false,        // Premium Dark storefront → redesigned cards
+  showUnit = false,       // a theme for daily needs keeps "1 kg" on them
 }) {
   // Category can be controlled by the parent (Home lifts it so the bottom-nav
   // "Categories" tab can drive the filter); otherwise it's local.
@@ -229,7 +230,7 @@ export default function ProductGrid({
           />
         ) : (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 w-full max-w-full">
+            <div className="pl-grid grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 w-full max-w-full">
               {shown.map((product) => (
                 <ProductCard
                   key={product.id}
@@ -242,6 +243,7 @@ export default function ProductGrid({
                   onOpen={onOpenDetail}
                   proof={salesMap ? proofFor(salesMap.get(product.name)) : null}
                   premium={premium}
+                  showUnit={showUnit}
                 />
               ))}
             </div>

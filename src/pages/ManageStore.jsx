@@ -20,7 +20,7 @@ import {
   Truck, ShoppingCart, LayoutDashboard, LayoutGrid,
   Bell, Volume2, VolumeX, Megaphone, Wallet, AlertTriangle, MessageCircle, UtensilsCrossed, ListChecks,
   CalendarDays, CalendarCheck, CalendarClock, Wrench, UsersRound, FileText, ConciergeBell, KeyRound, BedDouble,
-  Flower2, Sailboat, UserCog,
+  Flower2, Sailboat, UserCog, Store,
 } from 'lucide-react';
 import { openStorePoster } from '../utils/storePoster';
 import { isValidUpiVpa } from '../utils/upiLink';
@@ -28,6 +28,7 @@ import { normaliseHours, defaultHours, getStoreStatus, DAY_ORDER, DAY_FULL } fro
 import { loadBusiness }                               from '../utils/BusinessLoader';
 import { fetchStore, updateStore, fetchPrivate, removeStore } from '../utils/storeService';
 import { hasInlinePhotos, moveInlinePhotos }                from '../utils/inlinePhotos';
+import { canWear, lookOf }                                from '../looks/looks.mjs';
 import { privateOf, withPrivate, withoutPrivate }           from '../../shared/shop-private.mjs';
 import { categoryLinkId }                                from '../../api/_categoryLink.js';
 import { cacheStore, clearCachedStore }               from '../utils/businessStorage';
@@ -2829,6 +2830,13 @@ function ManageSettings({ config, onChange, onSave, onSaveWith, saveStatus, save
             <IconPicker value={config.logoEmoji} onChange={(emoji) => update({ logoEmoji: emoji })} category={config.category} accent={themeColor} />
           </div>
 
+          {/* A theme from the App store has its own colours and top of the page. */}
+          {lookOf(config) && (
+            <p className="text-[13px] text-gray-600 bg-gray-50 border border-gray-100 rounded-xl px-3.5 py-2.5">
+              Your shop wears <b>{lookOf(config).name}</b> from the App store. The colour, theme and banner below show again when you go back to the simple look.
+            </p>
+          )}
+
           {/* Brand color */}
           <div>
             <label className={lCls()}>Brand Color</label>
@@ -3261,6 +3269,8 @@ const WaSection = lazy(() => import('../components/manage/wa/WaSection'));
 const BookingArea = lazy(() => import('../components/manage/booking/BookingArea'));
 // The front desk of a hotel or lodge: loaded only by restaurants with rooms.
 const StayArea = lazy(() => import('../components/manage/stay/StayArea'));
+// The App store: themes for the shop page (src/looks).
+const AppStoreTab = lazy(() => import('../components/manage/AppStoreTab'));
 // Its sections; `stay` is the same set-up for a restaurant that has no rooms yet.
 const HOTEL_TABS = new Set(['desk', 'rooms', 'roomcal', 'guests', 'house', 'spa', 'act', 'staff', 'prices']);
 // A lodge has no restaurant: these sections are not there (src/utils/resort.js).
@@ -3271,7 +3281,7 @@ const BOOKING_TABS = new Set(['home', 'bookings', 'calendar', 'quotes', 'payment
 // ── Main ManageStore Page ─────────────────────────────────────────────────────
 // Sections laid out for the full computer width (the rest keep a reading column).
 const WIDE_TABS = new Set(['home', 'orders', 'products', 'delivery', 'whatsapp', 'customers', 'payments',
-  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'tables', 'bookings', 'calendar', 'quotes', 'team', 'desk', 'rooms', 'roomcal', 'guests', 'house', 'spa', 'act', 'staff', 'prices', 'stay']);
+  'abandoned', 'reviews', 'offers', 'analytics', 'insights', 'ads', 'apps', 'tables', 'bookings', 'calendar', 'quotes', 'team', 'desk', 'rooms', 'roomcal', 'guests', 'house', 'spa', 'act', 'staff', 'prices', 'stay']);
 // Assistant and Settings keep a reading column, as in the prototype.
 // True on a computer-sized screen (the side menu shows from Tailwind's lg, 1024px).
 function useIsDesktop() {
@@ -3288,7 +3298,7 @@ function useIsDesktop() {
 }
 
 // Sections a link may open with ?tab= (alerts, the app icon's shortcuts).
-const LINKABLE_TABS = new Set(['home', 'tables', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers', 'bookings', 'calendar', 'quotes', 'desk', 'rooms', 'roomcal', 'guests', 'house', 'spa', 'act']);
+const LINKABLE_TABS = new Set(['home', 'apps', 'tables', 'orders', 'payments', 'products', 'delivery', 'customers', 'reviews', 'settings', 'analytics', 'whatsapp', 'offers', 'bookings', 'calendar', 'quotes', 'desk', 'rooms', 'roomcal', 'guests', 'house', 'spa', 'act']);
 // 'start' = where this shop begins: the front desk of a hotel, Home for the rest.
 function initialTab() {
   try {
@@ -3769,6 +3779,8 @@ export default function ManageStore() {
     { key: 'insights',   label: 'AI Insights', icon: Sparkles  },
     ...(isService && !booking ? [] : [{ key: 'ads', label: 'Ads', icon: Megaphone }]),
     { key: 'reviews',    label: 'Reviews',     icon: Star      },
+    // Themes are made for product shops.
+    ...(canWear(config) ? [{ key: 'apps', label: 'App store', icon: Store }] : []),
     { key: 'products',   label: booking ? 'Services' : isRestaurant ? 'Menu' : 'Products', icon: booking ? Wrench : Package  },
     // Coupons work in the cart, and a booking has no cart.
     ...(booking ? [] : [{ key: 'offers', label: 'Offers', icon: Percent }]),
@@ -4046,6 +4058,15 @@ export default function ManageStore() {
             <AiInsightsTab slug={businessSlug} pin={storePin} themeColor={themeColor}
                            enabled={aiInsightsEnabled} businessName={config.businessName} config={config} domain={liveDomain} />
           </div>
+        ) : tab === 'apps' && canWear(config) ? (
+          <Suspense fallback={<p className="py-16 text-center text-sm text-gray-500">Loading…</p>}>
+            {/* What the shop wears is saved by the App store itself; the dashboard only takes it over. */}
+            <AppStoreTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} viewHref={viewHref} wide={isDesktop}
+              onLook={(look) => {
+                const dress = (c) => { const theme = { ...c.theme }; delete theme.look; return { ...c, theme: look ? { ...theme, look } : theme }; };
+                setConfig(dress); cacheStore(withoutPrivate(dress(config)));
+              }} />
+          </Suspense>
         ) : tab === 'ads' ? (
           <div className="animate-pl-fade-up">
             <AdsTab config={config} pin={storePin} themeColor={themeColor} onConfig={handleChange} />
