@@ -166,7 +166,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
   ) : null;
 
   return (
-    <div className="hs" data-look={dress?.look.id} style={vars}>
+    <div className="hs" data-look={dress?.look.plan} style={vars}>
       {/* ── First screen ── */}
       {dress ? <dress.parts.StayHero s={{ config, look: dress.look, today, from, to, guests, setGuests, openDates, toRooms, stats, wa, tel, mine: mine && myBooking }} /> : <section className={`hs-hero ${coverImage ? 'photo' : 'hs-dots'}`}>
         {coverImage ? <div className="pic"><img src={coverImage} alt="" fetchPriority="high" /></div> : <div className={`hs-wall${long}`} aria-hidden="true">{rooms.slice(0, 3).map((r) => <RoomKey key={r} room={r} />)}</div>}

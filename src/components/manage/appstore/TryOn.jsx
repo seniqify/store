@@ -5,21 +5,22 @@ import { mainBtn } from './kit';
 
 /**
  * The shop's real page in a frame, with a theme or a widget that only the owner sees
- * (src/utils/tryOn.js). `app`: a widget's settings; the frame asks for them here.
+ * (src/utils/tryOn.js). `app`: a widget's settings, `look`: the design of a theme
+ * made in Studio; the frame asks for them here.
  */
-export default function TryOn({ name, src, app = null, hint, action, onAction, onClose, wide, btn }) {
+export default function TryOn({ name, src, app = null, look = null, hint, action, onAction, onClose, wide, btn }) {
   const [screen, setScreen] = useState(wide ? 'computer' : 'phone');
   const [ready, setReady] = useState(false);
   const frame = useRef(null);
   // Before the frame is on the page: it reads this while it starts.
-  const [given] = useState(() => { window.__plTryApp = app?.set || null; return true; });
+  const [given] = useState(() => { window.__plTryApp = app?.set || null; window.__plTryLook = look; return true; });
   useEffect(() => {
     const was = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = was; window.removeEventListener('keydown', onKey); };
   }, [onClose]);
-  useEffect(() => () => { delete window.__plTryApp; }, []);
+  useEffect(() => () => { delete window.__plTryApp; delete window.__plTryLook; }, []);
   // A widget lower down on the page: go to it once it is drawn.
   useEffect(() => {
     if (!ready || !app) return undefined;

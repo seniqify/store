@@ -220,7 +220,8 @@ test('routes: the table page, the kitchen screen and the bill page', () => {
   assert.match(APP, /<Route path="\/:businessSlug\/t\/:tableKey" element=\{<ErrorBoundary><TablePage \/><\/ErrorBoundary>\} \/>/);
   assert.match(APP, /<Route path="\/:businessSlug\/kitchen" element=\{<ErrorBoundary><KitchenPage \/><\/ErrorBoundary>\} \/>/);
   assert.match(APP, /<Route path="\/bill\/:token"\s+element=\{<DineBill \/>\} \/>/);
-  assert.ok(APP.indexOf('/:businessSlug/t/:tableKey') < APP.indexOf('path="/:businessSlug"'), 'before the shop route');
+  // The main site's routes come last in the file; PocketLink Studio has a shop page of its own above them.
+  assert.ok(APP.indexOf('/:businessSlug/t/:tableKey') < APP.lastIndexOf('path="/:businessSlug"'), 'before the shop route');
   assert.notEqual(uniqueSlug('Bill'), 'bill', 'no shop can take /bill');
 });
 

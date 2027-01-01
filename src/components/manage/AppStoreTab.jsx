@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, ExternalLink, ImageOff, Loader2, Lock, Pencil, Play, Undo2 } from 'lucide-react';
 import { fetchAppStore, settleAppStore, buyItem, wearLook, setApp, testOut } from '../../utils/appStore';
-import { forShop, lookOf, LOOKS } from '../../looks/looks.mjs';
+import { forShop, lookOf, LOOKS, storeLooks } from '../../looks/looks.mjs';
 import { APPS, appsFor, cleanApp, readyApp } from '../../apps/apps.mjs';
 import { startOf, stateOf, tryOf, tryPath } from '../../apps/start.mjs';
 import { pinColors } from '../../utils/pinGate';
@@ -24,7 +24,8 @@ import { card, dayOf, lineBtn, mainBtn, rupees, TONE } from './appstore/kit';
  *
  * `onLook(look)` and `onApps(apps)` tell the dashboard what the shop has on now.
  */
-const nameOf = (id) => LOOKS[id]?.name || APPS[id]?.name || id;
+// What the owner chose for a theme; the rest of a saved look is the database's.
+const said = ({ id, title, photo, color }) => ({ id, ...(title ? { title } : {}), ...(photo ? { photo } : {}), ...(color ? { color } : {}) });
 const ID_ONLY = new Set(['google-analytics', 'google-ads', 'clarity', 'google-search']);
 
 export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488', viewHref, wide = false, onLook, onApps, onOffers }) {
@@ -49,7 +50,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   }, [slug, pin]);
   const take = useCallback(({ s, got }) => {
     setStore(s);
-    if (got?.length && s.ok) setNotice({ tone: 'ok', text: `Your payment came through. ${got.map(nameOf).join(' and ')} is yours.` });
+    if (got?.length && s.ok) setNotice({ tone: 'ok', text: `Your payment came through. ${got.map((id) => LOOKS[id]?.name || APPS[id]?.name || s.items.find((i) => i.id === id)?.name || id).join(' and ')} is yours.` });
   }, []);
   useEffect(() => {
     let alive = true;
@@ -68,10 +69,19 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   /* ── themes ── */
   // What the database says it wears, not an old copy of the settings.
   const wears = useMemo(() => (store?.ok ? lookOf(config, store.look || { id: '' }) : null), [config, store]);
-  const themes = useMemo(() => forShop(config).filter((t) => sold.has(t.id)), [config, sold]);
+  // The ready ones, and those the PocketLink team made in Studio: their design comes with the item.
+  const studio = useMemo(() => storeLooks(store?.items), [store]);
+  const all = useMemo(() => ({ ...LOOKS, ...Object.fromEntries(studio.map((k) => [k.id, k])) }), [studio]);
+  const nameOf = (id) => all[id]?.name || APPS[id]?.name || id;
+  const designed = (look) => { const k = look && sold.get(look.id)?.theme; return k ? { ...look, d: k.d, name: k.name } : look; };
+  const themes = useMemo(() => forShop(config, studio).filter((t) => sold.has(t.id)), [config, studio, sold]);
   const forSale = themes.filter(onSale);
   const mine = themes.filter((t) => has(t.id));
-  const looks = useMemo(() => Object.fromEntries(Object.keys(LOOKS).map((id) => [id, lookOf(config, { id })])), [config]);
+  const looks = useMemo(() => Object.fromEntries(Object.keys(all).map((id) => [id, lookOf(config, { id, d: sold.get(id)?.theme?.d, name: sold.get(id)?.theme?.name })])), [config, all, sold]);
+  // The shop wears an older version than the one in the store now.
+  // The PocketLink team tries an unfinished Studio theme on this shop (only our own shops).
+  const testing = Boolean(store?.look?.test);
+  const newer = Boolean(store?.look?.v && sold.get(store.look.id)?.theme?.v > store.look.v);
   const plain = (id) => looks[id];
 
   async function wear(look, then) {
@@ -85,9 +95,10 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       setSheet(null); setNotice({ tone: 'err', text: e?.message || 'Could not change your page right now. Please try again.' });
     } finally { setBusy(false); }
   }
+  const undoable = (look) => (look ? said(look) : null);
   const putOn = (id, extra = {}) => wear({ id, ...extra }, (before) => setSheet({ kind: 'done', id, before }));
   const takeOff = () => wear(null, () => { setSheet(null); setNotice({ tone: 'ok', text: 'Your page has the simple look again. Your themes stay yours.' }); });
-  const undo = (before) => wear(before, () => { setSheet(null); setNotice({ tone: 'ok', text: 'Your page looks as it did before.' }); });
+  const undo = (before) => wear(undoable(before), () => { setSheet(null); setNotice({ tone: 'ok', text: 'Your page looks as it did before.' }); });
 
   /* ── widgets and connectors ── */
   const widgets = useMemo(() => appsFor(config, 'widget').filter((a) => sold.has(a.id)), [config, sold]);
@@ -139,7 +150,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   async function pay(id) {
     setBusy(true); setNotice(null);
     try {
-      const r = await buyItem({ slug, pin, item: id, name: LOOKS[id] ? `${nameOf(id)} theme` : nameOf(id), phone: config.whatsappNumber, themeColor });
+      const r = await buyItem({ slug, pin, item: id, name: all[id] ? `${nameOf(id)} theme` : nameOf(id), phone: config.whatsappNumber, themeColor });
       if (!r.paid) return;
       const s = await fetchAppStore(slug, pin);
       if (s.ok) setStore(s);
@@ -181,6 +192,18 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   const Open = ({ name, to, id, children }) => <button type="button" onClick={() => go(to, id)} aria-label={name} className="text-left text-[16px] font-extrabold text-gray-900 focus:outline-none after:absolute after:inset-0 after:content-['']">{children || name}</button>;
   const back = (to, label) => <button type="button" onClick={() => go(to)} className="inline-flex items-center gap-1.5 min-h-11 -ml-2 px-2 rounded-xl text-[14px] font-bold text-gray-700 hover:bg-gray-100"><ArrowLeft size={17} />{label}</button>;
   const head = (title, text) => <><h2 className="text-[18px] font-extrabold text-gray-900">{title}</h2><p className="text-[14px] text-gray-500 mt-0.5 mb-4">{text}</p></>;
+
+  // Only Studio themes get new versions. The shop's page changes only when the owner says so.
+  const newVersion = newer && (
+    <div className="rounded-xl border border-gray-200 bg-gray-50 p-3.5">
+      <p className="text-[14px] font-bold text-gray-900">There is a newer version of {wears.name}</p>
+      <p className="text-[13px] text-gray-600 mt-0.5">It is yours already. Your words and photo stay.</p>
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <button type="button" onClick={() => setTrying({ look: store.look })} className={lineBtn}><Play size={16} />See it on my page</button>
+        <button type="button" disabled={busy} onClick={() => wear(said(store.look), () => setNotice({ tone: 'ok', see: true, text: 'Done. Your customers see the newer version within two minutes.' }))} className={lineBtn}>Put it on</button>
+      </div>
+    </div>
+  );
 
   const best = forSale.find((t) => !has(t.id) && !wearing(t.id));
   const sections = [...(themes.length || wears ? [['themes', 'Themes']] : []), ...(widgets.length ? [['widgets', 'Widgets']] : []), ...(connectors.length ? [['connectors', 'Connectors']] : []),
@@ -247,7 +270,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       );
     },
     item: () => {
-      const t = LOOKS[view.id]; const s = sold.get(view.id); const main = act(view.id); const look = wearing(view.id) ? wears : plain(view.id);
+      const t = all[view.id]; const s = sold.get(view.id); const main = act(view.id); const look = wearing(view.id) ? wears : plain(view.id);
       const stays = t.fits.includes('hotel') ? ['Your rooms, prices and photos', 'Bookings and the front desk', 'Your web address'] : t.fits.includes('service') ? ['Your services, prices and photos', 'Bookings, times and payments', 'Your web address'] : ['Your products, prices and photos', 'Orders, payments and checkout', 'Your web address'];
       return (
         <div className="space-y-5">
@@ -267,7 +290,8 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
               {wearing(view.id) ? (
                 <div className="mt-4 space-y-2.5">
                   <p className="inline-flex items-center gap-2 text-[15px] font-bold text-emerald-700"><CheckCircle2 size={19} />This is on your page now</p>
-                  <button type="button" onClick={() => go('edit')} className={`${mainBtn} w-full`} style={{ backgroundColor: btn }}><Pencil size={16} />Change words and photo</button>
+                  {!testing && <button type="button" onClick={() => go('edit')} className={`${mainBtn} w-full`} style={{ backgroundColor: btn }}><Pencil size={16} />Change words and photo</button>}
+                  {newer && newVersion}
                 </div>
               ) : (
                 <div className="mt-4 space-y-2.5">
@@ -295,12 +319,13 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
             <section className={`${card} p-4 sm:p-5`}>
               <p className="text-[13px] text-gray-500">Your page wears</p>
               <h2 className="text-[20px] font-extrabold text-gray-900">{wears ? wears.name : 'The simple look'}</h2>
-              <p className="text-[14px] text-gray-500 mt-0.5">{wears ? 'Your customers see this now.' : 'The look every PocketLink shop starts with.'}</p>
+              <p className="text-[14px] text-gray-500 mt-0.5">{testing ? 'The PocketLink team is trying a new theme here.' : wears ? 'Your customers see this now.' : 'The look every PocketLink shop starts with.'}</p>
               <div className="mt-4 flex flex-wrap gap-2.5">
-                {wears && <button type="button" onClick={() => go('edit')} className={mainBtn} style={{ backgroundColor: btn }}><Pencil size={16} />Change words and photo</button>}
+                {wears && !testing && <button type="button" onClick={() => go('edit')} className={mainBtn} style={{ backgroundColor: btn }}><Pencil size={16} />Change words and photo</button>}
                 <button type="button" onClick={() => go('themes')} className={wears ? lineBtn : mainBtn} style={wears ? undefined : { backgroundColor: btn }}>{wears ? 'Other themes' : 'See the themes'}</button>
                 {wears && <button type="button" disabled={busy} onClick={takeOff} className={lineBtn}>Use the simple look</button>}
               </div>
+              {newer && <div className="mt-4 max-w-md">{newVersion}</div>}
             </section>
           )}
           {mine.length > 0 && (
@@ -339,21 +364,22 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
         </div>
       </div>
     ),
-    edit: () => (wears ? (
+    edit: () => (wears && !testing ? (
       <div className="space-y-4">
         {back('mine', 'My things')}
         <h2 className="text-[20px] font-extrabold text-gray-900 !mt-1">Words and photo of {wears.name}</h2>
-        <EditLook key={JSON.stringify(store.look)} config={config} look={store.look} wide={wide} btn={btn} themeColor={themeColor} busy={busy} onTry={(look) => setTrying({ look })} onCancel={() => go('mine')}
+        <EditLook key={JSON.stringify(store.look)} config={config} look={designed(store.look)} def={all[store.look.id]} wide={wide} btn={btn} themeColor={themeColor} busy={busy} onTry={(look) => setTrying({ look })} onCancel={() => go('mine')}
           onSave={(draft) => wear(draft, () => { go('mine'); setNotice({ tone: 'ok', see: true, text: 'Done. Your customers see it within two minutes.' }); })} />
       </div>
     ) : null),
   };
   const first = sections[0][0];
-  const lost = !view.name || (['themes', 'widgets', 'connectors', 'mine'].includes(view.name) ? !sections.some(([k]) => k === view.name) : view.name === 'edit' ? !wears : !sold.has(view.id) || (view.name === 'app' ? ![...widgets, ...connectors].some(mineOrSold) : false));
+  const lost = !view.name || (['themes', 'widgets', 'connectors', 'mine'].includes(view.name) ? !sections.some(([k]) => k === view.name) : view.name === 'edit' ? !wears || testing : !sold.has(view.id) || (view.name === 'app' ? ![...widgets, ...connectors].some(mineOrSold) : false));
   const now = lost ? first : view.name;
   const named = sheet && nameOf(sheet.id); const isApp = Boolean(sheet && APPS[sheet.id]); const isWidget = isApp && APPS[sheet.id].kind === 'widget';
   // What was tried on can go live at once; a connector still needs its number.
   const canGo = isWidget && readyApp(sheet.id, draftOf(sheet.id), config);
+  const tried = trying?.look && designed(trying.look);
   const t = trying && (trying.look ? { id: trying.look.id, src: `/${slug}?${new URLSearchParams({ try: trying.look.id, ...(trying.look.title ? { title: trying.look.title } : {}), ...(trying.look.photo ? { photo: trying.look.photo } : {}), ...(trying.look.color === 'shop' ? { color: 'shop' } : {}) })}` } : { id: trying.app.id, src: tryPath(trying.app.id, slug, config, trying.app.set) });
 
   return (
@@ -375,7 +401,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       {body[now]()}
 
       {trying && (
-        <TryOn key={t.src} name={nameOf(t.id)} src={t.src} app={trying.app || null} wide={wide} btn={btn} onClose={closeTry}
+        <TryOn key={t.src} name={nameOf(t.id)} src={t.src} app={trying.app || null} look={tried?.d ? { d: tried.d, name: tried.name } : null} wide={wide} btn={btn} onClose={closeTry}
           action={trying.offer ? act(t.id) : null} onAction={() => { closeTry(); if (view.id !== t.id) go(trying.app ? 'app' : 'item', t.id); doAct(t.id); }} />
       )}
       {sheet?.kind === 'pay' && (

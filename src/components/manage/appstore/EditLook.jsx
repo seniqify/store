@@ -1,19 +1,19 @@
 import { useState } from 'react';
 import { Check, Loader2, Play } from 'lucide-react';
-import { heroWords, lookOf, LOOKS, photoChoices } from '../../../looks/looks.mjs';
+import { heroWords, lookOf, photoChoices } from '../../../looks/looks.mjs';
 import ThemePreview from './ThemePreview';
 import { box, card, chosen, lineBtn, mainBtn } from './kit';
 
-/** The words, photo and colour at the top of the page, for the theme the shop wears. */
-export default function EditLook({ config, look, wide, btn, themeColor, busy, onSave, onTry, onCancel }) {
+/** The words, photo and colour at the top of the page, for the theme the shop wears (`def`: that theme as it is sold). */
+export default function EditLook({ config, look, def, wide, btn, themeColor, busy, onSave, onTry, onCancel }) {
   const [title, setTitle] = useState(look.title || '');
   const [photo, setPhoto] = useState(look.photo || '');
   const [color, setColor] = useState(look.color === 'shop' ? 'shop' : '');
   const draft = { id: look.id, ...(title.trim() ? { title: title.trim() } : {}), ...(photo ? { photo } : {}), ...(color ? { color } : {}) };
-  const shown = lookOf(config, draft);
+  const shown = lookOf(config, { ...draft, d: look.d, name: look.name });
   const was = JSON.stringify([look.title || '', look.photo || '', look.color === 'shop' ? 'shop' : '']);
   const changed = JSON.stringify([title.trim(), photo, color]) !== was;
-  const photos = photoChoices(config).slice(0, 24); const rooms = LOOKS[look.id].fits.includes('hotel');
+  const photos = photoChoices(config).slice(0, 24); const rooms = def.fits.includes('hotel');
   const own = heroWords(config, { ...shown, title: '' }).title;
   const pick = (on) => chosen(on, themeColor);
 
@@ -40,11 +40,11 @@ export default function EditLook({ config, look, wide, btn, themeColor, busy, on
             </div>
           </section>
         )}
-        {!LOOKS[look.id].own && config.theme?.primary && (
+        {!def.own && config.theme?.primary && (
           <section className={`${card} p-4 sm:p-5`}>
             <h3 className="text-[15px] font-bold text-gray-900">Colour</h3>
             <div className="mt-3 grid grid-cols-2 gap-2.5">
-              {[['', 'The theme’s colour', LOOKS[look.id].br], ['shop', 'My shop’s colour', config.theme.primary]].map(([k, label, c]) => (
+              {[['', 'The theme’s colour', def.br], ['shop', 'My shop’s colour', config.theme.primary]].map(([k, label, c]) => (
                 <button key={k || 'theme'} type="button" aria-pressed={color === k} onClick={() => setColor(k)} className="flex items-center gap-3 min-h-14 px-3.5 rounded-xl border-2 border-gray-200 text-left text-[14px] font-semibold text-gray-900" style={pick(color === k)}>
                   <span className="w-7 h-7 rounded-full shrink-0 border border-black/10" style={{ background: c }} />{label}
                 </button>

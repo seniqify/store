@@ -12,13 +12,15 @@
  * Pure: no React, no network. Prices are in the database, never here.
  */
 import { shopSort } from '../utils/shopSort.js';
+import { cleanDesign, isStudioId } from './design.mjs';
 
 // fh / fb: heading and text font. hs: heading size. r / rb: corners of photos and
 // buttons. ratio: the shape of a product photo. align: text under it. fits: the
 // kinds of shop that can wear it (src/utils/shopSort.js; the same in the database).
 // top / after / short: the sections before the product list, after it, and in a
-// small preview (src/looks/LookParts.jsx, PARTS).
-const T = (id, name, suits, line, about, gives, o) => Object.freeze({ id, name, suits, line, about, gives: Object.freeze(gives), fits: Object.freeze(['product']), ...o });
+// small preview (src/looks/LookParts.jsx, PARTS). hero, card, heads, btn, chips, gap,
+// names, list: the words of src/looks/design.mjs, where PocketLink Studio has them too.
+const T = (id, name, suits, line, about, gives, o) => Object.freeze({ id, plan: id, name, suits, line, about, gives: Object.freeze(gives), fits: Object.freeze(['product']), hero: Object.freeze({ t: 'square' }), card: 'plain', ...o });
 const SERVICE = Object.freeze(['service']); const HOTEL = Object.freeze(['hotel']);
 
 export const LOOKS = Object.freeze({
@@ -26,62 +28,62 @@ export const LOOKS = Object.freeze({
     'Your best piece stands in a temple arch on deep magenta, with gold used the way a Paithani border uses it.',
     ['Your best photo in an arch', 'Round photos for your categories', 'A photo wall of your products', 'Your shop name large at the end'],
     { br: '#8a1250', brd: '#6d0c3e', ac: '#c9982e', bg: '#fffdfb', sf: '#f9ecf1', ink: '#2c0a1c', fh: 'Rozha One', fb: 'Mukta', hs: 1.12, hw: 400, hc: 'none', r: 4, rb: 2, ratio: '4/5', align: 'center',
-      font: 'Rozha+One&family=Mukta:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['circles', 'loved', 'wall'], after: ['facts'], short: ['circles', 'loved'], match: /jewel|saree|sari|ethnic|bridal|bangle|boutique|paithani/i }),
+      font: 'Rozha+One&family=Mukta:wght@400;500;600;700', header: 'centre', footer: 'bigname', hero: { t: 'arch', tone: 'brand', edge: 'bottom', deco: 'buti' }, card: 'outline', top: ['circles', 'loved', 'wall'], after: ['facts'], short: ['circles', 'loved'], match: /jewel|saree|sari|ethnic|bridal|bangle|boutique|paithani/i }),
   vitrine: T('vitrine', 'Vitrine', 'Jewellery and gifts', 'Dark glass case, quiet gold',
     'A dark shop where only the photos are lit, like a piece in a glass case. Best with photos on a dark or plain background.',
     ['One large photo at the top', 'A strip of photos to swipe', 'Your address and a button for the way', 'Dark pages all the way to the order'],
     { br: '#d9c08a', brd: '#c4a96f', ac: '#8fb7a5', bg: '#122019', sf: '#1c2e25', ink: '#f3efe2', fh: 'Bodoni Moda', fb: 'Figtree', hs: 1.1, hw: 500, hc: 'none', r: 0, rb: 0, ratio: '4/5', align: 'center', dark: true, wide: true, own: true,
-      font: 'Bodoni+Moda:opsz,wght@6..96,500;6..96,600&family=Figtree:wght@400;500;600;700', header: 'split', footer: 'simple', top: ['loved', 'strip'], after: ['visit'], short: ['loved'], match: /jewel|gift|watch|perfume|cosmetic|luxury|silver|gold/i }),
+      font: 'Bodoni+Moda:opsz,wght@6..96,500;6..96,600&family=Figtree:wght@400;500;600;700', header: 'split', footer: 'simple', hero: { t: 'case', go: 'Enter the shop' }, card: 'hair', top: ['loved', 'strip'], after: ['visit'], short: ['loved'], match: /jewel|gift|watch|perfume|cosmetic|luxury|silver|gold/i }),
   mul: T('mul', 'Mul', 'Home textiles and linen', 'Soft and airy, lots of space',
     'Named after mulmul cotton. Soft green, wide spaces and round buttons, so bedsheets and towels look like a calm room.',
     ['A large soft photo at the top', 'Arched photos for your categories', 'Plenty of space around every product', 'Your address and a button for the way'],
     { br: '#3f5d4c', brd: '#2f4739', ac: '#c77f5a', bg: '#fbfcfa', sf: '#e9efe8', ink: '#1f2d25', fh: 'Newsreader', fb: 'Figtree', hs: 1.12, hw: 400, hc: 'none', r: 10, rb: 99, ratio: '4/5', align: 'left',
-      font: 'Newsreader:opsz,wght@6..72,400;6..72,500&family=Figtree:wght@400;500;600;700', header: 'centre', footer: 'simple', top: ['arches', 'loved'], after: ['facts', 'visit'], short: ['arches', 'loved'], match: /textile|bed|linen|towel|home|furnish|curtain|cotton|handloom|decor|blanket/i }),
+      font: 'Newsreader:opsz,wght@6..72,400;6..72,500&family=Figtree:wght@400;500;600;700', header: 'centre', footer: 'simple', hero: { t: 'square', tone: 'soft', go: 'See everything' }, top: ['arches', 'loved'], after: ['facts', 'visit'], short: ['arches', 'loved'], match: /textile|bed|linen|towel|home|furnish|curtain|cotton|handloom|decor|blanket/i }),
   sprint: T('sprint', 'Sprint', 'Shoes, sports and youth', 'Huge letters, hard edges',
     'Your line in letters as big as the screen, a moving strip of facts, and product cards with hard black borders.',
     ['Your line in huge letters', 'A moving strip with your delivery facts', 'Your best seller on black', 'Your shop name large at the end'],
     { br: '#ff4a1c', brd: '#dd3408', ac: '#111111', bg: '#ffffff', sf: '#f1f1ef', ink: '#111111', fh: 'Anton', fb: 'Inter', hs: 1.3, hw: 400, hc: 'uppercase', r: 0, rb: 0, ratio: '4/5', align: 'left',
-      font: 'Anton&family=Inter:wght@400;500;600;700', header: 'bold', footer: 'bigname', top: ['ticker', 'rail', 'star'], after: ['ask'], short: ['ticker', 'rail'], match: /shoe|foot|sport|sneaker|gym|fitness|street|youth|men|t-?shirt|chappal|sandal/i }),
+      font: 'Anton&family=Inter:wght@400;500;600;700', header: 'bold', footer: 'bigname', hero: { t: 'big' }, card: 'hard', btn: 'hard', top: ['ticker', 'rail', 'star'], after: ['ask'], short: ['ticker', 'rail'], match: /shoe|foot|sport|sneaker|gym|fitness|street|youth|men|t-?shirt|chappal|sandal/i }),
   circuit: T('circuit', 'Circuit', 'Electronics and mobiles', 'Clean facts, clear prices',
     'White, blue and very clear: search at the top, your categories in one row, and the biggest saving shown with its real price.',
     ['Search and categories at the top', 'Your delivery and payment facts with icons', 'Photo tiles for your categories', 'The product with the biggest saving'],
     { br: '#2447ff', brd: '#1a35cc', ac: '#00b39b', bg: '#ffffff', sf: '#edf1ff', ink: '#0d1b3e', fh: 'Sora', fb: 'DM Sans', hs: 0.95, hw: 800, hc: 'none', r: 22, rb: 99, ratio: '1/1', align: 'left',
-      font: 'Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600;700', header: 'tworow', footer: 'columns', top: ['facts', 'tiles', 'rail', 'saving'], after: ['ask'], short: ['facts', 'rail'], match: /electr|mobile|gadget|computer|appliance|headphone|laptop|camera|hardware|tool/i }),
+      font: 'Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600;700', header: 'tworow', footer: 'columns', hero: { t: 'side', tone: 'soft' }, card: 'box', top: ['facts', 'tiles', 'rail', 'saving'], after: ['ask'], short: ['facts', 'rail'], match: /electr|mobile|gadget|computer|appliance|headphone|laptop|camera|hardware|tool/i }),
   bazaar: T('bazaar', 'Bazaar', 'Kirana and daily needs', 'Big search, quick add',
     'For shops with many things: a big search, coloured tiles for your categories, and a + on every photo.',
     ['A big search at the top', 'Coloured tiles for your categories', 'Shop by budget', 'Your five best sellers in a list'],
     { br: '#0a7d3b', brd: '#07612d', ac: '#ffd21f', bg: '#ffffff', sf: '#eaf6ee', ink: '#10241a', fh: 'Baloo 2', fb: 'Mukta', hs: 0.98, hw: 800, hc: 'none', r: 16, rb: 10, ratio: '1/1', align: 'left', unit: true,
-      font: 'Baloo+2:wght@600;700;800&family=Mukta:wght@400;500;600;700', header: 'search', footer: 'simple', top: ['colour', 'budget'], after: ['top5', 'ask'], short: ['colour'], match: /kirana|grocer|food|dairy|vegetable|fruit|masala|general store|daily|snack|sweet|medical|stationery/i }),
+      font: 'Baloo+2:wght@600;700;800&family=Mukta:wght@400;500;600;700', header: 'search', footer: 'simple', hero: { t: 'offers' }, card: 'plus', list: 'Everyday needs', top: ['colour', 'budget'], after: ['top5', 'ask'], short: ['colour'], match: /kirana|grocer|food|dairy|vegetable|fruit|masala|general store|daily|snack|sweet|medical|stationery/i }),
   handloom: T('handloom', 'Handloom', 'Cotton, khadi and handmade', 'Indigo, stitched edges',
     'Your photo sits like a cloth sample: cut with pinking scissors, held with running stitches, on deep indigo waves.',
     ['Your photo cut like a cloth sample', 'Square samples for your categories', 'Your shop name large and centred at the top', 'Your address and a button for the way'],
     { br: '#27306b', brd: '#1c2453', ac: '#d1432f', bg: '#fbfbf9', sf: '#e9ebf5', ink: '#171b3c', fh: 'Laila', fb: 'Hind', hs: 1.02, hw: 600, hc: 'none', r: 6, rb: 4, ratio: '4/5', align: 'left',
-      font: 'Laila:wght@500;600;700&family=Hind:wght@400;500;600;700', header: 'mast', footer: 'columns', top: ['swatches', 'loved', 'wall'], after: ['facts', 'visit'], short: ['swatches', 'loved'], match: /handloom|khadi|cotton|handmade|craft|block print|dupatta|fabric|cloth|kurta|ikat|weav/i }),
+      font: 'Laila:wght@500;600;700&family=Hind:wght@400;500;600;700', header: 'mast', footer: 'columns', hero: { t: 'stitch', tone: 'brand', deco: 'waves', go: 'See everything' }, card: 'stitch', heads: 'stitch', top: ['swatches', 'loved', 'wall'], after: ['facts', 'visit'], short: ['swatches', 'loved'], match: /handloom|khadi|cotton|handmade|craft|block print|dupatta|fabric|cloth|kurta|ikat|weav/i }),
   studio: T('studio', 'Studio', 'Fashion and boutiques', 'Tall photos, nothing else',
     'Like the first pages of a fashion magazine: three tall photos side by side, your name big above them, and a lot of white.',
     ['Three tall photos at the top', 'Your shop name like a magazine title', 'Large photos in an uneven grid', 'Your address and a button for the way'],
     { br: '#111111', brd: '#000000', ac: '#d9d9d6', bg: '#ffffff', sf: '#f3f3f1', ink: '#111111', fh: 'Manrope', fb: 'Manrope', hs: 1.02, hw: 500, hc: 'none', r: 0, rb: 0, ratio: '3/4', align: 'left',
-      font: 'Manrope:wght@400;500;600;700', header: 'mast', footer: 'simple', top: ['loved', 'pages'], after: ['facts', 'visit'], short: ['loved'], match: /fashion|boutique|dress|kurti|western|cloth|garment|designer|wear|lifestyle|bag/i }),
+      font: 'Manrope:wght@400;500;600;700', header: 'mast', footer: 'simple', hero: { t: 'pages', go: 'See the collection' }, card: 'ink', heads: 'tight', chips: 'quiet', gap: 'close', top: ['loved', 'pages'], after: ['facts', 'visit'], short: ['loved'], match: /fashion|boutique|dress|kurti|western|cloth|garment|designer|wear|lifestyle|bag/i }),
   raat: T('raat', 'Raat', 'Party wear and nightlife', 'Dark plum, photos in a fan',
     'For things people wear at night: a deep plum page, your best three photos opened like a hand of cards, and soft pink buttons.',
     ['Your three best photos in a fan', 'A row of photos to swipe', 'Your best seller, large', 'Dark pages all the way to the order'],
     { br: '#ffb3c7', brd: '#f592ad', ac: '#9fd3ff', bg: '#1d1226', sf: '#2b1c38', ink: '#fbeff5', fh: 'Unbounded', fb: 'Outfit', hs: 0.84, hw: 600, hc: 'none', r: 22, rb: 99, ratio: '4/5', align: 'center', dark: true, own: true,
-      font: 'Unbounded:wght@500;600;700&family=Outfit:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['rail', 'star', 'wall'], after: ['facts', 'ask'], short: ['rail'], match: /party|night|glam|makeup|cosmetic|lehenga|gown|perfume|fancy|imitation|heels|nail/i }),
+      font: 'Unbounded:wght@500;600;700&family=Outfit:wght@400;500;600;700', header: 'centre', footer: 'bigname', hero: { t: 'fan' }, card: 'tint', top: ['rail', 'star', 'wall'], after: ['facts', 'ask'], short: ['rail'], match: /party|night|glam|makeup|cosmetic|lehenga|gown|perfume|fancy|imitation|heels|nail/i }),
   masala: T('masala', 'Masala', 'Spices, pickles and homemade food', 'Like a printed packet',
     'Your page looks like the packet itself: turmeric yellow, a red label with a double line, and your photo in the round window.',
     ['Your photo in the round window of a label', 'Photo tiles for your categories', 'Product cards like small packets', 'Your shop name large at the end'],
     { br: '#b3261e', brd: '#8f1a14', ac: '#1f6b3a', bg: '#f7c325', sf: '#ffdf75', ink: '#2b120b', fh: 'Tiro Devanagari Marathi', fb: 'Mukta', hs: 1.12, hw: 400, hc: 'none', r: 18, rb: 99, ratio: '1/1', align: 'center', own: true,
-      font: 'Tiro+Devanagari+Marathi&family=Mukta:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['tiles', 'loved'], after: ['facts', 'ask'], short: ['tiles'], match: /masala|spice|pickle|achar|papad|chutney|homemade|chivda|farsan|namkeen|tea|chai|dry fruit|honey|ghee/i }),
+      font: 'Tiro+Devanagari+Marathi&family=Mukta:wght@400;500;600;700', header: 'centre', footer: 'bigname', hero: { t: 'label', go: 'See everything' }, card: 'packet', top: ['tiles', 'loved'], after: ['facts', 'ask'], short: ['tiles'], match: /masala|spice|pickle|achar|papad|chutney|homemade|chivda|farsan|namkeen|tea|chai|dry fruit|honey|ghee/i }),
   barfi: T('barfi', 'Barfi', 'Sweets, cakes and gifts', 'Photos cut like barfi',
     'Your photos are cut into soft diamonds and laid out like sweets in a box, in pista green and rose.',
     ['Your photos as a box of sweets', 'Diamonds for your categories', 'Shop by budget', 'Your address and a button for the way'],
     { br: '#c2347a', brd: '#9f2461', ac: '#8fc98a', bg: '#fffbfd', sf: '#ffe3ee', ink: '#3b1230', fh: 'Fredoka', fb: 'Nunito', hs: 1.06, hw: 600, hc: 'none', r: 26, rb: 99, ratio: '1/1', align: 'center',
-      font: 'Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700', header: 'centre', footer: 'simple', top: ['diamonds', 'loved', 'budget'], after: ['ask', 'visit'], short: ['diamonds', 'loved'], match: /sweet|mithai|cake|bak|chocolate|gift|hamper|toy|kids|baby|cookie|dessert|party suppl/i }),
+      font: 'Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700', header: 'centre', footer: 'simple', hero: { t: 'box', tone: 'soft' }, top: ['diamonds', 'loved', 'budget'], after: ['ask', 'visit'], short: ['diamonds', 'loved'], match: /sweet|mithai|cake|bak|chocolate|gift|hamper|toy|kids|baby|cookie|dessert|party suppl/i }),
   mela: T('mela', 'Mela', 'Festival season, any shop', 'Toran at the door, petals all round',
     'For the festival weeks: a toran hangs over your page and your best product sits in a ring of petals. Change back whenever you like.',
     ['A toran of leaves and marigold at the top', 'Your photo in a ring of petals', 'Round photos for your categories', 'A row of photos to swipe'],
     { br: '#c4125a', brd: '#9c0b45', ac: '#ff9a1f', bg: '#ffffff', sf: '#ffe9d3', ink: '#3a0a20', fh: 'Yatra One', fb: 'Hind', hs: 1.06, hw: 400, hc: 'none', r: 18, rb: 99, ratio: '1/1', align: 'center',
-      font: 'Yatra+One&family=Hind:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['circles', 'rail', 'wall'], after: ['facts', 'ask'], short: ['circles', 'rail'], match: /festiv|pooja|puja|diwali|rakhi|rangoli|diya|idol|murti|agarbatti|decoration/i }),
+      font: 'Yatra+One&family=Hind:wght@400;500;600;700', header: 'centre', footer: 'bigname', hero: { t: 'petals', tone: 'brand', deco: 'toran' }, names: 'text', top: ['circles', 'rail', 'wall'], after: ['facts', 'ask'], short: ['circles', 'rail'], match: /festiv|pooja|puja|diwali|rakhi|rangoli|diya|idol|murti|agarbatti|decoration/i }),
 
   // Service shops that take bookings: src/looks/ServiceLook.jsx.
   haazir: T('haazir', 'Haazir', 'Repairs and home visits', 'The next free time, in big letters',
@@ -135,10 +137,36 @@ const lum = (h) => { const [r, g, b] = rgb(h).map((v) => { const c = v / 255; re
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** White on a colour where it can be read, else near-black. */
 export const onColor = (h) => (contrast(h, '#ffffff') >= 3.4 ? '#ffffff' : '#161a17');
+/** The colour itself where it can be read as letters on `bg`, else mixed with the text colour until it can. */
+export const readable = (h, bg, ink) => { for (let t = 0; t < 1; t += 0.12) { const c = mix(h, ink, t); if (contrast(c, bg) >= 3.6) return c; } return ink; };
 
 /* ── who can wear one, and what they wear ───────────────────────────────── */
 /** Can this shop wear this theme? Each is made for one kind of page (the database says the same). */
 export const canWear = (config, id) => Object.hasOwn(LOOKS, id) && LOOKS[id].fits.includes(shopSort(config));
+
+const NOT_SAID = Object.freeze({ suits: '', line: '', about: '', gives: Object.freeze([]), match: /(?!)/ });
+/**
+ * A theme made in PocketLink Studio, in the same words as the ones above, or null.
+ * `d`: its design (design.mjs). One for services or rooms is an existing page in other
+ * colours and letters: `plan` says which.
+ */
+export function studioLook(id, d, listing = {}) {
+  const k = isStudioId(id) ? cleanDesign(d) : null; if (!k) return null;
+  const page = k.base && Object.hasOwn(LOOKS, k.base) && LOOKS[k.base].fits[0] !== 'product' ? LOOKS[k.base] : null;
+  const same = { ...k.c, brd: mix(k.c.br, '#000000', 0.2), fh: k.fh, fb: k.fb, font: k.font, hs: k.hs, hw: k.hw, hc: k.hc, r: k.r, rb: k.rb, own: !k.shop, made: true, dark: k.dark };
+  if (page) return { ...page, ...NOT_SAID, name: page.name, ...listing, ...same, id, plan: page.id, dark: undefined };
+  const t = (o) => o.t; const wide = k.hero.t === 'case' || k.hero.t === 'banner';
+  return { ...NOT_SAID, name: 'Studio theme', ...listing, ...same, id, plan: id, fits: LOOKS.mul.fits, wide, ratio: k.ratio, align: k.align, unit: k.unit, header: k.header, footer: k.footer, foot: k.foot, ann: k.ann, hero: k.hero,
+    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
+}
+/** The Studio themes among what the database says is in the App store (theme: what Studio wrote about it). */
+export const storeLooks = (items) => (items || []).filter((i) => i?.theme).map((i) => {
+  const { d, name, suits, line, about, gives, match } = i.theme; const say = clean(match, 300).split(',').map((w) => w.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter((w) => w.length > 2);
+  return studioLook(i.id, d, { name: clean(name || i.name, 60), suits: clean(suits, 80), line: clean(line, 120), about: clean(about, 400), gives: (Array.isArray(gives) ? gives : []).map((g) => clean(g, 80)).filter(Boolean).slice(0, 6), match: say.length ? new RegExp(say.join('|'), 'i') : /(?!)/, v: Number(i.theme.v) || 1 });
+}).filter(Boolean);
+/** An existing theme as the start of a new one. */
+export const designOf = (k) => cleanDesign({ base: k.fits[0] === 'product' ? '' : k.plan, c: { br: k.br, ac: k.ac, bg: k.bg, sf: k.sf, ink: k.ink }, dark: k.dark === true, shop: !k.own, fh: k.fh, fb: k.fb, font: k.font, hs: k.hs, hw: k.hw, hc: k.hc, r: k.r, rb: k.rb,
+  header: k.header, ann: k.ann, hero: k.hero, top: k.id === 'barfi' ? k.top.map((t) => (t === 'budget' ? { t, pill: true } : t)) : k.top, after: k.after, list: k.list, card: k.card, ratio: k.ratio, cut: k.cut, align: k.align, names: k.names, cols: k.cols, gap: k.gap, unit: k.unit === true, heads: k.heads, btn: k.btn, chips: k.chips, footer: k.footer, foot: k.foot });
 
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 
@@ -148,7 +176,8 @@ const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().s
  */
 export function lookOf(config, tryLook = null) {
   const worn = tryLook ?? config?.theme?.look;
-  const def = worn && canWear(config, worn.id) ? LOOKS[worn.id] : null;
+  const made = worn?.d ? studioLook(worn.id, worn.d, worn.name ? { name: clean(worn.name, 60) } : {}) : null;
+  const def = made ? (made.fits.includes(shopSort(config)) ? made : null) : worn && canWear(config, worn.id) ? LOOKS[worn.id] : null;
   if (!def) return null;
   const look = { ...def, title: clean(worn.title, 80), photo: clean(worn.photo, 80), color: worn.color === 'shop' && !def.own ? 'shop' : 'theme' };
   const mine = config?.theme?.primary;
@@ -156,6 +185,7 @@ export function lookOf(config, tryLook = null) {
     look.br = mine; look.brd = mix(mine, '#000000', 0.2); look.sf = mix(mine, def.bg, 0.91); look.ink = mix(mine, '#121212', 0.82);
   }
   look.on = onColor(look.br); look.onac = onColor(look.ac);
+  if (look.made) look.brt = readable(look.br, look.bg, look.ink);
   return look;
 }
 
@@ -170,7 +200,12 @@ export const lookVars = (k) => ({
   '--lk-br': k.br, '--lk-brd': k.brd, '--lk-on': k.on, '--lk-ac': k.ac, '--lk-onac': k.onac, '--lk-bg': k.bg, '--lk-sf': k.sf, '--lk-ink': k.ink,
   '--lk-fh': `'${k.fh}','Mukta',system-ui,sans-serif`, '--lk-fb': `'${k.fb}','Mukta',system-ui,sans-serif`, '--lk-hs': String(k.hs), '--lk-hw': String(k.hw), '--lk-hc': k.hc,
   '--lk-r': `${k.r}px`, '--lk-rb': `${k.rb}px`, '--lk-ratio': k.ratio, '--color-brand': k.br, '--color-brand-dark': k.brd, '--color-accent': k.ac,
+  ...(k.brt ? { '--lk-brt': k.brt } : {}),
 });
+
+/** What looks.css, more.css and own.css read on the page (or on a preview's box): which card, heading, button... */
+export const lookAttrs = (k) => ({ 'data-look': k.plan, 'data-made': k.made && k.plan === k.id ? '' : undefined, 'data-card': k.card, 'data-align': k.align === 'center' ? 'center' : undefined, 'data-heads': k.heads || undefined, 'data-btn': k.btn || undefined, 'data-chips': k.chips || undefined,
+  'data-gap': k.gap || undefined, 'data-names': k.names || undefined, 'data-cut': k.cut || undefined, 'data-cols': k.cols && k.cols !== 4 ? String(k.cols) : undefined, 'data-ann': k.ann || undefined, 'data-unlit': k.made && k.plan === k.id && !k.dark ? '' : undefined });
 
 export const fontUrl = (k) => `https://fonts.googleapis.com/css2?family=${k.font}&display=swap`;
 
@@ -300,10 +335,10 @@ export function biggestSaving(products) {
   return best;
 }
 
-/** The themes in the order to show them to this shop: made for its kind of products first. */
-export function forShop(config) {
+/** The themes in the order to show them to this shop: made for its kind of products first. `more`: the ones made in Studio. */
+export function forShop(config, more = []) {
   const said = [config?.category, config?.tagline, config?.businessName, ...(config?.categories || []).map((c) => c?.label)].filter(Boolean).join(' ');
   const sort = shopSort(config);
-  return Object.values(LOOKS).filter((k) => k.fits.includes(sort)).map((k, i) => ({ k, i, hit: (said.match(new RegExp(k.match.source, 'gi')) || []).length }))
+  return [...Object.values(LOOKS), ...more].filter((k) => k.fits.includes(sort)).map((k, i) => ({ k, i, hit: (said.match(new RegExp(k.match.source, 'gi')) || []).length }))
     .sort((a, b) => b.hit - a.hit || a.i - b.i).map(({ k, hit }) => ({ ...k, suited: hit > 0 }));
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { dressed, fontUrl, lookOf, lookVars } from './looks.mjs';
-import { TRY_LOOK as TRY, tryingOn } from '../utils/tryOn.js';
+import { dressed, fontUrl, lookAttrs, lookOf, lookVars } from './looks.mjs';
+import { inStudio, TRY_LOOK as TRY, tryingOn } from '../utils/tryOn.js';
 
 export { tryingOn };
 
@@ -16,7 +16,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function useFont(look) {
-  const href = look ? fontUrl(look) : null; const id = look ? `pl-look-font-${look.id}` : null;
+  const href = look ? fontUrl(look) : null; const id = look ? `pl-look-font-${look.made ? look.font : look.id}` : null;
   useEffect(() => {
     if (!href || document.getElementById(id)) return;
     document.head.appendChild(Object.assign(document.createElement('link'), { id, rel: 'stylesheet', href }));
@@ -29,7 +29,15 @@ export function useFont(look) {
  * update), the shop shows its ordinary page: it can always be bought from.
  */
 export function useLook(config) {
-  const look = useMemo(() => lookOf(config, TRY), [config]);
+  // In PocketLink Studio the theme changes while the page stays.
+  const [tried, setTried] = useState(TRY);
+  useEffect(() => {
+    if (!inStudio) return undefined;
+    let off = null; let alive = true;
+    import('./studioFrame.js').then((m) => { if (alive) off = m.listen(setTried); }, () => {});
+    return () => { alive = false; off?.(); };
+  }, []);
+  const look = useMemo(() => lookOf(config, tried), [config, tried]);
   const file = look ? lookFile(look) : '';
   const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -43,14 +51,15 @@ export function useLook(config) {
 
   const on = wants && loaded ? look : null;
   useFont(on);
-  const key = on ? JSON.stringify([on.id, on.on, lookVars(on)]) : '';
+  const key = on ? JSON.stringify([lookAttrs(on), on.on, lookVars(on)]) : '';
   useEffect(() => {
     if (!key) return undefined;
-    const [id, ink, all] = JSON.parse(key); const el = document.documentElement;
+    const [said, ink, all] = JSON.parse(key); const el = document.documentElement;
     const vars = Object.entries(all).filter(([k]) => k.startsWith('--lk-'));   // the brand colours are ThemeApplier's
-    el.setAttribute('data-look', id); el.setAttribute('data-on', ink === '#ffffff' ? 'light' : 'dark');
+    const attrs = Object.entries({ ...said, 'data-on': ink === '#ffffff' ? 'light' : 'dark' });
+    attrs.forEach(([k, v]) => el.setAttribute(k, v));
     vars.forEach(([k, v]) => el.style.setProperty(k, v));
-    return () => { el.removeAttribute('data-look'); el.removeAttribute('data-on'); vars.forEach(([k]) => el.style.removeProperty(k)); };
+    return () => { attrs.forEach(([k]) => el.removeAttribute(k)); vars.forEach(([k]) => el.style.removeProperty(k)); };
   }, [key]);
 
   const out = useMemo(() => {

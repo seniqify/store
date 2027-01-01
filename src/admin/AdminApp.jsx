@@ -3,15 +3,15 @@
 // control center. Who may see and change what is decided by the database
 // (supabase/admin-part1-forward.sql) on every call; this app only hides what a
 // role cannot use.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import {
-  adminSession, onAdminAuthChange, adminSignIn, adminSignOut, adminMe, twoStepState, twoStepEnroll, twoStepVerify, requestsList,
-} from './adminService.js';
+import { adminSignOut, adminMe, requestsList } from './adminService.js';
+import { useSignedIn } from './useSignedIn.js';
+import { Frame, Login, NotOnTeam, TwoStep } from './signIn.jsx';
 import { ROLE_LABEL, canDo } from './adminLogic.js';
 import { AdminCtx, useAdmin } from './adminContext.js';
 import { Icon, Notice, Spinner } from './ui.jsx';
-import { btn, input, label } from './adminStyles.js';
+import { btn } from './adminStyles.js';
 import AdminHome from './AdminHome.jsx';
 import AdminStores from './AdminStores.jsx';
 import AdminStore from './AdminStore.jsx';
@@ -32,105 +32,10 @@ import AdminRequests from './AdminRequests.jsx';
 import AdminIncentives from './AdminIncentives.jsx';
 
 const BG = 'bg-[#0a0f0c] text-[#e7efe9]';
-
-function Frame({ children }) {
-  return (
-    <div className={`min-h-screen ${BG} flex items-center justify-center px-4 py-10`} style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <div className="w-full max-w-[400px] bg-[#131c17] border border-[#1f2b24] rounded-2xl p-6 space-y-5">
-        <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="w-9 h-9 rounded-xl bg-emerald-500 text-[#052e1f] grid place-items-center font-extrabold text-[13px]">PL</span>
-          <div><div className="font-extrabold">PocketLink Admin</div><div className="text-[12px] text-[#8fa69a]">admin.pocketlink.store</div></div>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Login() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true); setErr('');
-    try { await adminSignIn(email, password); } catch (x) { setErr(x.message); } finally { setBusy(false); }
-  };
-  return (
-    <Frame>
-      <form onSubmit={submit} className="space-y-4">
-        <div><h1 className="m-0 text-[22px] font-extrabold">Sign in</h1><p className="m-0 mt-1 text-[13.5px] text-[#8fa69a]">For the PocketLink admin team only. A 2-step code comes next.</p></div>
-        <div><label className={label} htmlFor="ae">Email</label><input id="ae" type="email" autoComplete="username" required className={input} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div><label className={label} htmlFor="ap">Password</label><input id="ap" type="password" autoComplete="current-password" required className={input} value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        {err && <Notice>{err}</Notice>}
-        <button type="submit" className={`${btn.primary} w-full h-11`} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-      </form>
-    </Frame>
-  );
-}
-
-// 2-step sign-in: add an authenticator app the first time, then a code each time.
-function TwoStep({ onDone }) {
-  const [state, setState] = useState(null);
-  const [enroll, setEnroll] = useState(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    let alive = true;
-    twoStepState().then(async (s) => {
-      if (!alive) return;
-      setState(s);
-      if (!s.verified.length) {
-        try { const e = await twoStepEnroll(); if (alive) setEnroll(e); } catch (x) { if (alive) setErr(x.message); }
-      }
-    }).catch((x) => alive && setErr(x.message));
-    return () => { alive = false; };
-  }, []);
-  const factorId = enroll?.factorId || state?.verified?.[0]?.id;
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true); setErr('');
-    try { await twoStepVerify(factorId, code); await onDone(); } catch (x) { setErr(x.message); setCode(''); } finally { setBusy(false); }
-  };
-  return (
-    <Frame>
-      <form onSubmit={submit} className="space-y-4">
-        <div>
-          <h1 className="m-0 text-[22px] font-extrabold">{enroll ? 'Set up 2-step sign-in' : '2-step sign-in'}</h1>
-          <p className="m-0 mt-1 text-[13.5px] text-[#8fa69a]">{enroll
-            ? 'Admin can change every shop, so it needs a second step. Scan this with Google Authenticator or Microsoft Authenticator, then type the 6-digit code it shows.'
-            : 'Type the 6-digit code from your authenticator app.'}</p>
-        </div>
-        {enroll?.qr && (
-          <div className="space-y-2">
-            <div className="bg-white rounded-xl p-3 w-fit mx-auto"><img src={enroll.qr} alt="QR code to add PocketLink Admin to your authenticator app" width="180" height="180" /></div>
-            <p className="m-0 text-[12px] text-[#8fa69a] text-center break-all">Cannot scan? Type this key in the app: <b className="text-[#e7efe9]">{enroll.secret}</b></p>
-          </div>
-        )}
-        {!state && !err && <Spinner label="Getting ready…" />}
-        {(enroll || state?.verified?.length > 0) && (
-          <div><label className={label} htmlFor="code">6-digit code</label>
-            <input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className={`${input} tracking-[0.4em] text-center text-lg`} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></div>
-        )}
-        {err && <Notice>{err}</Notice>}
-        <button type="submit" className={`${btn.primary} w-full h-11`} disabled={busy || code.length !== 6 || !factorId}>{busy ? 'Checking…' : 'Continue'}</button>
-        <button type="button" className="w-full text-[13px] font-semibold text-[#8fa69a] hover:text-white bg-transparent border-0 cursor-pointer" onClick={() => adminSignOut()}>Sign out</button>
-      </form>
-    </Frame>
-  );
-}
-
-function NotAdmin() {
-  return (
-    <Frame>
-      <h1 className="m-0 text-[20px] font-extrabold">Not on the admin team</h1>
-      <p className="m-0 text-[13.5px] text-[#8fa69a]">This account cannot open PocketLink Admin. Ask the owner to add you.</p>
-      <button type="button" className={`${btn.ghost} w-full`} onClick={() => adminSignOut()}>Sign out</button>
-    </Frame>
-  );
-}
+const APP = Object.freeze({
+  name: 'PocketLink Admin', host: 'admin.pocketlink.store', who: 'For the PocketLink admin team only. A 2-step code comes next.', why: 'Admin can change every shop, so it needs a second step.',
+  no: 'Not on the admin team', ask: 'This account cannot open PocketLink Admin. Ask the owner to add you.',
+});
 
 const MENU = [
   ['', 'Home', 'home'], ['stores', 'Stores', 'store'], ['orders', 'Orders and delivery', 'box'], ['billing', 'Billing and plans', 'card'],
@@ -199,37 +104,8 @@ function Shell({ children }) {
 }
 
 export default function AdminApp({ base = '' }) {
-  const [session, setSession] = useState(undefined);
-  const [me, setMe] = useState(undefined);
-  const [err, setErr] = useState('');
+  const { session, me, err, loadMe } = useSignedIn(adminMe, APP.name);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    document.title = 'PocketLink Admin';
-    const meta = document.createElement('meta');
-    meta.name = 'robots'; meta.content = 'noindex, nofollow';
-    document.head.appendChild(meta);
-    return () => meta.remove();
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    adminSession().then((s) => { if (alive) setSession(s); });
-    const off = onAdminAuthChange((s) => setSession(s));
-    return () => { alive = false; off(); };
-  }, []);
-
-  const loadMe = useCallback(async () => {
-    setErr('');
-    try { setMe(await adminMe()); } catch (x) { setErr(x.message); setMe(null); }
-  }, []);
-  // Re-check who this is whenever the session changes (sign-in, 2-step done).
-  const token = session?.access_token;
-  const signedOut = session === null;
-  useEffect(() => {
-    if (!token) { setMe(signedOut ? null : undefined); return; }
-    loadMe();
-  }, [token, signedOut, loadMe]);
 
   const value = useMemo(() => ({
     me, base,
@@ -239,11 +115,11 @@ export default function AdminApp({ base = '' }) {
   }), [me, base, navigate, loadMe]);
 
   if (session === undefined) return <div className={`min-h-screen ${BG}`}><Spinner /></div>;
-  if (!session) return <Login />;
+  if (!session) return <Login app={APP} />;
   if (me === undefined) return <div className={`min-h-screen ${BG}`}><Spinner /></div>;
-  if (err) return <Frame><Notice>{err}</Notice><button type="button" className={`${btn.ghost} w-full`} onClick={() => adminSignOut()}>Sign out</button></Frame>;
-  if (!me) return <NotAdmin />;
-  if (!me.mfa) return <TwoStep onDone={async () => { await loadMe(); }} />;
+  if (err) return <Frame app={APP}><Notice>{err}</Notice><button type="button" className={`${btn.ghost} w-full`} onClick={() => adminSignOut()}>Sign out</button></Frame>;
+  if (!me) return <NotOnTeam app={APP} />;
+  if (!me.mfa) return <TwoStep app={APP} onDone={async () => { await loadMe(); }} />;
 
   return (
     <AdminCtx.Provider value={value}>
