@@ -195,8 +195,8 @@ function Mandap({ s }) {
 
 const PAGES = { haazir: Haazir, aaina: Aaina, mandap: Mandap };
 export function ServicePage({ s }) {
-  const Page = PAGES[s.look.id];
-  return <div className="sv" data-sv={s.look.id}><Page s={s} /></div>;
+  const Page = PAGES[s.look.plan];
+  return <div className="sv" data-sv={s.look.plan}><Page s={s} /></div>;
 }
 
 /* ── the same page, still, for Manage > App store ───────────────────────── */

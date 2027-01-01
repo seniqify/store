@@ -17,6 +17,8 @@ import { hostMode }     from './utils/hostMode';
 import { pocketlinkTarget } from './utils/customDomainRoutes';
 import { isCrmHost, CRM_ORIGIN } from './crm/crmHost.js';
 import { isAdminHost } from './admin/adminHost.js';
+import { isStudioHost } from './studio/studioHost.js';
+import { inStudio } from './utils/tryOn.js';
 import { planPaused } from '../shared/plan-stage.mjs';
 import { whatsappLink } from './utils/theme';
 import { asDemo } from './businesses/demo.js';
@@ -41,6 +43,7 @@ const ManageStore = lazy(() => import('./pages/ManageStore'));
 const Marketplace = lazy(() => import('./pages/Marketplace'));
 const CrmApp     = lazy(() => import('./crm/CrmApp'));
 const AdminApp   = lazy(() => import('./admin/AdminApp'));
+const StudioApp  = lazy(() => import('./studio/StudioApp'));
 const Console    = lazy(() => import('./pages/Console'));
 const Terms      = lazy(() => import('./pages/Terms'));
 const Privacy    = lazy(() => import('./pages/Privacy'));
@@ -386,6 +389,9 @@ const isMarketHost  = typeof window !== 'undefined' && window.location.hostname.
 const isCrm = typeof window !== 'undefined' && isCrmHost(window.location.hostname);
 // admin.pocketlink.store renders ONLY PocketLink Admin (same edge handling as the CRM).
 const isAdmin = typeof window !== 'undefined' && isAdminHost(window.location.hostname);
+// studio.pocketlink.store renders ONLY PocketLink Studio. The one other page there is
+// one of our own shops inside Studio's frames, wearing the theme being made.
+const isStudio = typeof window !== 'undefined' && isStudioHost(window.location.hostname);
 
 function HubMoved() {
   useEffect(() => {
@@ -446,7 +452,7 @@ export default function App() {
     <I18nProvider>
     <BrowserRouter>
       <ScrollToTop />
-      <Analytics />
+      {!inStudio && <Analytics />}
       <ErrorBoundary>
         <Suspense fallback={<PageLoader />}>
           {HOST.mode === 'merchant' ? (
@@ -460,6 +466,13 @@ export default function App() {
           ) : isAdmin ? (
             <Routes>
               <Route path="/*" element={<AdminApp base="" />} />
+            </Routes>
+          ) : isStudio ? (
+            <Routes>
+              {inStudio && <Route path="/:businessSlug" element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />}
+              {inStudio && <Route path="/:businessSlug/p/:productId" element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />}
+              {inStudio && <Route path="/:businessSlug/c/:categoryId" element={<ErrorBoundary><BusinessShell /></ErrorBoundary>} />}
+              {!inStudio && <Route path="/*" element={<StudioApp base="" />} />}
             </Routes>
           ) : isMarketHost ? (
             <Routes>
@@ -500,6 +513,7 @@ export default function App() {
                 serves it too, for preview builds; the old Hub sends people there. */}
             <Route path="/crm/*"                 element={<CrmApp base="/crm" />} />
             <Route path="/admin/*"              element={<AdminApp base="/admin" />} />
+            <Route path="/admin/studio/*"       element={<StudioApp base="/admin/studio" />} />
             <Route path="/hub"                   element={<HubMoved />} />
             <Route path="/console"               element={<Console />} />
             {/* Sample shops. Same element on all three, so the cart stays when a product opens. */}

@@ -100,8 +100,8 @@ function Samudra({ s, w, photo }) {
 
 const PAGES = { safar: Safar, haveli: Haveli, sahyadri: Sahyadri, samudra: Samudra };
 export function StayHero({ s }) {
-  const Hero = PAGES[s.look.id];
-  return <section className="sl" data-sl={s.look.id}><Hero s={s} w={heroWords(s.config, s.look)} photo={pagePhoto(s.config, s.look)} /></section>;
+  const Hero = PAGES[s.look.plan];
+  return <section className="sl" data-sl={s.look.plan}><Hero s={s} w={heroWords(s.config, s.look)} photo={pagePhoto(s.config, s.look)} /></section>;
 }
 
 /* ── the first screen and the rooms, still, for Manage > App store ──────── */
@@ -110,7 +110,7 @@ export function LookPreview({ config, look }) {
   const today = stayToday(); const rules = stayRules(config);
   const s = { config, look, today, from: today, to: addDays(today, 1), guests: 2, setGuests: nothing, openDates: nothing, toRooms: nothing, stats: null, mine: null, wa: '#', tel: '#' };
   return (
-    <div className="hs" data-look={look.id} style={stayLookVars(look)}>
+    <div className="hs" data-look={look.plan} style={stayLookVars(look)}>
       <StayHero s={s} />
       <div className="sl-rooms"><h2>Rooms</h2>
         {rules.types.filter((t) => t.rooms.length).slice(0, 3).map((t) => <article key={t.id}>{t.photos[0] ? <div className="hs-pics"><img src={t.photos[0]} alt="" loading="lazy" /></div> : null}<h3>{t.name}</h3><p>For {people(t.base)}<b>{formatINR(t.price)}</b></p></article>)}

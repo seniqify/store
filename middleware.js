@@ -40,6 +40,7 @@
 import { classifyHost, normalizeHost, routingMode } from './api/_hosts.js';
 import { isCrmHost } from './src/crm/crmHost.js';
 import { isAdminHost } from './src/admin/adminHost.js';
+import { isStudioHost } from './src/studio/studioHost.js';
 import { resolverFromEnv } from './api/_resolve.js';
 import { sitePage } from './src/site/paths.mjs';
 import { responses, TEST_ROBOTS } from './api/_pages.js';
@@ -126,8 +127,9 @@ async function routeMerchantDomain(req, resolver, mode) {
 }
 
 /**
- * crm.pocketlink.store (the Sales CRM) and admin.pocketlink.store (PocketLink
- * Admin) are one app each and nothing else: every page is the SPA (which
+ * crm.pocketlink.store (the Sales CRM), admin.pocketlink.store (PocketLink Admin)
+ * and studio.pocketlink.store (PocketLink Studio, where the team makes App store
+ * themes) are one app each and nothing else: every page is the SPA (which
  * renders only that app there), robots are told to stay out, and the four
  * store endpoints the matcher sends here (render, sitemap, og, qr) are 404 --
  * no shop is ever served on these hosts. Checked before custom-domain routing,
@@ -156,6 +158,7 @@ export function createMiddleware({ env = process.env, resolverFor = (e) => resol
   return async function middleware(req) {
     const host = normalizeHost(new URL(req.url).hostname);
     if (isCrmHost(host) || isAdminHost(host)) return crmHost(req);
+    if (isStudioHost(host)) return crmHost(req);
     const mode = routingMode(host, env);
     if (mode === 'off') return legacy(req, host, env);
     return routeMerchantDomain(req, (resolver ??= resolverFor(env)), mode);

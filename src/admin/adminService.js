@@ -29,10 +29,10 @@ export async function twoStepState() {
   return { level: aal?.currentLevel || 'aal1', verified: (f?.totp || []).filter((x) => x.status === 'verified') };
 }
 /** Start adding an authenticator app: { factorId, qr (an SVG data URL), secret }. */
-export async function twoStepEnroll() {
+export async function twoStepEnroll(name = 'PocketLink Admin') {
   const { data: f } = await supabase.auth.mfa.listFactors();
   for (const x of f?.all || []) if (x.status !== 'verified') await supabase.auth.mfa.unenroll({ factorId: x.id });
-  const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'PocketLink Admin' });
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: name });
   if (error) fail(error);
   return { factorId: data.id, qr: safeSvgUrl(data.totp?.qr_code), secret: data.totp?.secret };
 }
