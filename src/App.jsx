@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useLocation, useNavigate } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import Header           from './components/layout/Header';
@@ -27,6 +27,8 @@ import { mergeLiveStock } from './utils/stockCount.js';
 import { bookingMode } from './utils/booking.js';
 import { hotelView } from './utils/stay.js';
 import { useLook, tryingOn } from './looks/useLook.js';
+import { useApps } from './apps/useApps.js';
+import { AppsContext } from './apps/context.js';
 import { shopPath } from './utils/storeUrls.js';
 import { categoryLinkId } from '../api/_categoryLink.js';
 
@@ -191,6 +193,7 @@ function BusinessShell({ slug } = {}) {
 
   // A theme from the App store: its colours in the settings, its parts once loaded.
   const { look, parts, waiting, config: shop } = useLook(config);
+  const apps = useApps(shop);   // its widgets and connectors, or null
   const [askOpen, setAskOpen] = useState(false);
   const navigate = useNavigate();
   const toCategory = (id) => {
@@ -267,19 +270,26 @@ function BusinessShell({ slug } = {}) {
     return cfg;
   }, [businessSlug]);
 
+  // A product shop's theme brings a top and an end. The theme of a service shop or
+  // a hotel is its one page, and the rest of that shop keeps the ordinary parts.
+  const hotel = Boolean(config) && hotelView(config, place);
+  const full = Boolean(look && parts.LookHeader);
+  const wears = Boolean(look) && (full || Boolean(bookingMode(config)) || hotel);
+  const dress = useMemo(() => (wears ? { look, parts } : null), [wears, look, parts]);
+
   if (loading || waiting)  return <LoadingScreen />;
   if (notFound || config?.adminStatus === 'deleted') return slug ? <StoreNotFound /> : <NotFound slug={businessSlug} />;
   // Paused in Admin, or the plan ended more than 30 days ago (shared/plan-stage.mjs).
   if (config?.adminStatus === 'paused' || planPaused(config)) return <ShopClosed config={config} />;
-  const hotel = hotelView(config, place);
 
   return (
-    <BusinessProvider config={shop} refresh={refreshShop}>
+    <BusinessProvider config={shop} refresh={refreshShop}><AppsContext.Provider value={apps}>
       <ThemeApplier />
       <div className={`min-h-screen flex flex-col bg-[#f8fafc] ${look ? 'overflow-x-clip' : 'overflow-x-hidden'} w-full`}>
         {/* A shop that takes bookings brings its own top: photo, name, chat, call.
             A hotel's rooms page brings its reviews and its end as well. */}
-        {look
+        {apps?.set.festive && <apps.parts.Festive o={apps.set.festive} />}
+        {full
           ? <parts.LookHeader config={shop} look={look} cartCount={cartCount} onCart={() => setCartOpen(true)} onSearch={() => setAskOpen(true)} onCategory={toCategory} onAll={() => toCategory('all')} />
           : !bookingMode(config) && !hotel && <><Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} /><StoreStatus /></>}
         <main className="flex-1">
@@ -287,15 +297,17 @@ function BusinessShell({ slug } = {}) {
             externalCartOpen={cartOpen}
             onExternalCartClose={() => setCartOpen(false)}
             onCartCountChange={handleCartCountChange}
-            dress={look ? { look, parts } : null}
+            dress={dress}
             externalAskOpen={askOpen}
             onExternalAskClose={() => setAskOpen(false)}
           />
+          {apps && !hotel && <apps.parts.Sections />}
           {!hotel && <StoreReviews />}
         </main>
-        {look ? <parts.LookFooter config={shop} look={look} onCategory={toCategory} onAll={() => toCategory('all')} /> : !hotel && <Footer />}
+        {full ? <parts.LookFooter config={shop} look={look} onCategory={toCategory} onAll={() => toCategory('all')} /> : !hotel && <Footer />}
+        {apps && <apps.parts.Over />}
       </div>
-    </BusinessProvider>
+    </AppsContext.Provider></BusinessProvider>
   );
 }
 

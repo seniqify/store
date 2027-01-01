@@ -37,6 +37,7 @@ export default function CheckoutSheet({ open, onClose, onBack, title = 'Complete
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        data-clarity-mask="true"
         className={[
           'fixed top-0 right-0 z-[60] h-[100dvh] w-full sm:w-[28rem]',
           'bg-[#f8fafc] shadow-2xl sm:rounded-l-3xl flex flex-col overflow-hidden',

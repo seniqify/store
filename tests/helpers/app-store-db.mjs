@@ -35,3 +35,25 @@ create function public.admin_log(p_action text, p_kind text, p_target text, p_be
   for (const [s, c] of [['jeweller', SHOP], ['mangal', { ...SHOP, businessName: 'Mangal' }], ['tadka', { ...SHOP, businessType: 'restaurant' }]]) await db.query('insert into public.stores (slug, config, pin) values ($1, $2, $3)', [s, JSON.stringify(c), PIN]);
   await db.exec(read('app-store-forward.sql')); await db.exec(read('app-store-forward.sql'));
 }
+
+/** Part 2 on top: orders, a net.http_post that is written down, shops of every kind. */
+export async function setUp2() {
+  await setUp();
+  await db.exec(`create table public.orders (id uuid primary key default gen_random_uuid(), store_slug text, customer_name text, customer_phone text, destination text, pincode text,
+  payment_method text, notes text, items jsonb, item_count int, total numeric, status text default 'new', paid boolean default false, advance_due numeric, advance_paid numeric, created_at timestamptz default now());
+create schema net; create table public.net_seen (url text, body jsonb, secret text);
+create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000) returns bigint language sql as $$ insert into public.net_seen values (url, body, headers ->> 'x-sweep-secret'); select 1::bigint $$;
+create schema cron; create table cron.job (jobid bigserial, jobname text, schedule text, command text);
+create function cron.unschedule(j bigint) returns boolean language sql as $$ delete from cron.job where jobid = j returning true $$;
+create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job (jobname, schedule, command) values (n, s, c) returning jobid $$;`);
+  for (const f of ['stay_num', 'stay_date', 'stay_rules']) await db.exec(fnOf('hotel-rooms-forward.sql', f));
+  for (const [s, c] of Object.entries(KINDS)) await db.query('insert into public.stores (slug, config, pin) values ($1, $2, $3)', [s, JSON.stringify({ ...SHOP, businessName: s, ...c }), PIN]);
+  await db.exec(read('app-store-2-forward.sql')); await db.exec(read('app-store-2-forward.sql'));
+}
+export const KINDS = { rooms: { businessType: 'restaurant', stay: { on: true, kind: 'resort', types: [{ id: 'a', name: 'Room', price: 2000, rooms: ['1', '2'] }] } }, parlour: { businessType: 'service', booking: { mode: 'shop' } }, askonly: { businessType: 'service' } };
+/** Gives a shop something, as a payment would. */
+let gave = 0;
+export async function give(slug, item) {
+  const { price_paise: p } = await one('select price_paise from public.store_items where id = $1', [item]); gave += 1;
+  await order(slug, item, `order_give${gave}`, p); return server('app_store_paid', { p_order_id: `order_give${gave}`, p_payment_id: `pay_give${gave}`, p_amount_paise: p });
+}

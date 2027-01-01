@@ -33,7 +33,7 @@ export default function StoreTabBar({ itemCount = 0, cartTotal = 0, onCartClick,
 
       {/* Contextual cart CTA — only when there are items */}
       {itemCount > 0 && (
-        <div className="px-4 pt-3 pb-1.5">
+        <div className="px-4 pt-3 pb-1.5" data-cart-bar>
           <button
             onClick={onCartClick}
             className="w-full flex items-center justify-between bg-brand hover:bg-brand-dark active:bg-brand-dark

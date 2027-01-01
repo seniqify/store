@@ -6,13 +6,14 @@ const FONTS = [
   'https://fonts.googleapis.com/css2?family=Eczar:wght@400..800&family=Palanquin:wght@400;500;600;700&display=swap',
   'https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&text=0123456789%E2%82%B9&display=swap',
 ];
-export function useStayFonts() {
+export function useStayFonts(on = true) {
   useEffect(() => {
+    if (!on) return;   // a theme brings its own letters
     FONTS.forEach((href, i) => {
       if (document.getElementById(`stay-font-${i}`)) return;
       document.head.appendChild(Object.assign(document.createElement('link'), { id: `stay-font-${i}`, rel: 'stylesheet', href }));
     });
-  }, []);
+  }, [on]);
 }
 
 // This guest's own details and booking, kept on their phone.

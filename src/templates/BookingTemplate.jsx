@@ -22,6 +22,8 @@ import { PhotoPick } from '../components/booking/photos';
 import { sendPhotos } from '../components/booking/sendPhotos';
 import { Btn, Face, Field, Problem, Sheet, Step, TimePicker } from '../components/booking/parts';
 import { cx } from '../components/booking/ui';
+import { useShopApps } from '../apps/context.js';
+import { tellOthers } from '../utils/metaPixel';
 
 // This customer's own details and last booking here, kept on their phone.
 const memory = (slug) => `pl_booking_${slug}`;
@@ -36,7 +38,8 @@ const HOW = {
 };
 const REQUEST = { ask: 'price is coming', sent: 'price is ready', late: 'ask for a new price', paying: 'pay to lock your date' };
 
-export default function BookingTemplate({ onCartCountChange }) {
+// `dress`: a theme from the App store ({ look, parts }): it draws the page, all else is here.
+export default function BookingTemplate({ onCartCountChange, dress = null }) {
   const config = useBusinessConfig();
   const { slug, businessName, tagline, logo, logoEmoji, coverImage, whatsappNumber, theme, city } = config;
   const rules = useMemo(() => bookingRules(config), [config]);
@@ -45,6 +48,7 @@ export default function BookingTemplate({ onCartCountChange }) {
   const vars = useMemo(() => brandVars(theme?.primary, theme?.primaryDark, theme?.mode === 'dark'), [theme]);
   const services = useMemo(() => (config.products || []).filter((s) => s?.name && isShown(s)), [config.products]);
   const navigate = useNavigate();
+  const apps = useShopApps();   // null for a shop with nothing from the App store
 
   const [shop, setShop] = useState(undefined);         // undefined: asking; null: no answer
   const [rating, setRating] = useState(null);
@@ -120,6 +124,7 @@ export default function BookingTemplate({ onCartCountChange }) {
   // These pages live on PocketLink, also for a shop with its own domain.
   function open(path) {
     if (hostMode().mode === 'merchant') window.location.assign(PAGE + path);
+    else if (apps) window.location.assign(path);   // Google or Clarity must not follow to the customer's own page
     else navigate(path);
   }
   const openBooking = (token, more = '') => open(`/booking/${token}${more}`);
@@ -129,6 +134,7 @@ export default function BookingTemplate({ onCartCountChange }) {
     try {
       const b = await svcBook(slug, { ids: cart, ...time, worker: person?.id || null, name: form.name, phone: form.phone, addr: visit ? form.addr : '', note: form.note });
       keep(slug, { name: form.name.trim(), phone: form.phone, addr: form.addr.trim(), token: b.token });
+      tellOthers('Purchase', { value: total, currency: 'INR' }, String(b.no || ''));
       const sent = await sendPhotos({ by: 'booking', key: b.token }, photos);
       const q = [b.st === 'unpaid' ? 'pay=1' : '', sent ? '' : 'photos=0'].filter(Boolean).join('&');
       openBooking(b.token, q ? `?${q}` : '');
@@ -157,9 +163,18 @@ export default function BookingTemplate({ onCartCountChange }) {
     ['What if something extra is needed?', 'We send you the price first. It is done only if you say yes.'],
   ])];
 
+  const page = dress && {
+    config, look: dress.look, rules, quote, visit, services, shown, cats, cat, setCat, cart, toggle, ask, go, team, fair, faq, rating, wa, shop, next,
+    how: HOW[quote ? (rules.event ? 'event' : 'work') : rules.mode],
+    toList: () => document.getElementById('services')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    request: request && { text: REQUEST[request.st], open: () => open(`/quote/${request.token}`) },
+    mine: mine && { text: mine.b.toPay && mine.b.st === 'done' ? 'please pay' : (STATUS[mine.b.st]?.label || '').toLowerCase(), open: () => openBooking(mine.token) },
+  };
+
   return (
     <div className="w-full bg-white" style={vars}>
       <PromoBanner maxWidth="max-w-5xl" />
+      {dress ? <dress.parts.ServicePage s={page} /> : <>
 
       {/* ── The top: photo, name, rating ── */}
       <header className={cx('relative text-white', coverImage ? 'pt-[212px] sm:pt-[260px]' : 'pt-[92px]')} style={{ background: 'var(--deep)' }}>
@@ -302,6 +317,8 @@ export default function BookingTemplate({ onCartCountChange }) {
         </div>
       </div>
 
+      </>}
+
       {/* ── What is chosen, always in reach ── */}
       {chosen.length ? (
         <>
@@ -378,6 +395,7 @@ function AskSheet({ service, config, vars, form, input, onClose }) {
   const ok = form.name.trim().length > 1 && /^[6-9]\d{9}$/.test(form.phone);
   function send() {
     const f = { name: form.name, phone: form.phone, services: [service.name], budget: '', notes: [form.addr, what].filter((x) => x?.trim()).join('. ') };
+    if (config.demo) { setSent(true); return; }   // a theme or a widget is only being tried on
     saveLead(f, config);
     openServiceInquiry(f, config);
     setSent(true);

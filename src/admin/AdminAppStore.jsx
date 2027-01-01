@@ -1,5 +1,5 @@
-// App store: what shops can buy in Manage > App store (themes for the shop
-// page), at what price, and every sale. A price counts from the next purchase;
+// App store: what shops can buy in Manage > App store (themes, widgets and
+// connectors), at what price, and every sale. A price counts from the next purchase;
 // shops that already bought keep what they have.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -10,6 +10,9 @@ import { Chip, Kpi, Panel, Spinner, Notice, Empty } from './ui.jsx';
 import { btn, input, label, th, td } from './adminStyles.js';
 
 const rs = (paise) => inr((Number(paise) || 0) / 100);
+const KINDS = [['theme', 'Themes'], ['widget', 'Widgets'], ['connector', 'Connectors']];
+const FOR = { product: 'Products', restaurant: 'Restaurants', hotel: 'Hotels', service: 'Services', 'service-plain': 'Services' };
+const forWhom = (fits) => { const all = [...new Set((fits || []).map((f) => FOR[f] || f))]; return all.length === 4 ? 'Every shop' : all.join(', '); };
 
 function Change({ item, onClose, onDone }) {
   const [price, setPrice] = useState(String(item.price / 100));
@@ -47,6 +50,7 @@ export default function AdminAppStore() {
   const [err, setErr] = useState('');
   const [editing, setEditing] = useState('');
   const [msg, setMsg] = useState('');
+  const [kind, setKind] = useState('theme');
   const load = useCallback(() => appStore().then(setD, (x) => setErr(x.message)), []);
   useEffect(() => { load(); }, [load]);
   const canSet = canDo(me.role, 'plan');
@@ -64,18 +68,18 @@ export default function AdminAppStore() {
       </header>
       <section aria-label="Key numbers" className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
         <Kpi label="Earned so far" value={rs(items.reduce((n, i) => n + Number(i.money), 0))} sub="GST inside" />
-        <Kpi label="Themes sold" value={num(items.reduce((n, i) => n + Number(i.sold), 0))} />
-        <Kpi label="Shops wearing one now" value={num(items.reduce((n, i) => n + Number(i.worn), 0))} />
+        {KINDS.map(([k, name]) => <Kpi key={k} label={`${name} sold`} value={num(items.filter((i) => (i.kind || 'theme') === k).reduce((n, i) => n + Number(i.sold), 0))} />)}
       </section>
-      {back.length > 0 && <Notice kind="warn">{back.length === 1 ? 'One payment came' : `${back.length} payments came`} for a theme the shop already had. Give the money back in Razorpay: {back.map((s) => `${s.shop || s.slug} (${s.payment_id})`).join(', ')}.</Notice>}
+      {back.length > 0 && <Notice kind="warn">{back.length === 1 ? 'One payment came' : `${back.length} payments came`} for something the shop already had. Give the money back in Razorpay: {back.map((s) => `${s.shop || s.slug} (${s.payment_id})`).join(', ')}.</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
 
+      <div className="flex gap-2" role="group" aria-label="What to show">{KINDS.map(([k, name]) => <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? btn.primary : btn.ghost} onClick={() => { setKind(k); setEditing(''); }}>{name} ({items.filter((i) => (i.kind || 'theme') === k).length})</button>)}</div>
       <Panel title="In the store" className="overflow-hidden">
         {open && <Change key={open.id} item={open} onClose={() => setEditing('')} onDone={async (t) => { await load(); setEditing(''); setMsg(t); }} />}
         <div className="overflow-x-auto"><table className="w-full border-collapse text-[13.5px]">
-          <thead><tr>{['Theme', 'Price', 'In the store', 'Sold', 'Earned', 'Worn now', ''].map((h, i) => <th key={i} scope="col" className={th}>{h || <span className="sr-only">Change</span>}</th>)}</tr></thead>
-          <tbody>{items.map((i) => (
-            <tr key={i.id}><td className={`${td} font-semibold`}>{i.name}</td><td className={`${td} font-bold`}>{rs(i.price)}</td>
+          <thead><tr>{['Name', 'Made for', 'Price', 'In the store', 'Sold', 'Earned', 'Used now', ''].map((h, i) => <th key={i} scope="col" className={th}>{h || <span className="sr-only">Change</span>}</th>)}</tr></thead>
+          <tbody>{items.filter((i) => (i.kind || 'theme') === kind).map((i) => (
+            <tr key={i.id}><td className={`${td} font-semibold`}>{i.name}</td><td className={`${td} text-[#8fa69a]`}>{forWhom(i.fits)}</td><td className={`${td} font-bold`}>{rs(i.price)}</td>
               <td className={td}>{i.on_sale ? <Chip tone="ok">Yes</Chip> : <Chip>Hidden</Chip>}</td><td className={td}>{num(i.sold)}</td><td className={td}>{rs(i.money)}</td><td className={td}>{num(i.worn)}</td>
               <td className={`${td} text-right`}>{canSet && <button type="button" className={btn.small} aria-label={`Change ${i.name}`} onClick={() => { setMsg(''); setEditing(i.id); }}>Change</button>}</td></tr>
           ))}</tbody>
@@ -85,7 +89,7 @@ export default function AdminAppStore() {
       <Panel title="Sales" className="overflow-hidden">
         {!sales.length ? <Empty>No sales yet. The first one shows here with its payment id.</Empty> : (
           <div className="overflow-x-auto"><table className="w-full border-collapse text-[13.5px]">
-            <thead><tr>{['Shop', 'Theme', 'Paid', 'When', 'Payment'].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}</tr></thead>
+            <thead><tr>{['Shop', 'What', 'Paid', 'When', 'Payment'].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}</tr></thead>
             <tbody>{sales.map((s) => (
               <tr key={s.payment_id}><td className={td}><Link to={path(`stores/${s.slug}`)} className="text-[#e7efe9] font-semibold no-underline hover:underline">{s.shop || s.slug}</Link></td>
                 <td className={td}>{s.item}</td><td className={`${td} font-bold`}>{rs(s.amount)}</td><td className={`${td} text-[#8fa69a]`}>{whenLabel(s.paid_at)}</td>

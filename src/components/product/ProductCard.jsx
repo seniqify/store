@@ -5,6 +5,7 @@ import { formatINR, discountPercent } from '../../utils/currency';
 import { variantExtrasOf, resolveSelection } from '../../utils/variants';
 import { isSoldOut, lowStockText, openOption, optionSoldOut, unitsLeft } from '../../utils/stockCount';
 import QtyField from '../cart/QtyField';
+import { useShopApps } from '../../apps/context.js';
 
 export default function ProductCard({
   product,
@@ -23,6 +24,7 @@ export default function ProductCard({
   const openDetail = onOpen ? () => onOpen(product.id) : undefined;
   const [imgLoaded, setImgLoaded] = useState(false);
   const [fits, setFits] = useState(false);
+  const apps = useShopApps();   // null for a shop with nothing from the App store
 
   // Stock Sense — a numeric `stock` (≥0) turns on live counts; absent/blank = untracked.
   const outOfStock  = isSoldOut(product);
@@ -147,6 +149,8 @@ export default function ProductCard({
             {cartQty}
           </span>
         )}
+
+        {apps?.set.saved && <apps.parts.Heart product={product} />}
 
         {/* Out-of-stock overlay */}
         {outOfStock && (

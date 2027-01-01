@@ -62,7 +62,7 @@ export function GuestSheet({ label, step = -1, onBack, onClose, foot, vars, chil
   }, []);
   useEffect(() => { inner.current?.scrollTo(0, 0); }, [step]);
   return (
-    <dialog ref={box} className="hs hs-sheet" style={vars} aria-label={label} onClick={(e) => { if (e.target === box.current) onClose(); }}>
+    <dialog ref={box} className="hs hs-sheet" style={vars} data-clarity-mask="true" aria-label={label} onClick={(e) => { if (e.target === box.current) onClose(); }}>
       <header>
         <button type="button" className="hs-round" aria-label={step > 0 ? 'Back' : 'Close'} onClick={step > 0 ? onBack : onClose}>{step > 0 ? <ArrowLeft size={22} /> : <X size={22} />}</button>
         <div className="bar">{step >= 0 ? [0, 1, 2].map((i) => <i key={i} className={i <= step ? 'on' : ''} />) : null}</div>

@@ -1,24 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dressed, fontUrl, lookOf, lookVars } from './looks.mjs';
+import { TRY_LOOK as TRY, tryingOn } from '../utils/tryOn.js';
 
-/**
- * Trying a theme on before it is bought: Manage > App store shows the shop's own
- * page in a frame, /{slug}?try=<theme>. Only inside a frame of our own site: the
- * same link opened on its own, or in someone else's page, is the ordinary shop.
- */
-const TRY = (() => {
-  try {
-    if (window.self === window.top || window.parent.location.origin !== window.location.origin) return null;
-    const q = new URLSearchParams(window.location.search);
-    return q.get('try') ? { id: q.get('try'), title: q.get('title') || '', photo: q.get('photo') || '', color: q.get('color') || '' } : null;
-  } catch { return null; }
-})();
-export const tryingOn = Boolean(TRY);
+export { tryingOn };
 
-// The parts are a file of their own, loaded only for a shop that wears a theme.
-let parts = null;
-const load = () => import('./LookParts.jsx').then((m) => { parts = m; return m; });
-if (typeof window !== 'undefined' && (TRY || window.__PL_CONFIG__?.config?.theme?.look)) load().catch(() => {});
+// The parts are files of their own, one for each kind of page, loaded only for a
+// shop that wears a theme.
+const FILES = { product: () => import('./LookParts.jsx'), service: () => import('./ServiceLook.jsx'), hotel: () => import('./hotel.js') };
+const parts = {};
+export const lookFile = (look) => look.fits[0];
+export const loadParts = (file) => (parts[file] ? Promise.resolve(parts[file]) : FILES[file]().then((m) => { parts[file] = m; return m; }));
+if (typeof window !== 'undefined') {
+  const first = lookOf(window.__PL_CONFIG__?.config, TRY);
+  if (first) loadParts(lookFile(first)).catch(() => {});
+}
 
 export function useFont(look) {
   const href = look ? fontUrl(look) : null; const id = look ? `pl-look-font-${look.id}` : null;
@@ -35,15 +30,16 @@ export function useFont(look) {
  */
 export function useLook(config) {
   const look = useMemo(() => lookOf(config, TRY), [config]);
-  const [loaded, setLoaded] = useState(parts);
+  const file = look ? lookFile(look) : '';
+  const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState(false);
-  const wants = Boolean(look);
+  const wants = Boolean(look); const loaded = parts[file] || null;
   useEffect(() => {
     if (!wants || loaded || failed) return undefined;
     let alive = true;
-    load().then((m) => { if (alive) setLoaded(m); }).catch(() => { if (alive) setFailed(true); });
+    loadParts(file).then(() => { if (alive) setLoaded((n) => n + 1); }).catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [wants, loaded, failed]);
+  }, [wants, loaded, failed, file]);
 
   const on = wants && loaded ? look : null;
   useFont(on);

@@ -8,20 +8,23 @@ import {
 } from '../src/looks/looks.mjs';
 import { ACTION_LABEL } from '../src/admin/adminLogic.js';
 import { navGroups, searchSuggestions, sectionSubtitle } from '../src/utils/dashboardShell.js';
-import { appStoreOpen, openFor, OPEN_FOR, TEST_SHOPS } from '../src/utils/testFirst.js';
+import { appStoreOpen, openFor, OPEN_FOR, OWN_DEMOS, TEST_SHOPS } from '../src/utils/testFirst.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const SQL = read('supabase/app-store-forward.sql');
-const wear = (id, more = {}, theme = {}) => lookOf({ businessType: 'product', theme: { ...theme, look: { id, ...more } } });
+const SQL = read('supabase/app-store-forward.sql'), SQL2 = read('supabase/app-store-2-forward.sql');
+// A shop of the kind a theme is made for.
+const KIND = { product: { businessType: 'product' }, service: { businessType: 'service', booking: { mode: 'shop' } }, hotel: { businessType: 'restaurant', stay: { on: true, types: [{ id: 'a', name: 'Room', price: 1000, base: 2, rooms: ['101'] }] } } };
+const shopFor = (id) => (Object.hasOwn(LOOKS, id) ? KIND[LOOKS[id].fits[0]] : KIND.product);
+const wear = (id, more = {}, theme = {}) => lookOf({ ...shopFor(id), theme: { ...theme, look: { id, ...more } } });
 const p = (id, price, o = {}) => ({ id, name: `Thing ${id}`, price, image: `/${id}.jpg`, ...o });
 
-test('the price list and the themes are the same six, and a price is written only in the database', () => {
-  const list = SQL.slice(SQL.indexOf('insert into public.store_items'), SQL.indexOf('on conflict (id) do nothing'));
-  const rows = [...list.matchAll(/\('(\w+)',\s*'([^']+)',\s*(\d+), \d+\)/g)];
+test('the price list and the themes are the same ones, and a price is written only in the database', () => {
+  const cut = (s) => s.slice(s.indexOf('insert into public.store_items'), s.indexOf('on conflict (id) do nothing'));
+  const rows = [...cut(SQL).matchAll(/\('(\w+)',\s*'([^']+)',\s*(\d+), \d+\)/g), ...cut(SQL2).matchAll(/\('(\w+)',\s*'theme',\s*'([^']+)',\s*(\d+),\s*\d+, '\{\w+\}'\)/g)];
+  assert.equal(rows.length, 19);
   assert.deepEqual(rows.map((r) => [r[1], r[2]]), Object.values(LOOKS).map((k) => [k.id, k.name]));
   assert.ok(rows.every((r) => Number(r[3]) >= 100), 'nothing is free');
-  assert.doesNotMatch(read('src/looks/looks.mjs').slice(0, 9000), /price_paise|₹\d/);
-  assert.doesNotMatch(read('src/components/manage/AppStoreTab.jsx'), /₹\s?\d{3}/, 'the dashboard shows the price the database sends');
+  for (const f of ['src/looks/looks.mjs', 'src/apps/apps.mjs', 'src/components/manage/AppStoreTab.jsx', 'src/components/manage/appstore/AppPage.jsx', 'src/components/manage/appstore/guide.js']) assert.doesNotMatch(read(f), /price_paise|₹\s?\d{2}/, `${f}: the dashboard shows the price the database sends`);
 });
 
 test('words can be read on every theme, in its own colours and in the shop’s', () => {
@@ -34,9 +37,12 @@ test('words can be read on every theme, in its own colours and in the shop’s',
   }
 });
 
-test('only a product shop wears one, only a theme that exists, and without one the settings are untouched', () => {
-  for (const t of ['service', 'restaurant']) { assert.equal(canWear({ businessType: t }), false); assert.equal(lookOf({ businessType: t, theme: { look: { id: 'sprint' } } }), null); }
-  assert.ok(canWear({}) && canWear({ businessType: 'product' }));
+test('each theme is for one kind of shop, only a theme that exists, and without one the settings are untouched', () => {
+  for (const [id, k] of Object.entries(LOOKS)) for (const [kind, c] of Object.entries(KIND)) {
+    assert.equal(canWear(c, id), k.fits[0] === kind, `${id} on ${kind}`); assert.equal(Boolean(lookOf({ ...c, theme: { look: { id } } })), k.fits[0] === kind);
+  }
+  for (const c of [{ businessType: 'restaurant' }, { businessType: 'service' }]) assert.ok(Object.keys(LOOKS).every((id) => !canWear(c, id)), 'a menu and a page without booking have none yet');
+  assert.ok(canWear({}, 'sprint')); assert.equal(canWear({}, 'nothing'), false);
   for (const id of ['nothing', '__proto__', 'constructor', '', undefined]) assert.equal(wear(id), null);
   for (const c of [null, undefined, {}, { theme: null }]) assert.equal(lookOf(c), null);
   const c = { businessName: 'A', theme: { primary: '#123456', banner: 'mesh' } };
@@ -92,38 +98,43 @@ test('the store shows a shop the themes made for its kind of products first, and
   const first = (c) => forShop(c)[0];
   assert.equal(first({ category: 'Kirana store' }).id, 'bazaar'); assert.equal(first({ category: 'Footwear' }).id, 'sprint');
   assert.equal(first({ businessName: 'City Electronics' }).id, 'circuit'); assert.equal(first({ category: 'Textiles', categories: [{ label: 'Bedsheets' }] }).id, 'mul');
-  assert.equal(forShop({}).length, Object.keys(LOOKS).length); assert.ok(forShop({}).every((k) => !k.fits));
+  assert.equal(first({ category: 'Khadi and handloom' }).id, 'handloom'); assert.equal(first({ ...KIND.hotel, tagline: 'Resort by the beach' }).id, 'samudra'); assert.equal(first({ ...KIND.service, category: 'Beauty parlour' }).id, 'aaina');
+  for (const [kind, n] of [['product', 12], ['service', 3], ['hotel', 4]]) { const all = forShop(KIND[kind]); assert.equal(all.length, n); assert.ok(all.every((k) => k.fits[0] === kind && k.suited === false), 'nothing said, nothing is called a match'); }
+  assert.deepEqual(forShop({ businessType: 'restaurant' }), []);
 });
 
 test('a theme’s parts are their own file, and trying one on happens only in our own frame and counts nothing', () => {
-  const use = read('src/looks/useLook.js'), app = read('src/App.jsx'), home = read('src/pages/Home.jsx'), manage = read('src/pages/ManageStore.jsx');
-  for (const s of [app, home, manage]) assert.doesNotMatch(s, /import [^;]*LookParts/);
-  assert.match(use, /import\('\.\/LookParts\.jsx'\)/); assert.match(manage, /lazy\(\(\) => import\('\.\.\/components\/manage\/AppStoreTab/);
-  assert.match(use, /window\.self === window\.top \|\| window\.parent\.location\.origin !== window\.location\.origin\) return null/);
+  const use = read('src/looks/useLook.js'), app = read('src/App.jsx'), home = read('src/pages/Home.jsx'), manage = read('src/pages/ManageStore.jsx'), on = read('src/utils/tryOn.js');
+  for (const s of [app, home, manage, read('src/templates/HotelTemplate.jsx'), read('src/templates/BookingTemplate.jsx')]) assert.doesNotMatch(s, /import [^;]*from '[^']*(LookParts|ServiceLook|StayLook|looks\/hotel|apps\/live|ShopApps|Festive)/);
+  for (const f of ['LookParts.jsx', 'ServiceLook.jsx', 'hotel.js']) assert.ok(use.includes(`import('./${f}')`), f);
+  assert.match(manage, /lazy\(\(\) => import\('\.\.\/components\/manage\/AppStoreTab/);
+  assert.match(on, /window\.self === window\.top \|\| window\.parent\.location\.origin !== window\.location\.origin\) return null/);
   assert.match(use, /tryingOn \? \{ \.\.\.c, demo: true, metaPixelId: '', meta: null \}/, 'an order while trying on is only played');
+  const book = read('src/utils/bookingService.js'), stay = read('src/utils/stayService.js');
+  for (const [s, n] of [[book, 'svc_book'], [book, 'svc_ask'], [stay, 'stay_book']]) assert.match(s, new RegExp(`onlyTrying\\(\\); return call\\('${n}'`), `${n}: no booking while trying on`);
   assert.equal(app.match(/logStoreView\(/g).length, app.match(/if \(!tryingOn\) logStoreView\(/g).length, 'a visit by the owner trying on is not counted');
   assert.match(use, /\.catch\(\(\) => \{ if \(alive\) setFailed\(true\); \}\)/, 'parts that do not load leave the ordinary page');
-  const parts = read('src/looks/LookParts.jsx');
-  assert.doesNotMatch(parts, /\btrusted by|happy customers|\b\d+\+ (orders|customers)|only \d+ left/i, 'a theme never invents anything');
-  assert.match(parts, /PocketLink/, 'the page still says who made it');
+  for (const f of ['LookParts.jsx', 'ServiceLook.jsx', 'StayLook.jsx']) assert.doesNotMatch(read(`src/looks/${f}`), /\btrusted by|happy customers|\b\d+\+ (orders|customers|guests)|only \d+ left/i, 'a theme never invents anything');
+  assert.match(read('src/looks/LookParts.jsx'), /PocketLink/, 'the page still says who made it');
 });
 
 test('new things are open for the test shop first, and for everyone only when the list says so', () => {
-  assert.deepEqual([...TEST_SHOPS], ['showme']); assert.equal(OPEN_FOR.appStore, TEST_SHOPS, 'true here = every shop (founder says when)');
-  assert.ok(openFor('appStore', 'showme')); for (const s of ['kirana-demo', 'showme2', '', null, undefined]) assert.equal(openFor('appStore', s), false);
+  assert.deepEqual([...TEST_SHOPS], ['showme']); assert.ok(OWN_DEMOS.every((s) => s.endsWith('-demo')), 'only our own sample shops, nobody’s business');
+  assert.deepEqual([...OPEN_FOR.appStore], [...TEST_SHOPS, ...OWN_DEMOS], 'true here = every shop (founder says when)');
+  for (const s of ['showme', 'hotel-demo', 'salon-demo']) assert.ok(openFor('appStore', s)); for (const s of ['kirana-demo', 'showme2', 'hotel', '', null, undefined]) assert.equal(openFor('appStore', s), false);
   for (const f of ['nothing', 'constructor', '__proto__']) assert.equal(openFor(f, 'showme'), false, 'a name that is not in the list is closed');
   assert.ok(openFor('x', 'any-shop', { x: true }));
-  assert.equal(appStoreOpen('other', { theme: {} }), false); assert.ok(appStoreOpen('other', { theme: { look: { id: 'mul' } } }), 'a shop that wears what it bought keeps the page to change it');
+  assert.equal(appStoreOpen('other', { theme: {} }), false); assert.equal(appStoreOpen('other', { apps: {} }), false); for (const c of [{ theme: { look: { id: 'mul' } } }, { apps: { saved: { on: false } } }]) assert.ok(appStoreOpen('other', c), 'a shop that has what it bought keeps the page to change it');
 });
 
-test('Manage: the tab is for product shops, and it is found by search', () => {
+test('Manage: the tab, and it is found by search', () => {
   const manage = read('src/pages/ManageStore.jsx');
-  assert.match(manage, /\.\.\.\(canWear\(config\) && appStoreOpen\(businessSlug, config\) \? \[\{ key: 'apps', label: 'App store'/); assert.match(manage, /tab === 'apps' && canWear\(config\) && appStoreOpen\(businessSlug, config\) \?/);
+  assert.match(manage, /\.\.\.\(appStoreOpen\(businessSlug, config\) \? \[\{ key: 'apps', label: 'App store'/); assert.match(manage, /tab === 'apps' && appStoreOpen\(businessSlug, config\) \?/);
   const tabs = [{ key: 'home', label: 'Home' }, { key: 'apps', label: 'App store' }, { key: 'customers', label: 'Customers' }];
   assert.deepEqual(navGroups(tabs).find((g) => g.title === 'Grow').items.map((t) => t.key), ['apps', 'customers']);
   assert.ok(JSON.stringify(searchSuggestions('theme', { tabs, products: [], orders: [] })).includes('apps')); assert.ok(sectionSubtitle('apps').length > 5);
   const tab = read('src/components/manage/AppStoreTab.jsx');
-  assert.match(tab, /GST included/); assert.doesNotMatch(tab, /\bfree\b(?! delivery)/i, 'nothing in the store is free');
+  for (const s of [tab, read('src/components/manage/appstore/AppPage.jsx')]) { assert.match(s, /GST included/); assert.doesNotMatch(s, /\bfree\b(?! delivery)/i, 'nothing in the store is free'); }
 });
 
 test('Admin: prices and sales, for the roles that see money, and every change has words in the log', () => {

@@ -1,8 +1,10 @@
 import { serve }        from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { razorpayAccounts, basicAuth } from '../../../shared/razorpay-accounts.mjs';
+import { settle, razorpayPayments } from '../../../shared/app-store-settle.mjs';
 
-// app-store — a shop buys a theme from PocketLink (Manage > App store).
+// app-store — a shop buys a theme, a widget or a connector from
+// PocketLink (Manage > App store).
 //
 // The same way Coins are bought (wallet-topup): the money goes to PocketLink's
 // OWN Razorpay account, the price is the one in the database, and only Razorpay's
@@ -18,7 +20,8 @@ import { razorpayAccounts, basicAuth } from '../../../shared/razorpay-accounts.m
 //      PIN check -> for this shop's unpaid orders of the last 7 days, ask
 //      RAZORPAY for a captured payment of exactly the amount -> app_store_paid
 //      (once; it writes the GST invoice). A browser that closed right after
-//      paying is settled the next time the App store opens.
+//      paying is settled the next time the App store opens, or within minutes
+//      by app-store-run, whichever comes first.
 
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
@@ -26,8 +29,8 @@ const CORS = {
 };
 
 const WHY: Record<string, string> = {
-  type: 'Themes are for shops that sell products.',
-  item: 'This theme is not for sale any more.',
+  type: 'This one is not made for your kind of shop.',
+  item: 'This is not for sale any more.',
 };
 
 function json(body: unknown, status = 200) {
@@ -53,50 +56,30 @@ serve(async (req: Request) => {
     if (pinErr) return json({ error: 'Could not check your PIN right now. Please try again.' });
     if (pinOk !== true) return json({ error: 'Unauthorized.' }, 403);
 
-    // An order's payments, from the account it was made on. null = ask again later.
-    async function paymentsOf(orderId: string, accountName: string): Promise<Record<string, unknown>[] | null> {
-      const account = accounts.all.find((a) => a.name === accountName);
-      if (!account) return null;
-      const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`, {
-        headers: { Authorization: basicAuth(account) },
-      });
-      if (!res.ok) return null;
-      const list = await res.json();
-      return Array.isArray(list?.items) ? list.items : null;
-    }
-
     // Settle this shop's unpaid orders. Returns what became the shop's, and how
     // many are still waiting on Razorpay.
-    async function settle() {
+    async function settleShop() {
       const { data: open, error } = await supabase.from('store_item_orders')
         .select('razorpay_order_id, amount_paise, account, item_id')
         .eq('store_slug', slug).eq('status', 'created')
         .gt('created_at', new Date(Date.now() - 7 * 86400000).toISOString())
         .order('created_at', { ascending: false }).limit(10);
       if (error) throw new Error(`could not read the orders: ${error.message}`);
-      const got: string[] = [];
-      let waiting = 0;
-      for (const o of open ?? []) {
-        const paid = (await paymentsOf(o.razorpay_order_id, o.account) ?? []).find((p) =>
-          p?.status === 'captured' &&
-          p?.order_id === o.razorpay_order_id &&
-          p?.currency === 'INR' &&
-          Number(p?.amount) === Number(o.amount_paise));
-        if (!paid) { waiting += 1; continue; }
-        const { error: payErr } = await supabase.rpc('app_store_paid', {
-          p_order_id: o.razorpay_order_id, p_payment_id: String(paid.id), p_amount_paise: Number(o.amount_paise),
-        });
-        if (payErr) { console.error('app-store: not recorded', o.razorpay_order_id, payErr.message); waiting += 1; continue; }
-        got.push(o.item_id);
-      }
-      return { got, waiting };
+      return await settle(open ?? [], {
+        paymentsOf: razorpayPayments(accounts.all, basicAuth, fetch),
+        record: async (p_order_id: string, p_payment_id: string, p_amount_paise: number) => {
+          const { error: payErr } = await supabase.rpc('app_store_paid', { p_order_id, p_payment_id, p_amount_paise });
+          if (payErr) console.error('app-store: not recorded', p_order_id, payErr.message);
+          return !payErr;
+        },
+      });
     }
 
-    if (action === 'confirm') return json(await settle());
+    if (action === 'confirm') return json(await settleShop());
 
     if (action === 'create') {
       const item = String(body.item ?? '');
-      const { got } = await settle();
+      const { got } = await settleShop();
       if (got.includes(item)) return json({ owned: true });
 
       const { data: start, error: startErr } = await supabase.rpc('app_store_start', { p_slug: slug, p_item: item, p_account: pay.name });

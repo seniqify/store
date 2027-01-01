@@ -33,6 +33,8 @@
     { "source": "/checkout/:p*", "destination": "/index.html" },
     { "source": "/demo/:p*", "destination": "/index.html" },
     { "source": "/:slug((?![aA][pP][iI]/|[aA][sS][sS][eE][tT][sS]/|_[vV][eE][rR][cC][eE][lL]/)[^/]+?)/manage", "destination": "/index.html" },
+    { "source": "/:slug/products.xml", "destination": "/api/feed?slug=:slug" },
+    { "source": "/:slug/products-meta.xml", "destination": "/api/feed?slug=:slug&for=meta" },
     { "source": "/:slug/c/:categoryId", "destination": "/api/render?path=/:slug/c/:categoryId" },
     { "source": "/:slug/p/:productId", "destination": "/api/render?path=/:slug/p/:productId" },
     { "source": "/:slug", "destination": "/api/render?path=/:slug" },

@@ -9,6 +9,7 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { pixelTrack } from '../../utils/metaPixel';
 import { fetchProductReviews, reviewStats } from '../../utils/reviewService';
 import { onlineOnly } from '../../utils/codChoice';
+import { useShopApps } from '../../apps/context.js';
 
 /**
  * ProductDetail — full-screen product page (opened from a card at /{slug}/p/{id}).
@@ -22,6 +23,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
   // and the order keep the dish's own name, the one the kitchen knows.
   const title = shown?.name || product.name;
   const about = shown?.about || product.description;
+  const apps = useShopApps();   // null for a shop with nothing from the App store
   useScrollLock(true);   // freeze the store page behind the full-screen product view
 
   // Premium Dark: a trust-badge row of REAL storefront facts (not invented product
@@ -157,6 +159,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
               </>
             )}
 
+            {apps?.set.saved && <apps.parts.Heart product={product} big />}
             {off > 0 && (
               <span className={['absolute top-3 left-3 text-[11px] font-extrabold text-white px-2.5 py-1 rounded-full shadow', premium ? 'bg-brand' : 'bg-rose-500'].join(' ')}>
                 Sale
@@ -254,6 +257,8 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
                 </div>
               );
             })}
+
+            {apps && <apps.parts.OnProduct product={product} />}
 
             {/* Description */}
             {about && (
