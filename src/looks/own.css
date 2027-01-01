@@ -93,7 +93,7 @@
 [data-made] .lk-colour small { color: inherit; } [data-made]:not([data-unlit]) .lkh-search .lkh-ann { background: var(--lk-ink); color: var(--lk-bg); }
 /* three cards: the last one is soft, whatever colour lies behind them */
 [data-made] .lks .lk-of button:nth-child(3) { color: var(--lk-ink); }
-@container (min-width: 900px) { [data-made] .lk-big { font-size: calc(min(calc(var(--z) * .58cqw), 190px) * var(--fit, 1)); } [data-made]:not([data-heads="centre"]) .lk-circ { justify-content: safe start; } }
+@container (min-width: 900px) { [data-made] .lk-big { font-size: calc(min(calc(var(--z) * .58cqw), 190px) * var(--fit, 1)); max-width: calc(100% - min(33cqw, 440px) - 40px); } [data-made]:not([data-heads="centre"]) .lk-circ { justify-content: safe start; } }
 
 /* ── a long shop name on a phone: two lines with air round them ──────────── */
 @container (max-width: 899px) { [data-made] .lkh .lkh-name { padding-block: 8px; } [data-made] .lks.lkh-mast .lkh-name { font-size: calc(21px * (.45 + var(--lk-hs) * .55)); line-height: 1.12; } }
