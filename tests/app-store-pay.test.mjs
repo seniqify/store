@@ -74,7 +74,7 @@ test('paid in a tab that closed: the next tap gives the theme instead of asking 
 });
 
 test('plain answers for what cannot be bought', async () => {
-  assert.match((await post({ action: 'create', item: 'nothing' })).error, /not for sale/); assert.match((await post({ action: 'create', item: 'paithani', slug: 'tadka' })).error, /sell products/);
+  assert.match((await post({ action: 'create', item: 'nothing' })).error, /not for sale/); assert.match((await post({ action: 'create', item: 'paithani', slug: 'tadka' })).error, /not made for your kind of shop/);
   down = true; assert.match((await post({ action: 'create', item: 'vitrine' })).error, /Could not start the payment/); down = false;
   for (const k of Object.keys(env)) if (k.startsWith('RAZORPAY')) delete env[k]; assert.equal((await post({ action: 'create', item: 'vitrine' })).status, 500); Object.assign(env, ENV);
   assert.equal((await post({ action: 'steal' })).status, 400);

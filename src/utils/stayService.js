@@ -1,3 +1,4 @@
+import { onlyTrying } from './tryOn.js';
 import { supabase } from '../lib/supabase';
 import { hashPin } from './pinHash';
 
@@ -21,7 +22,7 @@ async function call(fn, args) {
 // ── Guests ───────────────────────────────────────────────────────────────────
 export const stayShop    = (slug) => call('stay_shop', { p_slug: slug });
 /** p: { from, to, guests, rooms | types: [{ id, n }], bf, pick, eta, name, phone, city, note, pay: 'part'|'all'|'desk', total } */
-export const stayBook    = (slug, p) => call('stay_book', { p_slug: slug, p });
+export const stayBook    = async (slug, p) => { onlyTrying(); return call('stay_book', { p_slug: slug, p }); };
 export const stayBooking = (token) => call('stay_booking', { p_token: token });
 /** 'cancel' {why} | 'eta' {eta} | 'ask' {t} or {id} | 'unask' {k} | 'spa' {item, day, s, sex} | 'act' {item, day, s, n} | 'unbook' {id} | 'leave' {t} | 'said' {amt, bill} | 'review' {stars, words} */
 export const stayChange  = (token, action, p = {}) => call('stay_change', { p_token: token, p_action: action, p });

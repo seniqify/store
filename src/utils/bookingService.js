@@ -1,3 +1,4 @@
+import { onlyTrying } from './tryOn.js';
 import { supabase } from '../lib/supabase';
 import { hashPin } from './pinHash';
 import { loadRazorpayScript } from './onlinePayment';
@@ -26,7 +27,7 @@ async function call(fn, args) {
 export const svcShop    = (slug) => call('svc_shop', { p_slug: slug });
 export const svcSlots   = (slug, ids, { worker = null, from = null, days = 14, token = null } = {}) =>
   call('svc_slots', { p_slug: slug, p_ids: ids, p_worker: worker, p_from: from, p_days: days, p_token: token });
-export const svcBook    = (slug, p) => call('svc_book', { p_slug: slug, p });
+export const svcBook    = async (slug, p) => { onlyTrying(); return call('svc_book', { p_slug: slug, p }); };
 export const svcBooking = (token) => call('svc_booking', { p_token: token });
 /** 'move' {d,m} | 'cancel' {why} | 'extra' {k,yes} | 'said' {how} | 'saidadv' | 'review' {stars,words} */
 export const svcChange  = (token, action, p = {}) => call('svc_change', { p_token: token, p_action: action, p });
@@ -36,7 +37,7 @@ export const svcChange  = (token, action, p = {}) => call('svc_change', { p_toke
 export const svcDays   = (slug, { from = null, days = 70, service = null } = {}) =>
   call('svc_days', { p_slug: slug, p_from: from, p_days: days, p_service: service });
 /** The request as the customer sees it, with its `token`. */
-export const svcAsk    = (slug, p) => call('svc_ask', { p_slug: slug, p });
+export const svcAsk    = async (slug, p) => { onlyTrying(); return call('svc_ask', { p_slug: slug, p }); };
 /** `peek`: only look how far it is; the price does not count as read. */
 export const svcQuote  = (token, peek = false) => call('svc_quote', { p_token: token, p_peek: peek });
 /** 'yes' {total} | 'change' {text} */

@@ -11,42 +11,116 @@
  *
  * Pure: no React, no network. Prices are in the database, never here.
  */
+import { shopSort } from '../utils/shopSort.js';
 
 // fh / fb: heading and text font. hs: heading size. r / rb: corners of photos and
-// buttons. ratio: the shape of a product photo. align: text under it.
-const T = (id, name, suits, line, about, gives, o) => Object.freeze({ id, name, suits, line, about, gives: Object.freeze(gives), ...o });
+// buttons. ratio: the shape of a product photo. align: text under it. fits: the
+// kinds of shop that can wear it (src/utils/shopSort.js; the same in the database).
+// top / after / short: the sections before the product list, after it, and in a
+// small preview (src/looks/LookParts.jsx, PARTS).
+const T = (id, name, suits, line, about, gives, o) => Object.freeze({ id, name, suits, line, about, gives: Object.freeze(gives), fits: Object.freeze(['product']), ...o });
+const SERVICE = Object.freeze(['service']); const HOTEL = Object.freeze(['hotel']);
 
 export const LOOKS = Object.freeze({
   paithani: T('paithani', 'Paithani', 'Sarees and jewellery', 'Zari gold and scallop edges',
     'Your best piece stands in a temple arch on deep magenta, with gold used the way a Paithani border uses it.',
     ['Your best photo in an arch', 'Round photos for your categories', 'A photo wall of your products', 'Your shop name large at the end'],
     { br: '#8a1250', brd: '#6d0c3e', ac: '#c9982e', bg: '#fffdfb', sf: '#f9ecf1', ink: '#2c0a1c', fh: 'Rozha One', fb: 'Mukta', hs: 1.12, hw: 400, hc: 'none', r: 4, rb: 2, ratio: '4/5', align: 'center',
-      font: 'Rozha+One&family=Mukta:wght@400;500;600;700', header: 'centre', footer: 'bigname', match: /jewel|saree|sari|ethnic|bridal|bangle|boutique|paithani/i }),
+      font: 'Rozha+One&family=Mukta:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['circles', 'loved', 'wall'], after: ['facts'], short: ['circles', 'loved'], match: /jewel|saree|sari|ethnic|bridal|bangle|boutique|paithani/i }),
   vitrine: T('vitrine', 'Vitrine', 'Jewellery and gifts', 'Dark glass case, quiet gold',
     'A dark shop where only the photos are lit, like a piece in a glass case. Best with photos on a dark or plain background.',
     ['One large photo at the top', 'A strip of photos to swipe', 'Your address and a button for the way', 'Dark pages all the way to the order'],
     { br: '#d9c08a', brd: '#c4a96f', ac: '#8fb7a5', bg: '#122019', sf: '#1c2e25', ink: '#f3efe2', fh: 'Bodoni Moda', fb: 'Figtree', hs: 1.1, hw: 500, hc: 'none', r: 0, rb: 0, ratio: '4/5', align: 'center', dark: true, wide: true, own: true,
-      font: 'Bodoni+Moda:opsz,wght@6..96,500;6..96,600&family=Figtree:wght@400;500;600;700', header: 'split', footer: 'simple', match: /jewel|gift|watch|perfume|cosmetic|luxury|silver|gold/i }),
+      font: 'Bodoni+Moda:opsz,wght@6..96,500;6..96,600&family=Figtree:wght@400;500;600;700', header: 'split', footer: 'simple', top: ['loved', 'strip'], after: ['visit'], short: ['loved'], match: /jewel|gift|watch|perfume|cosmetic|luxury|silver|gold/i }),
   mul: T('mul', 'Mul', 'Home textiles and linen', 'Soft and airy, lots of space',
     'Named after mulmul cotton. Soft green, wide spaces and round buttons, so bedsheets and towels look like a calm room.',
     ['A large soft photo at the top', 'Arched photos for your categories', 'Plenty of space around every product', 'Your address and a button for the way'],
     { br: '#3f5d4c', brd: '#2f4739', ac: '#c77f5a', bg: '#fbfcfa', sf: '#e9efe8', ink: '#1f2d25', fh: 'Newsreader', fb: 'Figtree', hs: 1.12, hw: 400, hc: 'none', r: 10, rb: 99, ratio: '4/5', align: 'left',
-      font: 'Newsreader:opsz,wght@6..72,400;6..72,500&family=Figtree:wght@400;500;600;700', header: 'centre', footer: 'simple', match: /textile|bed|linen|towel|home|furnish|curtain|cotton|handloom|decor|blanket/i }),
+      font: 'Newsreader:opsz,wght@6..72,400;6..72,500&family=Figtree:wght@400;500;600;700', header: 'centre', footer: 'simple', top: ['arches', 'loved'], after: ['facts', 'visit'], short: ['arches', 'loved'], match: /textile|bed|linen|towel|home|furnish|curtain|cotton|handloom|decor|blanket/i }),
   sprint: T('sprint', 'Sprint', 'Shoes, sports and youth', 'Huge letters, hard edges',
     'Your line in letters as big as the screen, a moving strip of facts, and product cards with hard black borders.',
     ['Your line in huge letters', 'A moving strip with your delivery facts', 'Your best seller on black', 'Your shop name large at the end'],
     { br: '#ff4a1c', brd: '#dd3408', ac: '#111111', bg: '#ffffff', sf: '#f1f1ef', ink: '#111111', fh: 'Anton', fb: 'Inter', hs: 1.3, hw: 400, hc: 'uppercase', r: 0, rb: 0, ratio: '4/5', align: 'left',
-      font: 'Anton&family=Inter:wght@400;500;600;700', header: 'bold', footer: 'bigname', match: /shoe|foot|sport|sneaker|gym|fitness|street|youth|men|t-?shirt|chappal|sandal/i }),
+      font: 'Anton&family=Inter:wght@400;500;600;700', header: 'bold', footer: 'bigname', top: ['ticker', 'rail', 'star'], after: ['ask'], short: ['ticker', 'rail'], match: /shoe|foot|sport|sneaker|gym|fitness|street|youth|men|t-?shirt|chappal|sandal/i }),
   circuit: T('circuit', 'Circuit', 'Electronics and mobiles', 'Clean facts, clear prices',
     'White, blue and very clear: search at the top, your categories in one row, and the biggest saving shown with its real price.',
     ['Search and categories at the top', 'Your delivery and payment facts with icons', 'Photo tiles for your categories', 'The product with the biggest saving'],
     { br: '#2447ff', brd: '#1a35cc', ac: '#00b39b', bg: '#ffffff', sf: '#edf1ff', ink: '#0d1b3e', fh: 'Sora', fb: 'DM Sans', hs: 0.95, hw: 800, hc: 'none', r: 22, rb: 99, ratio: '1/1', align: 'left',
-      font: 'Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600;700', header: 'tworow', footer: 'columns', match: /electr|mobile|gadget|computer|appliance|headphone|laptop|camera|hardware|tool/i }),
+      font: 'Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600;700', header: 'tworow', footer: 'columns', top: ['facts', 'tiles', 'rail', 'saving'], after: ['ask'], short: ['facts', 'rail'], match: /electr|mobile|gadget|computer|appliance|headphone|laptop|camera|hardware|tool/i }),
   bazaar: T('bazaar', 'Bazaar', 'Kirana and daily needs', 'Big search, quick add',
     'For shops with many things: a big search, coloured tiles for your categories, and a + on every photo.',
     ['A big search at the top', 'Coloured tiles for your categories', 'Shop by budget', 'Your five best sellers in a list'],
     { br: '#0a7d3b', brd: '#07612d', ac: '#ffd21f', bg: '#ffffff', sf: '#eaf6ee', ink: '#10241a', fh: 'Baloo 2', fb: 'Mukta', hs: 0.98, hw: 800, hc: 'none', r: 16, rb: 10, ratio: '1/1', align: 'left', unit: true,
-      font: 'Baloo+2:wght@600;700;800&family=Mukta:wght@400;500;600;700', header: 'search', footer: 'simple', match: /kirana|grocer|food|dairy|vegetable|fruit|masala|general store|daily|snack|sweet|medical|stationery/i }),
+      font: 'Baloo+2:wght@600;700;800&family=Mukta:wght@400;500;600;700', header: 'search', footer: 'simple', top: ['colour', 'budget'], after: ['top5', 'ask'], short: ['colour'], match: /kirana|grocer|food|dairy|vegetable|fruit|masala|general store|daily|snack|sweet|medical|stationery/i }),
+  handloom: T('handloom', 'Handloom', 'Cotton, khadi and handmade', 'Indigo, stitched edges',
+    'Your photo sits like a cloth sample: cut with pinking scissors, held with running stitches, on deep indigo waves.',
+    ['Your photo cut like a cloth sample', 'Square samples for your categories', 'Your shop name large and centred at the top', 'Your address and a button for the way'],
+    { br: '#27306b', brd: '#1c2453', ac: '#d1432f', bg: '#fbfbf9', sf: '#e9ebf5', ink: '#171b3c', fh: 'Laila', fb: 'Hind', hs: 1.02, hw: 600, hc: 'none', r: 6, rb: 4, ratio: '4/5', align: 'left',
+      font: 'Laila:wght@500;600;700&family=Hind:wght@400;500;600;700', header: 'mast', footer: 'columns', top: ['swatches', 'loved', 'wall'], after: ['facts', 'visit'], short: ['swatches', 'loved'], match: /handloom|khadi|cotton|handmade|craft|block print|dupatta|fabric|cloth|kurta|ikat|weav/i }),
+  studio: T('studio', 'Studio', 'Fashion and boutiques', 'Tall photos, nothing else',
+    'Like the first pages of a fashion magazine: three tall photos side by side, your name big above them, and a lot of white.',
+    ['Three tall photos at the top', 'Your shop name like a magazine title', 'Large photos in an uneven grid', 'Your address and a button for the way'],
+    { br: '#111111', brd: '#000000', ac: '#d9d9d6', bg: '#ffffff', sf: '#f3f3f1', ink: '#111111', fh: 'Manrope', fb: 'Manrope', hs: 1.02, hw: 500, hc: 'none', r: 0, rb: 0, ratio: '3/4', align: 'left',
+      font: 'Manrope:wght@400;500;600;700', header: 'mast', footer: 'simple', top: ['loved', 'pages'], after: ['facts', 'visit'], short: ['loved'], match: /fashion|boutique|dress|kurti|western|cloth|garment|designer|wear|lifestyle|bag/i }),
+  raat: T('raat', 'Raat', 'Party wear and nightlife', 'Dark plum, photos in a fan',
+    'For things people wear at night: a deep plum page, your best three photos opened like a hand of cards, and soft pink buttons.',
+    ['Your three best photos in a fan', 'A row of photos to swipe', 'Your best seller, large', 'Dark pages all the way to the order'],
+    { br: '#ffb3c7', brd: '#f592ad', ac: '#9fd3ff', bg: '#1d1226', sf: '#2b1c38', ink: '#fbeff5', fh: 'Unbounded', fb: 'Outfit', hs: 0.84, hw: 600, hc: 'none', r: 22, rb: 99, ratio: '4/5', align: 'center', dark: true, own: true,
+      font: 'Unbounded:wght@500;600;700&family=Outfit:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['rail', 'star', 'wall'], after: ['facts', 'ask'], short: ['rail'], match: /party|night|glam|makeup|cosmetic|lehenga|gown|perfume|fancy|imitation|heels|nail/i }),
+  masala: T('masala', 'Masala', 'Spices, pickles and homemade food', 'Like a printed packet',
+    'Your page looks like the packet itself: turmeric yellow, a red label with a double line, and your photo in the round window.',
+    ['Your photo in the round window of a label', 'Photo tiles for your categories', 'Product cards like small packets', 'Your shop name large at the end'],
+    { br: '#b3261e', brd: '#8f1a14', ac: '#1f6b3a', bg: '#f7c325', sf: '#ffdf75', ink: '#2b120b', fh: 'Tiro Devanagari Marathi', fb: 'Mukta', hs: 1.12, hw: 400, hc: 'none', r: 18, rb: 99, ratio: '1/1', align: 'center', own: true,
+      font: 'Tiro+Devanagari+Marathi&family=Mukta:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['tiles', 'loved'], after: ['facts', 'ask'], short: ['tiles'], match: /masala|spice|pickle|achar|papad|chutney|homemade|chivda|farsan|namkeen|tea|chai|dry fruit|honey|ghee/i }),
+  barfi: T('barfi', 'Barfi', 'Sweets, cakes and gifts', 'Photos cut like barfi',
+    'Your photos are cut into soft diamonds and laid out like sweets in a box, in pista green and rose.',
+    ['Your photos as a box of sweets', 'Diamonds for your categories', 'Shop by budget', 'Your address and a button for the way'],
+    { br: '#c2347a', brd: '#9f2461', ac: '#8fc98a', bg: '#fffbfd', sf: '#ffe3ee', ink: '#3b1230', fh: 'Fredoka', fb: 'Nunito', hs: 1.06, hw: 600, hc: 'none', r: 26, rb: 99, ratio: '1/1', align: 'center',
+      font: 'Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700', header: 'centre', footer: 'simple', top: ['diamonds', 'loved', 'budget'], after: ['ask', 'visit'], short: ['diamonds', 'loved'], match: /sweet|mithai|cake|bak|chocolate|gift|hamper|toy|kids|baby|cookie|dessert|party suppl/i }),
+  mela: T('mela', 'Mela', 'Festival season, any shop', 'Toran at the door, petals all round',
+    'For the festival weeks: a toran hangs over your page and your best product sits in a ring of petals. Change back whenever you like.',
+    ['A toran of leaves and marigold at the top', 'Your photo in a ring of petals', 'Round photos for your categories', 'A row of photos to swipe'],
+    { br: '#c4125a', brd: '#9c0b45', ac: '#ff9a1f', bg: '#ffffff', sf: '#ffe9d3', ink: '#3a0a20', fh: 'Yatra One', fb: 'Hind', hs: 1.06, hw: 400, hc: 'none', r: 18, rb: 99, ratio: '1/1', align: 'center',
+      font: 'Yatra+One&family=Hind:wght@400;500;600;700', header: 'centre', footer: 'bigname', top: ['circles', 'rail', 'wall'], after: ['facts', 'ask'], short: ['circles', 'rail'], match: /festiv|pooja|puja|diwali|rakhi|rangoli|diya|idol|murti|agarbatti|decoration/i }),
+
+  // Service shops that take bookings: src/looks/ServiceLook.jsx.
+  haazir: T('haazir', 'Haazir', 'Repairs and home visits', 'The next free time, in big letters',
+    'For people who need you today. The first thing they read is when you can come, then what you do, each with one tap to book.',
+    ['Your next free time in big letters', 'Every service as a large tile', 'Call and WhatsApp always in reach', 'Your work photos and areas'],
+    { fits: SERVICE, br: '#1740d6', brd: '#0f2fa6', ac: '#ffe14d', bg: '#ffffff', sf: '#edf1ff', ink: '#0c1642', fh: 'Anek Latin', fb: 'Anek Latin', hs: 1.1, hw: 700, hc: 'none', r: 18, rb: 12, ratio: '1/1', align: 'left',
+      font: 'Anek+Latin:wght@400;500;600;700;800', match: /repair|\bac\b|plumb|electric|clean|pest|carpenter|paint|appliance|home|service|water|\bro\b/i }),
+  aaina: T('aaina', 'Aaina', 'Salons, parlours and clinics', 'A lit mirror and a rate card',
+    'Your photo in a mirror with its lamps on, and your prices as a neat rate card, the way people expect it at a good parlour.',
+    ['Your photo in a lit mirror', 'Your services as a rate card', 'Your team’s faces near the top', 'Your work as a photo wall'],
+    { fits: SERVICE, br: '#4a1d3f', brd: '#35122d', ac: '#e6a9b4', bg: '#fffafb', sf: '#fbeff0', ink: '#2c1026', fh: 'Gotu', fb: 'Mukta', hs: 1.06, hw: 400, hc: 'none', r: 16, rb: 99, ratio: '4/5', align: 'left',
+      font: 'Gotu&family=Mukta:wght@400;500;600;700', match: /salon|parlour|parlor|beauty|spa|hair|bridal|makeup|nail|clinic|skin|dent|yoga|physio|massage/i }),
+  mandap: T('mandap', 'Mandap', 'Weddings, events and photography', 'Full photos, dates in front',
+    'Your best event fills the screen. Under it stand the next dates, because the date is the first thing a family asks.',
+    ['One photo that fills the screen', 'The next dates, ready to tap', 'Large photo cards for what you do', 'Your past events as an album'],
+    { fits: SERVICE, br: '#0f4a33', brd: '#0a3625', ac: '#e8920c', bg: '#ffffff', sf: '#edf4ef', ink: '#0b2a1d', fh: 'Rozha One', fb: 'Hind', hs: 1.08, hw: 400, hc: 'none', r: 10, rb: 6, ratio: '4/5', align: 'left',
+      font: 'Rozha+One&family=Hind:wght@400;500;600;700', match: /event|wedding|decor|mandap|photo|cater|banquet|party|dj|band|flower|studio|video/i }),
+
+  // Hotels, lodges and resorts: src/looks/StayLook.jsx.
+  safar: T('safar', 'Safar', 'City hotels and lodges', 'Your name on a station board',
+    'A yellow name board like the one at every railway station, rooms like tickets, and the price in front. Quick to read for a tired traveller.',
+    ['Your name on a yellow station board', 'Rooms laid out like tickets', 'Short and quick on a phone', 'The way to you near the top'],
+    { fits: HOTEL, own: true, br: '#1b3a6b', brd: '#12284b', ac: '#ffd400', bg: '#ffffff', sf: '#f4f3ee', ink: '#161616', fh: 'Khand', fb: 'Hind', hs: 1.2, hw: 700, hc: 'none', r: 6, rb: 4, ratio: '4/3', align: 'left',
+      font: 'Khand:wght@500;600;700&family=Hind:wght@400;500;600;700', match: /lodge|guest house|inn|station|city|budget|residency/i }),
+  haveli: T('haveli', 'Haveli', 'Heritage and family hotels', 'Your photo through three arches',
+    'Guests see your hotel the way one looks out from a haveli: through three carved arches, in deep blue and brass.',
+    ['Your photo through three arches', 'Arched photos for every room', 'Brass lines and deep blue', 'Your dishes and house rules in the same style'],
+    { fits: HOTEL, own: true, br: '#1c2a5e', brd: '#131d45', ac: '#e0a526', bg: '#ffffff', sf: '#eef0f8', ink: '#131b3f', fh: 'Vesper Libre', fb: 'Mukta', hs: 1.1, hw: 500, hc: 'none', r: 6, rb: 4, ratio: '4/3', align: 'left',
+      font: 'Vesper+Libre:wght@400;500;700&family=Mukta:wght@400;500;600;700', match: /palace|haveli|heritage|royal|wada|mahal|family|hotel/i }),
+  sahyadri: T('sahyadri', 'Sahyadri', 'Hill, farm and forest resorts', 'Mountain lines and morning mist',
+    'Your photo goes up behind three ridges of hills, with a small sun over them. Green, quiet, and made for places people go to breathe.',
+    ['Your photo behind three ridges of hills', 'Mist colours through the whole page', 'Wide photos for your rooms', 'Your activities in front'],
+    { fits: HOTEL, own: true, br: '#16382c', brd: '#0e271e', ac: '#f0a35a', bg: '#f8fbf9', sf: '#e6eee9', ink: '#10261e', fh: 'Halant', fb: 'Hind', hs: 1.12, hw: 500, hc: 'none', r: 14, rb: 99, ratio: '4/3', align: 'left',
+      font: 'Halant:wght@400;500;600&family=Hind:wght@400;500;600;700', match: /hill|farm|forest|agro|mahabaleshwar|lonavala|camp|eco|valley|nature|jungle|resort/i }),
+  samudra: T('samudra', 'Samudra', 'Beach, lake and pool resorts', 'Waves and an old travel poster',
+    'Like a painted travel poster of the coast: your name in big round letters over the water, waves between the parts of the page, coral buttons.',
+    ['Your name like an old travel poster', 'Waves between the parts of the page', 'Coral buttons on sea blue', 'Your pool and activities in front'],
+    { fits: HOTEL, own: true, br: '#0a6c8a', brd: '#07526a', ac: '#ff6f52', bg: '#ffffff', sf: '#e8f4f7', ink: '#08323f', fh: 'Josefin Sans', fb: 'Nunito Sans', hs: 1.08, hw: 700, hc: 'none', r: 20, rb: 99, ratio: '4/3', align: 'left',
+      font: 'Josefin+Sans:wght@500;600;700&family=Nunito+Sans:wght@400;600;700', match: /beach|sea|lake|pool|water|konkan|goa|coast|river|backwater|resort/i }),
 });
 
 /* ── colour ─────────────────────────────────────────────────────────────── */
@@ -63,8 +137,8 @@ export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.m
 export const onColor = (h) => (contrast(h, '#ffffff') >= 3.4 ? '#ffffff' : '#161a17');
 
 /* ── who can wear one, and what they wear ───────────────────────────────── */
-/** Themes are for shops that sell products (the database says the same). */
-export const canWear = (config) => !['service', 'restaurant'].includes(config?.businessType ?? 'product');
+/** Can this shop wear this theme? Each is made for one kind of page (the database says the same). */
+export const canWear = (config, id) => Object.hasOwn(LOOKS, id) && LOOKS[id].fits.includes(shopSort(config));
 
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 
@@ -73,9 +147,8 @@ const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().s
  * `tryId`: a theme being tried on in the App store, with what was chosen there.
  */
 export function lookOf(config, tryLook = null) {
-  if (!canWear(config)) return null;
   const worn = tryLook ?? config?.theme?.look;
-  const def = worn && Object.hasOwn(LOOKS, worn.id) ? LOOKS[worn.id] : null;
+  const def = worn && canWear(config, worn.id) ? LOOKS[worn.id] : null;
   if (!def) return null;
   const look = { ...def, title: clean(worn.title, 80), photo: clean(worn.photo, 80), color: worn.color === 'shop' && !def.own ? 'shop' : 'theme' };
   const mine = config?.theme?.primary;
@@ -113,6 +186,8 @@ export function heroWords(config, look) {
   const place = [clean(config?.category, 60), clean(config?.city, 40)].filter(Boolean).join(', ');
   // "Bedsheets and towels · Solapur": the first part is the big line, the rest goes under it.
   const cut = tag.match(/^(.{12,}?\S)\s*[·•|]\s*(\S.*)$/);
+  // A hotel's big word is its own name, like the board on the building.
+  if (shopSort(config) === 'hotel') { const big = look?.title || name; return { title: big, sub: tag === big ? '' : tag, size: big.length <= 10 ? 'l' : big.length <= 20 ? 'm' : 's' }; }
   const title = look?.title || (cut ? cut[1] : tag) || name;
   return { title, sub: !look?.title && cut ? cut[2] : title === tag || title === name ? place : tag, size: title.length <= 26 ? 'l' : title.length <= 58 ? 'm' : 's' };
 }
@@ -127,6 +202,27 @@ export function heroPhoto(config, look, products = config?.products) {
   const product = first ? { src: photoOf(first), id: first.id, wide: false } : null;
   const banner = cover ? { src: cover, wide: true } : null;
   return look?.wide ? banner || product : product || banner;
+}
+
+/**
+ * The photos an owner can choose from for the top of the page: { id, src, label }.
+ * A product shop has its products, a service shop its work and its services, a hotel
+ * its rooms. The cover is 'cover' everywhere.
+ */
+export function photoChoices(config) {
+  const sort = shopSort(config); const arr = (v) => (Array.isArray(v) ? v : []);
+  const out = sort === 'hotel' ? arr(config?.stay?.types).flatMap((t) => arr(t?.photos).filter(Boolean).slice(0, 3).map((src, i) => ({ id: `r-${t.id}-${i}`.slice(0, 80), src, label: clean(t.name, 60) })))
+    : [...(sort === 'product' ? [] : arr(config?.booking?.photos).filter(Boolean).map((src, i) => ({ id: `w-${i}`, src, label: 'Our work' }))), ...withPhoto(config?.products).map((p) => ({ id: String(p.id), src: photoOf(p), label: clean(p.name, 60) }))];
+  return [...(config?.coverImage ? [{ id: 'cover', src: config.coverImage, label: 'Your cover photo' }] : []), ...out];
+}
+/** The photo at the top of a service shop's or a hotel's page: the owner's choice, else the cover, else the first one. */
+export const pagePhoto = (config, look) => { const all = photoChoices(config); return (all.find((p) => p.id === look?.photo) || all[0])?.src || null; };
+
+/** The photo at the top and the next ones after it, for a theme that shows several. */
+export function heroPhotos(config, look, products = config?.products, n = 3) {
+  const first = heroPhoto(config, look, products); if (!first) return [];
+  const rest = withPhoto(products).filter((p) => !soldOut(p) && photoOf(p) !== first.src).map((p) => ({ src: photoOf(p), id: p.id, wide: false }));
+  return [first, ...rest.filter((x, i) => rest.findIndex((y) => y.src === x.src) === i)].slice(0, n);
 }
 
 /** Letters as big as the screen: at most three lines of about the same length, and their size. */
@@ -207,6 +303,7 @@ export function biggestSaving(products) {
 /** The themes in the order to show them to this shop: made for its kind of products first. */
 export function forShop(config) {
   const said = [config?.category, config?.tagline, config?.businessName, ...(config?.categories || []).map((c) => c?.label)].filter(Boolean).join(' ');
-  return Object.values(LOOKS).map((k, i) => ({ k, i, hit: (said.match(new RegExp(k.match.source, 'gi')) || []).length }))
-    .sort((a, b) => b.hit - a.hit || a.i - b.i).map(({ k, hit }) => ({ ...k, fits: hit > 0 }));
+  const sort = shopSort(config);
+  return Object.values(LOOKS).filter((k) => k.fits.includes(sort)).map((k, i) => ({ k, i, hit: (said.match(new RegExp(k.match.source, 'gi')) || []).length }))
+    .sort((a, b) => b.hit - a.hit || a.i - b.i).map(({ k, hit }) => ({ ...k, suited: hit > 0 }));
 }

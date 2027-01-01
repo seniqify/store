@@ -46,10 +46,17 @@ export function initMetaPixel(pixelIds) {
   activeIds = ids;
 }
 
+// The other tools a shop has connected (src/apps/tags.js) hear the same events.
+const others = new Set();
+export const alsoTell = (fn) => { others.add(fn); return () => { others.delete(fn); }; };
+/** An event for those tools only. Bookings are told here: the Meta pixel gets its booking events elsewhere. */
+export function tellOthers(event, data, eventID) { others.forEach((fn) => { try { fn(event, data, eventID); } catch { /* never the customer's problem */ } }); }
+
 /** Fire a standard event to the active store's pixels — no-op if none is set.
  *  Pass `eventID` (e.g. the order id) so a matching server-side CAPI event with
  *  the same id is de-duplicated by Meta. */
 export function pixelTrack(event, data, eventID) {
+  tellOthers(event, data, eventID);
   if (typeof window === 'undefined' || typeof window.fbq !== 'function' || !activeIds.length) return;
   for (const id of activeIds) {
     if (eventID) window.fbq('trackSingle', id, event, data || {}, { eventID: String(eventID) });

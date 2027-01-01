@@ -19,21 +19,25 @@ import { ETAS, addDays, allRooms, dayNear, dayText, draftBill, eachNight, firstP
 import { roomPageWords, serviceRules } from '../utils/resort';
 import { BillLines, Counter, DatePick, GuestSheet, Option, Photos, Picks, RoomKey } from '../components/stay/GuestParts';
 import { keepStay, rememberStay, useStayFonts } from '../components/stay/guestKit';
+import { useShopApps } from '../apps/context.js';
+import { tellOthers } from '../utils/metaPixel';
 import '../components/stay/guest.css';
 
 const SmallLink = ({ to, children }) => (isAbsoluteUrl(to) ? <a href={to}>{children}</a> : <Link to={to}>{children}</Link>);
 const STEPS = ['add', 'who', 'pay'];
 
-export default function HotelTemplate({ onCartCountChange }) {
+// `dress`: a theme from the App store ({ look, parts }), its first screen and its shapes.
+export default function HotelTemplate({ onCartCountChange, dress = null }) {
   const config = useBusinessConfig();
   const { slug, businessName, tagline, logo, coverImage, whatsappNumber, city, gst } = config;
   const rules = useMemo(() => stayRules(config), [config]);
   const extra = useMemo(() => stayPage(config), [config]);
   const has = useMemo(() => serviceRules(config), [config]);   // housekeeping, spa, activities
-  const vars = useMemo(() => stayVars(config), [config]);
+  const vars = useMemo(() => (dress ? dress.parts.stayLookVars(dress.look) : stayVars(config)), [config, dress]);
+  const apps = useShopApps();   // null for a hotel with nothing from the App store
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  useStayFonts();
+  useStayFonts(!dress);
 
   const [shop, setShop] = useState(undefined);         // undefined: asking; null: no answer
   const [reviews, setReviews] = useState([]);
@@ -124,7 +128,9 @@ export default function HotelTemplate({ onCartCountChange }) {
       keepStay(slug, { name: form.name.trim(), phone: form.phone, city: form.city.trim(), token: b.token });
       // The booking's page is on PocketLink, also for a hotel with its own domain.
       const path = `/stay/${b.token}?${b.st === 'unpaid' ? 'pay' : 'new'}=1`;
-      if (hostMode().mode === 'merchant') window.location.assign(PAGE + path); else navigate(path);
+      tellOthers('Purchase', { value: bill.total, currency: 'INR' }, b.token.slice(0, 8));
+      // With Google or Clarity on this page it opens as a new page: they must not follow to the guest's own page.
+      if (hostMode().mode === 'merchant') window.location.assign(PAGE + path); else if (apps) window.location.assign(path); else navigate(path);
     } catch (e) {
       setBusy(false);
       if (e.why === 'taken') { setKeys([]); setWant({}); put(null); setToast(e.message); load(); setTimeout(toRooms, 60); return; }
@@ -144,15 +150,30 @@ export default function HotelTemplate({ onCartCountChange }) {
   const closed = shop && !shop.open;
   const names = rules.pickKey ? roomsText(chosen) : many(chosen.length, 'room');
 
+  const myBooking = mine && <Link className="mine inline-flex items-center" to={hostMode().mode === 'merchant' ? `${PAGE}/stay/${mine.token}` : `/stay/${mine.token}`} reloadDocument={hostMode().mode === 'merchant'}>{mine.st === 'in' ? 'My room' : 'My booking'}</Link>;
+
+  // A theme from the App store draws the first screen and may bring one of these two before the rooms.
+  const first = dress?.parts.firstPart(dress.look);
+  const actsPart = acts.length ? (
+    <section className="hs-band hs-wrap"><h2>Things to do</h2>
+      <div className="hs-acts">{acts.map((x) => <article key={x.id} className={x.photo ? '' : 'bare'}>{x.photo ? <div className="img"><img src={x.photo} alt="" loading="lazy" /></div> : null}<h3>{x.t}</h3><p>{x.price ? `${formatINR(x.price)} a person` : 'Free for our guests'}{x.times.length ? `, ${x.times.slice(0, 4).map(tmText).join(', ')}` : ''}</p></article>)}</div>
+    </section>
+  ) : null;
+  const farPart = extra.far.length > 1 ? (
+    <section className="hs-band hs-wrap hs-far"><h2>How far is it?</h2>
+      <ol>{extra.far.map((x) => <li key={x.t} style={{ '--at': Math.round(Math.sqrt(x.km / farMax) * 100) }}><b className="whitespace-nowrap">{kmText(x.km)}</b>{x.t}</li>)}</ol>
+    </section>
+  ) : null;
+
   return (
-    <div className="hs" style={vars}>
+    <div className="hs" data-look={dress?.look.id} style={vars}>
       {/* ── First screen ── */}
-      <section className={`hs-hero ${coverImage ? 'photo' : 'hs-dots'}`}>
+      {dress ? <dress.parts.StayHero s={{ config, look: dress.look, today, from, to, guests, setGuests, openDates, toRooms, stats, wa, tel, mine: mine && myBooking }} /> : <section className={`hs-hero ${coverImage ? 'photo' : 'hs-dots'}`}>
         {coverImage ? <div className="pic"><img src={coverImage} alt="" fetchPriority="high" /></div> : <div className={`hs-wall${long}`} aria-hidden="true">{rooms.slice(0, 3).map((r) => <RoomKey key={r} room={r} />)}</div>}
         <div className="hs-wrap hs-top">
           <p>{logo ? <img src={logo} alt="" /> : null}{city}</p>
           <div>
-            {mine ? <Link className="mine inline-flex items-center" to={hostMode().mode === 'merchant' ? `${PAGE}/stay/${mine.token}` : `/stay/${mine.token}`} reloadDocument={hostMode().mode === 'merchant'}>{mine.st === 'in' ? 'My room' : 'My booking'}</Link> : <a className="hs-round" href={wa} target="_blank" rel="noopener noreferrer" aria-label="Message on WhatsApp"><MessageCircle size={21} /></a>}
+            {mine ? myBooking : <a className="hs-round" href={wa} target="_blank" rel="noopener noreferrer" aria-label="Message on WhatsApp"><MessageCircle size={21} /></a>}
             <a className="hs-round" href={tel} aria-label="Call the hotel"><Phone size={20} /></a>
           </div>
         </div>
@@ -167,7 +188,8 @@ export default function HotelTemplate({ onCartCountChange }) {
           <div className="who"><div><small>Guests</small><b>{people(guests)}</b></div><Counter n={guests} lo={1} hi={30} onChange={setGuests} less="One guest less" more="One guest more" /></div>
           <button type="button" className="hs-btn" onClick={toRooms}>See free rooms</button>
         </div>
-      </section>
+      </section>}
+      {first === 'acts' ? actsPart : first === 'far' ? farPart : null}
 
       {/* ── Rooms ── */}
       <section className="hs-wrap hs-rooms" ref={list}>
@@ -221,11 +243,7 @@ export default function HotelTemplate({ onCartCountChange }) {
           </div>
         </section>
       ) : null}
-      {acts.length ? (
-        <section className="hs-band hs-wrap"><h2>Things to do</h2>
-          <div className="hs-acts">{acts.map((x) => <article key={x.id} className={x.photo ? '' : 'bare'}>{x.photo ? <div className="img"><img src={x.photo} alt="" loading="lazy" /></div> : null}<h3>{x.t}</h3><p>{x.price ? `${formatINR(x.price)} a person` : 'Free for our guests'}{x.times.length ? `, ${x.times.slice(0, 4).map(tmText).join(', ')}` : ''}</p></article>)}</div>
-        </section>
-      ) : null}
+      {first === 'acts' ? null : actsPart}
       {lodge && has.house.length ? (
         <section className="hs-house">
           <div className="img"><img src="/site/stay/towels.webp" alt="" loading="lazy" /></div>
@@ -248,11 +266,7 @@ export default function HotelTemplate({ onCartCountChange }) {
           </div>
         </section>
       ) : null}
-      {extra.far.length > 1 ? (
-        <section className="hs-band hs-wrap hs-far"><h2>How far is it?</h2>
-          <ol>{extra.far.map((x) => <li key={x.t} style={{ '--at': Math.round(Math.sqrt(x.km / farMax) * 100) }}><b className="whitespace-nowrap">{kmText(x.km)}</b>{x.t}</li>)}</ol>
-        </section>
-      ) : null}
+      {first === 'far' ? null : farPart}
       {extra.facts.length ? (
         <section className="hs-band hs-wrap hs-have"><h2>{lodge ? 'In the lodge' : 'In the hotel'}</h2>
           <dl>{extra.facts.map((x) => <div key={x.t}><dt>{x.t}</dt><dd>{x.d}</dd></div>)}</dl>
@@ -264,6 +278,8 @@ export default function HotelTemplate({ onCartCountChange }) {
           {said.length > 3 && !allSaid ? <button type="button" className="hs-link" style={{ marginTop: 28 }} onClick={() => setAllSaid(true)}>Show all {said.length} reviews</button> : null}
         </section>
       ) : <span id="said" />}
+
+      {apps && <apps.parts.Sections />}
 
       <section className="hs-band hs-wrap hs-two">
         <div><h2>Before you come</h2>

@@ -16,6 +16,7 @@ import { createResolver } from './_resolve.js';
 import { sendNotConnected, sendUnavailable, sendNotFound, sendRedirect, TEST_ROBOTS } from './_pages.js';
 import { storeRoute } from '../src/utils/customDomainRoutes.js';
 import { noBar } from '../shared/bar.mjs';
+import { appsOf } from '../src/apps/apps.mjs';
 
 export { PL_ORIGIN, normalizeHost };
 
@@ -111,6 +112,12 @@ const PAGE_CACHE = 's-maxage=120, stale-while-revalidate=600';
 
 // Every canonical <link>, whatever its attribute order or quoting.
 const CANONICAL_TAG = /<link\b[^>]*\brel=["']?canonical["']?[^>]*>/gi;
+
+// Google Search Console's proof that the page is the shop's (an App store connector).
+function ownerProof(html, config) {
+  const token = appsOf(config)['google-search']?.token;
+  return token ? html.replace('</head>', () => `<meta name="google-site-verification" content="${esc(token)}"/>\n</head>`) : html;
+}
 
 function injectHead(html, { title, description, url, image, ld }, { canonical = true } = {}) {
   if (title) html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`);
@@ -321,7 +328,7 @@ export default async function handler(req, res, deps = {}) {
           else if (owner.host) storeBase = `https://${owner.host}`;
         }
         const seo = storeSeo(config, slug, origin, rating, section, item, { storeBase });
-        let html = injectHead(base, seo, { canonical: domainKnown });
+        let html = ownerProof(injectHead(base, seo, { canonical: domainKnown }), config);
         // Hand the already-fetched config to the SPA so it hydrates instantly —
         // no second DB fetch, no "Loading page…" screen. (Escape </script>.)
         const cfgJson = JSON.stringify({ slug, config }).replace(/</g, '\\u003c');
@@ -455,7 +462,7 @@ async function renderMerchantDomain(req, res, { env, fetchImpl, host, deps, mode
 
   const origin = `https://${host}`;
   const seo = storeSeo(config, slug, origin, rating, section, item, { storeBase: origin, marketplace: false });
-  let html = injectHead(merchantShell(base, config.businessName), seo);
+  let html = ownerProof(injectHead(merchantShell(base, config.businessName), seo), config);
   if (robots) html = noindexHtml(html);
   const cfgJson = JSON.stringify({ slug, config }).replace(/</g, '\\u003c');
   const hostJson = JSON.stringify({ slug, base: origin }).replace(/</g, '\\u003c');

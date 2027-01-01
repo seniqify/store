@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Banknote, CreditCard, MapPin, MessageCircle, Navigation, Phone, Plus, Search, ShoppingBag, Star, Store, Truck, Check, Copy, X } from 'lucide-react';
 import ProductCard from '../components/product/ProductCard';
 import QtyField from '../components/cart/QtyField';
@@ -13,8 +13,9 @@ import { whatsappLink } from '../utils/theme';
 import { isValidUpiVpa } from '../utils/upiLink';
 import { showBrandBadge, effectivePlan } from '../utils/planLimits';
 import { managePath, pocketlinkPath } from '../utils/storeUrls';
-import { bigLines, biggestSaving, budgets, categoryPhotos, heroPhoto, heroWords, photoOf, shopFacts, withPhoto } from './looks.mjs';
+import { bigLines, biggestSaving, budgets, categoryPhotos, heroPhoto, heroPhotos, heroWords, photoOf, shopFacts, withPhoto } from './looks.mjs';
 import './looks.css';
+import './more.css';
 
 /**
  * The parts of a shop page that wears a theme from the App store: header, top,
@@ -115,6 +116,7 @@ export function LookHeader({ config, look, cartCount = 0, onCart, onSearch, onCa
       <div className="lkh-bar">
         <div className="lkw lkh-row">
           {(look.header === 'centre' || over) && <><div className="lkh-side"><span className="lkh-ph">{find}</span><span className="lkh-dk">{nav(3)}</span></div>{brand}<div className="lkh-side lkh-end"><span className="lkh-dk">{find}</span><span className="lkh-dk">{chat}</span>{bag}</div></>}
+          {look.header === 'mast' && <><div className="lkh-side">{find}</div>{brand}<div className="lkh-side lkh-end"><span className="lkh-dk">{chat}</span>{bag}</div>{cats.length > 0 && <span className="lkh-dk"><div className="lkh-mnav">{nav(6)}</div></span>}</>}
           {look.header === 'bold' && <>{brand}<span className="lkh-dk lkh-grow">{nav(4)}</span><div className="lkh-side lkh-end">{find}{chat}{bag}</div></>}
           {(look.header === 'tworow' || look.header === 'search') && <><div className="lkh-top">{brand}<span className="lkh-dk lkh-grow">{box}</span><div className="lkh-side lkh-end">{chat}{bag}</div></div><span className="lkh-ph">{box}</span>{look.header === 'tworow' && cats.length > 0 && <div className="lk-bleed lkh-cats">{nav(12)}</div>}</>}
         </div>
@@ -131,11 +133,13 @@ function Pic({ photo, name, className = '' }) {
   return photo ? <img src={photo.src} alt={name} className={className} fetchPriority="high" /> : <span className={`lk-nopic ${className}`}><ShoppingBag size={34} /></span>;
 }
 
+const GO = { vitrine: 'Enter the shop', mul: 'See everything', studio: 'See the collection', handloom: 'See everything', masala: 'See everything' };
+
 function Hero({ s }) {
   const { config, look } = s;
   const words = heroWords(config, look); const photo = heroPhoto(config, look, s.products); const name = config.businessName;
   const tap = photo?.id !== undefined && photo?.id !== null && s.open ? () => s.open(photo.id) : undefined;
-  const go = <button type="button" className="lk-btn" onClick={s.toProducts}>{look.id === 'vitrine' ? 'Enter the shop' : look.id === 'mul' ? 'See everything' : 'Shop now'}</button>;
+  const go = <button type="button" className="lk-btn" onClick={s.toProducts}>{GO[look.id] || 'Shop now'}</button>;
 
   if (look.id === 'paithani' || look.id === 'mul') {
     const arch = look.id === 'paithani';
@@ -181,7 +185,74 @@ function Hero({ s }) {
       </section>
     );
   }
+  const pics = heroPhotos(config, look, s.products, look.id === 'barfi' ? 5 : 3);
+  const shot = (p, className) => <button key={p.src} type="button" tabIndex={-1} className={className} onClick={p.id !== undefined && p.id !== null && s.open ? () => s.open(p.id) : undefined} aria-hidden="true"><Pic photo={p} name="" /></button>;
+  const say = <div className="lk-words"><Title words={words} />{words.sub && <p className="lk-lead">{words.sub}</p>}{go}</div>;
+  if (look.id === 'mela') {
+    return (
+      <Sec tone="brand" className="lk-top lk-mela">
+        <Toran />
+        <div className="lk-split">{say}<div className="lk-petals"><Petals />{shot(photo || {}, 'lk-round')}</div></div>
+      </Sec>
+    );
+  }
+  if (look.id === 'studio') {
+    return <section className="lks lk-pages3" data-n={pics.length}><div className="lk-p3">{pics.map((p) => shot(p))}</div><div className="lkw">{say}</div></section>;
+  }
+  if (look.id === 'raat') {
+    return <Sec className="lk-top lk-raat"><div className="lk-fan" data-n={pics.length}>{pics.map((p) => shot(p))}</div>{say}</Sec>;
+  }
+  if (look.id === 'masala') {
+    return <Sec className="lk-top lk-packet"><div className="lk-label"><div className="lk-split">{say}<div className="lk-window">{shot(photo || {}, 'lk-round')}</div></div></div></Sec>;
+  }
+  if (look.id === 'handloom') {
+    return <Sec tone="brand" className="lk-top lk-loom"><Leheriya /><div className="lk-split">{say}<div className="lk-stitch">{shot(photo || {}, 'lk-cut')}</div></div></Sec>;
+  }
+  if (look.id === 'barfi') {
+    return <Sec tone="soft" className="lk-top lk-sweets"><div className="lk-split">{say}<div className="lk-box" data-n={pics.length}>{pics.map((p) => shot(p))}</div></div></Sec>;
+  }
   return <Offers s={s} words={words} photo={photo} />;
+}
+
+/* drawings that take the theme's colours */
+
+// Mango leaves and marigolds on a string, as long as the page is wide.
+function Toran() {
+  const id = useId();
+  return (
+    <svg className="lk-toran" aria-hidden="true" height="62" width="100%">
+      <defs>
+        <pattern id={id} width="86" height="62" patternUnits="userSpaceOnUse">
+          <path d="M0 7Q43 17 86 7" fill="none" stroke="var(--lk-ac)" strokeWidth="2.5" />
+          {[14, 72].map((x) => <path key={x} d={`M${x} 10c-8 12-8 26 0 40 8-14 8-28 0-40z`} fill="#2f8f4e" />)}
+          {[30, 56].map((x) => <path key={x} d={`M${x} 12c-7 10-7 22 0 34 7-12 7-24 0-34z`} fill="#47a862" />)}
+          <g fill="var(--lk-ac)"><circle cx="43" cy="17" r="8.5" /><circle cx="43" cy="32" r="7" /><circle cx="43" cy="44.5" r="5.5" /></g>
+          <g fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="1.3"><circle cx="43" cy="17" r="4.6" /><circle cx="43" cy="32" r="3.6" /></g>
+          <circle cx="0" cy="8" r="6.5" fill="#ffd24a" /><circle cx="86" cy="8" r="6.5" fill="#ffd24a" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="62" fill={`url(#${id})`} />
+    </svg>
+  );
+}
+
+function Petals() {
+  return (
+    <svg viewBox="-100 -100 200 200" aria-hidden="true">
+      {Array.from({ length: 24 }, (_, i) => <path key={i} transform={`rotate(${i * 15})`} d="M0-99c10 8 10 24 0 33-10-9-10-25 0-33z" fill={i % 2 ? '#ffd24a' : 'var(--lk-ac)'} />)}
+    </svg>
+  );
+}
+
+// Slanted waves of a leheriya dye.
+function Leheriya() {
+  const id = useId();
+  return (
+    <svg className="lk-leher" aria-hidden="true" width="100%" height="100%">
+      <defs><pattern id={id} width="120" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><path d="M0 13q15-11 30 0t30 0 30 0 30 0" fill="none" stroke="currentColor" strokeWidth="2.2" /></pattern></defs>
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
+    </svg>
+  );
 }
 
 // Bazaar: three cards. The shop's line, its delivery, its biggest category.
@@ -202,13 +273,13 @@ function Offers({ s, words, photo }) {
 
 /* ── sections ───────────────────────────────────────────────────────────── */
 
-function Circles({ s, arch }) {
+function Circles({ s, arch, shape }) {
   const cats = categoryPhotos(s.config, s.products);
   if (cats.length < 2) return null;
   return (
     <Sec>
       <Head>Shop by category</Head>
-      <div className="lk-rail lk-bleed lk-circ" data-arch={arch || undefined}>
+      <div className="lk-rail lk-bleed lk-circ" data-arch={arch || undefined} data-shape={shape}>
         {cats.map((c) => <button key={c.id} type="button" onClick={() => s.category(c.id)}><span>{c.src ? <img src={c.src} alt="" loading="lazy" /> : <i>{c.emoji || c.label.charAt(0)}</i>}</span>{c.label}</button>)}
       </div>
     </Sec>
@@ -252,6 +323,14 @@ function Wall({ s }) {
       </div>
     </Sec>
   );
+}
+
+// Three photos of an uneven page, the words under each.
+function Pages({ s }) {
+  const seen = new Set([...s.mostLoved.slice(0, 4).map(photoOf), ...heroPhotos(s.config, s.look, s.products, 3).map((p) => p.src)]);
+  const items = withPhoto(s.products).filter((p) => !seen.has(photoOf(p)) && !isSoldOut(p)).slice(0, 3);
+  if (items.length < 3) return null;
+  return <Sec><div className="lk-uneven">{items.map((p) => <button key={p.id} type="button" onClick={() => s.open(p.id)}><img src={photoOf(p)} alt={p.name} loading="lazy" /><b>{p.name}</b><small>{formatINR(shown(p).price)}</small></button>)}</div></Sec>;
 }
 
 function Strip({ s }) {
@@ -368,23 +447,21 @@ const withFacts = (s) => ({ ...s, facts: shopFacts(s.config, { payOnline: online
 // "Most loved" and the product that stands alone never show the same one twice.
 const star = (s) => s.mostLoved.find((p) => photoOf(p));
 
+// A theme's page is a list of these (top, after, short in looks.mjs).
+const PARTS = {
+  circles: (s) => <Circles s={s} />, arches: (s) => <Circles s={s} arch />, swatches: (s) => <Circles s={s} shape="cut" />, diamonds: (s) => <Circles s={s} shape="diamond" />,
+  tiles: (s) => <Tiles s={s} />, colour: (s) => <Tiles s={s} colour />,
+  loved: (s) => <Loved s={s} />, rail: (s) => <Loved s={s} rail skip={[s.lone?.id ?? s.save?.p.id]} />,
+  star: (s) => <One s={s} p={s.lone} tone={s.look.dark ? 'soft' : 'dark'} />, saving: (s) => s.save && <One s={s} p={s.save.p} off={s.save.off} tone="soft" title="Biggest saving today" />,
+  wall: (s) => <Wall s={s} />, strip: (s) => <Strip s={s} />, pages: (s) => <Pages s={s} />, ticker: (s) => <Ticker s={s} />, facts: (s) => <Facts s={s} />, budget: (s) => <Budget s={s} />, top5: (s) => <Top5 s={s} />,
+  ask: (s) => <AskBand s={s} />, visit: (s) => <Visit s={s} />,
+};
+const draw = (names, s) => names.map((n) => <Fragment key={n}>{PARTS[n](s)}</Fragment>);
+
 export function LookTop({ s: given, sale = null, short = false }) {
-  const s = withFacts(given); const { id } = s.look; const lone = star(s); const save = id === 'circuit' ? biggestSaving(s.products) : null;
-  const first = { paithani: <Circles s={s} />, mul: <Circles s={s} arch />, circuit: <Facts s={s} />, bazaar: <Tiles s={s} colour />, sprint: <Ticker s={s} />, vitrine: null }[id];
-  if (short) return <><Hero s={s} />{first}{id !== 'bazaar' && <Loved s={s} rail={id === 'sprint' || id === 'circuit'} />}</>;
-  return (
-    <>
-      <Hero s={s} />
-      {sale && <div className="lk-sale">{sale}</div>}
-      {first}
-      {id === 'paithani' && <><Loved s={s} /><Wall s={s} /></>}
-      {id === 'vitrine' && <><Loved s={s} /><Strip s={s} /></>}
-      {id === 'mul' && <Loved s={s} />}
-      {id === 'sprint' && <><Loved s={s} rail skip={[lone?.id]} /><One s={s} p={lone} tone="dark" /></>}
-      {id === 'circuit' && <><Tiles s={s} /><Loved s={s} rail skip={[save?.p.id]} />{save && <One s={s} p={save.p} off={save.off} tone="soft" title="Biggest saving today" />}</>}
-      {id === 'bazaar' && <Budget s={s} />}
-    </>
-  );
+  const { top, short: few } = given.look; const names = short ? few : top;
+  const s = { ...withFacts(given), lone: names.includes('star') ? star(given) : null, save: names.includes('saving') ? biggestSaving(given.products) : null };
+  return <><Hero s={s} />{sale && !short && <div className="lk-sale">{sale}</div>}{draw(names, s)}</>;
 }
 
 /** The product list's own section: its title, the categories, and the list (children). */
@@ -405,19 +482,7 @@ export function LookProducts({ s, children }) {
   );
 }
 
-export function LookAfter({ s: given }) {
-  const s = withFacts(given); const { id } = s.look;
-  return (
-    <>
-      {id === 'paithani' && <Facts s={s} />}
-      {id === 'mul' && <><Facts s={s} /><Visit s={s} /></>}
-      {id === 'vitrine' && <Visit s={s} />}
-      {id === 'sprint' && <AskBand s={s} />}
-      {id === 'bazaar' && <><Top5 s={s} /><AskBand s={s} /></>}
-      {id === 'circuit' && <AskBand s={s} />}
-    </>
-  );
-}
+export const LookAfter = ({ s }) => draw(s.look.after, withFacts(s));
 
 /* ── footer ─────────────────────────────────────────────────────────────── */
 

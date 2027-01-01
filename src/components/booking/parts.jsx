@@ -89,7 +89,7 @@ export function Sheet({ title, onClose, foot, vars, children }) {
   }, []);
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center sm:justify-center sm:p-5 bg-black/45" style={vars} onClick={onClose}>
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
+      <div ref={box} tabIndex={-1} role="dialog" data-clarity-mask="true" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
         className="bg-white text-gray-900 w-full sm:max-w-[540px] max-h-[92dvh] sm:max-h-full flex flex-col shadow-2xl rounded-t-3xl sm:rounded-3xl outline-none">
         <div className="flex items-center gap-3 pl-5 pr-3 pt-4 pb-3 border-b border-gray-100">
           <h2 className="flex-1 text-[17px] font-extrabold">{title}</h2>
@@ -108,7 +108,7 @@ export function Step({ title, onBack, foot, vars, children }) {
   useEffect(() => { box.current?.scrollTo(0, 0); }, [title]);
   return createPortal(
     <div className="fixed inset-0 z-[70] sm:bg-black/45 sm:grid sm:place-items-center sm:p-6" style={vars}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="h-full w-full sm:h-auto sm:max-h-full sm:min-h-[560px] sm:max-w-[560px] flex flex-col bg-white text-gray-900 sm:rounded-3xl sm:shadow-2xl overflow-hidden">
+      <div role="dialog" data-clarity-mask="true" aria-modal="true" aria-label={title} className="h-full w-full sm:h-auto sm:max-h-full sm:min-h-[560px] sm:max-w-[560px] flex flex-col bg-white text-gray-900 sm:rounded-3xl sm:shadow-2xl overflow-hidden">
         <header className="h-[56px] shrink-0 flex items-center gap-1 px-2 border-b border-gray-100">
           <button type="button" aria-label="Back" onClick={onBack} className="w-11 h-11 grid place-items-center rounded-xl hover:bg-gray-100"><ArrowLeft size={21} /></button>
           <h2 className="text-[17px] font-extrabold">{title}</h2>

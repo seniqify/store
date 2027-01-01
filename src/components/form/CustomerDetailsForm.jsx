@@ -137,7 +137,8 @@ export default function CustomerDetailsForm({ formData, onChange, cart, onOrderP
   const [editing, setEditing] = useState(() => !profileIsComplete(loadProfile()));
 
   // Coupon entered at checkout (validated against the store's live coupons).
-  const [couponInput,   setCouponInput]   = useState('');
+  // A code the customer took or won on the page (src/apps) is already in the box.
+  const [couponInput,   setCouponInput]   = useState(() => { try { return sessionStorage.getItem(`pl_code_${config.slug}`) || ''; } catch { return ''; } });
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError,   setCouponError]   = useState('');
 
