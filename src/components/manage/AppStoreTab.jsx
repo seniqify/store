@@ -25,7 +25,7 @@ import { card, dayOf, lineBtn, mainBtn, rupees, TONE } from './appstore/kit';
  * `onLook(look)` and `onApps(apps)` tell the dashboard what the shop has on now.
  */
 // What the owner chose for a theme; the rest of a saved look is the database's.
-const said = ({ id, title, photo, color }) => ({ id, ...(title ? { title } : {}), ...(photo ? { photo } : {}), ...(color ? { color } : {}) });
+const said = ({ id, title, photo, color, own }) => ({ id, ...(title ? { title } : {}), ...(photo ? { photo } : {}), ...(color ? { color } : {}), ...(own ? { own } : {}) });
 const ID_ONLY = new Set(['google-analytics', 'google-ads', 'clarity', 'google-search']);
 
 export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488', viewHref, wide = false, onLook, onApps, onOffers }) {
@@ -368,7 +368,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       <div className="space-y-4">
         {back('mine', 'My things')}
         <h2 className="text-[20px] font-extrabold text-gray-900 !mt-1">Words and photo of {wears.name}</h2>
-        <EditLook key={JSON.stringify(store.look)} config={config} look={designed(store.look)} def={all[store.look.id]} wide={wide} btn={btn} themeColor={themeColor} busy={busy} onTry={(look) => setTrying({ look })} onCancel={() => go('mine')}
+        <EditLook key={JSON.stringify(store.look)} slug={slug} onOffers={onOffers} config={config} look={designed(store.look)} def={all[store.look.id]} wide={wide} btn={btn} themeColor={themeColor} busy={busy} onTry={(look) => setTrying({ look })} onCancel={() => go('mine')}
           onSave={(draft) => wear(draft, () => { go('mine'); setNotice({ tone: 'ok', see: true, text: 'Done. Your customers see it within two minutes.' }); })} />
       </div>
     ) : null),
@@ -401,7 +401,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       {body[now]()}
 
       {trying && (
-        <TryOn key={t.src} name={nameOf(t.id)} src={t.src} app={trying.app || null} look={tried?.d ? { d: tried.d, name: tried.name } : null} wide={wide} btn={btn} onClose={closeTry}
+        <TryOn key={t.src} name={nameOf(t.id)} src={t.src} app={trying.app || null} look={tried?.d ? { d: tried.d, name: tried.name, own: 'own' in tried ? tried.own : store.look?.own } : null} wide={wide} btn={btn} onClose={closeTry}
           action={trying.offer ? act(t.id) : null} onAction={() => { closeTry(); if (view.id !== t.id) go(trying.app ? 'app' : 'item', t.id); doAct(t.id); }} />
       )}
       {sheet?.kind === 'pay' && (

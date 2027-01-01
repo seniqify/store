@@ -13,7 +13,8 @@ const say = (m) => window.parent.postMessage({ pl: 'page', w, ...m }, window.loc
 const ring = (color, label) => {
   const el = document.createElement('div');
   el.style.cssText = `position:absolute;z-index:2147483000;pointer-events:none;display:none;border:3px solid ${color};border-radius:4px;box-shadow:0 0 0 1px rgb(255 255 255 / .55)`;
-  if (label) { const b = document.createElement('b'); b.style.cssText = `position:absolute;left:-3px;top:-3px;background:${color};color:#04150d;font:700 15px/1 system-ui,sans-serif;padding:6px 10px;border-radius:4px 0 8px 0;white-space:nowrap`; el.append(b); el.say = (t) => { b.textContent = t; b.style.display = t ? '' : 'none'; }; }
+  if (label) { const b = document.createElement('b'); b.style.cssText = `position:absolute;left:-3px;top:-3px;background:${color};color:#04150d;font:700 15px/1 system-ui,sans-serif;padding:6px 10px;border-radius:4px 0 8px 0;white-space:nowrap`; el.append(b); el.say = (t) => { b.textContent = t; b.style.display = t ? '' : 'none'; };
+    el.at = (at, right) => Object.assign(b.style, { top: at === 'in' ? '-3px' : at === 'under' ? '100%' : '', bottom: at === 'over' ? '100%' : '', left: right && at !== 'in' ? '' : '-3px', right: right && at !== 'in' ? '-3px' : '' }); }
   return el;
 };
 
@@ -24,10 +25,14 @@ export function listen(onLook) {
   let mode = 'pick'; let chosen = ''; let name = ''; let hot = ''; let told = '';
   const all = (k) => (k ? [...document.querySelectorAll(`[data-st="${CSS.escape(k)}"]`)] : []);
   const place = (el, k) => {
-    const boxes = all(k).map((x) => x.getBoundingClientRect()).filter((r) => r.height > 0);
+    const boxes = all(k).map((x) => x.getBoundingClientRect()).filter((r) => r.height > 0 && r.width > 0);
     if (!boxes.length) { el.style.display = 'none'; return; }
     const top = Math.min(...boxes.map((r) => r.top)); const bottom = Math.max(...boxes.map((r) => r.bottom)); const wide = document.documentElement.clientWidth;
-    Object.assign(el.style, { display: 'block', left: '0px', top: `${Math.max(0, top + window.scrollY)}px`, width: `${wide}px`, height: `${bottom - top}px`, boxSizing: 'border-box' });
+    // A section goes from edge to edge; a small piece of the header, the footer or the cart has its own width.
+    const small = /^(hd|ft|ct):|^cart$/.test(k); const from = small ? Math.max(0, Math.min(...boxes.map((r) => r.left)) - 3) : 0; const to = small ? Math.min(wide, Math.max(...boxes.map((r) => r.right)) + 3) : wide;
+    Object.assign(el.style, { display: 'block', left: `${from}px`, top: `${Math.max(0, top - document.body.getBoundingClientRect().top)}px`, width: `${to - from}px`, height: `${bottom - top}px`, boxSizing: 'border-box' });
+    // The name of a small piece stands under it (over it at the end of the screen), so the piece itself can be seen.
+    if (el.at) el.at(!small || k === 'cart' ? 'in' : bottom + 30 > window.innerHeight ? 'over' : 'under', from > wide / 2);
   };
   const draw = () => {
     place(sel, mode === 'pick' ? chosen : ''); sel.say(name); place(over, mode === 'pick' && hot !== chosen ? hot : '');
@@ -47,11 +52,11 @@ export function listen(onLook) {
     const m = e.data;
     if (m.look) onLook(m.look);
     if (m.mode) { mode = m.mode; document.documentElement.style.cursor = mode === 'pick' ? 'pointer' : ''; }
-    if (m.sel !== undefined) { chosen = m.sel; name = m.name || ''; }
+    if (m.sel !== undefined) { chosen = m.sel; name = m.name || ''; window.dispatchEvent(new CustomEvent('pl-cart', { detail: /^c(t:|art$)/.test(chosen) })); }
     // After the new theme is drawn: a part that was just added is there by then.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = m.go && all(chosen).find((x) => x.offsetHeight > 0); draw();
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: el.offsetHeight > window.innerHeight * 0.8 ? 'start' : 'center' });
+      if (el && !el.closest('.lkc')) el.scrollIntoView({ behavior: 'smooth', block: el.offsetHeight > window.innerHeight * 0.8 ? 'start' : 'center' });
     }));
   };
   window.addEventListener('message', onSay); window.addEventListener('keydown', onKey, true);

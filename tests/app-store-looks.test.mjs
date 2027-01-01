@@ -105,8 +105,8 @@ test('the store shows a shop the themes made for its kind of products first, and
 
 test('a theme’s parts are their own file, and trying one on happens only in our own frame and counts nothing', () => {
   const use = read('src/looks/useLook.js'), app = read('src/App.jsx'), home = read('src/pages/Home.jsx'), manage = read('src/pages/ManageStore.jsx'), on = read('src/utils/tryOn.js');
-  for (const s of [app, home, manage, read('src/templates/HotelTemplate.jsx'), read('src/templates/BookingTemplate.jsx')]) assert.doesNotMatch(s, /import [^;]*from '[^']*(LookParts|ServiceLook|StayLook|looks\/hotel|apps\/live|ShopApps|Festive)/);
-  for (const f of ['LookParts.jsx', 'ServiceLook.jsx', 'hotel.js']) assert.ok(use.includes(`import('./${f}')`), f);
+  for (const s of [app, home, manage, read('src/templates/HotelTemplate.jsx'), read('src/templates/BookingTemplate.jsx')]) assert.doesNotMatch(s, /import [^;]*from '[^']*(LookParts|MoreParts|Pieces|looks\/product|ServiceLook|StayLook|looks\/hotel|apps\/live|ShopApps|Festive)/);
+  for (const f of ['product.js', 'ServiceLook.jsx', 'hotel.js']) assert.ok(use.includes(`import('./${f}')`), f);
   assert.match(manage, /lazy\(\(\) => import\('\.\.\/components\/manage\/AppStoreTab/);
   assert.match(on, /window\.self === window\.top \|\| window\.parent\.location\.origin !== window\.location\.origin\) return null/);
   assert.match(use, /tryingOn \? \{ \.\.\.c, demo: true, metaPixelId: '', meta: null \}/, 'an order while trying on is only played');
@@ -114,8 +114,9 @@ test('a theme’s parts are their own file, and trying one on happens only in ou
   for (const [s, n] of [[book, 'svc_book'], [book, 'svc_ask'], [stay, 'stay_book']]) assert.match(s, new RegExp(`onlyTrying\\(\\); return call\\('${n}'`), `${n}: no booking while trying on`);
   assert.equal(app.match(/logStoreView\(/g).length, app.match(/if \(!tryingOn\) logStoreView\(/g).length, 'a visit by the owner trying on is not counted');
   assert.match(use, /\.catch\(\(\) => \{ if \(alive\) setFailed\(true\); \}\)/, 'parts that do not load leave the ordinary page');
-  for (const f of ['LookParts.jsx', 'ServiceLook.jsx', 'StayLook.jsx']) assert.doesNotMatch(read(`src/looks/${f}`), /\btrusted by|happy customers|\b\d+\+ (orders|customers|guests)|only \d+ left/i, 'a theme never invents anything');
-  assert.match(read('src/looks/LookParts.jsx'), /PocketLink/, 'the page still says who made it');
+  for (const f of ['LookParts.jsx', 'MoreParts.jsx', 'Pieces.jsx', 'ServiceLook.jsx', 'StayLook.jsx']) assert.doesNotMatch(read(`src/looks/${f}`), /\btrusted by|happy customers|\b\d+\+ (orders|customers|guests)|only \d+ left/i, 'a theme never invents anything');
+  assert.match(read('src/looks/Ends.jsx'), /PocketLink/, 'the page still says who made it');
+  for (const f of ['LookParts.jsx', 'Pieces.jsx']) assert.match(read(`src/looks/${f}`), /<EndLines /, `${f}: its footer ends with those lines`);
 });
 
 test('new things are open for the test shop first, and for everyone only when the list says so', () => {

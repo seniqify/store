@@ -56,7 +56,8 @@ const Questions = ({ o }) => (
 );
 
 const ORDER = [['before-after', BeforeAfter], ['videos', Videos], ['day-plan', DayPlan], ['story', Story], ['questions', Questions]];
-export default function Sections() {
-  const { set } = useShopApps(); const all = ORDER.filter(([id]) => set[id]);
+/** `skip`: what the shop's theme already shows in a section of its own. */
+export default function Sections({ skip = [] }) {
+  const { set } = useShopApps(); const all = ORDER.filter(([id]) => set[id] && !skip.includes(id));
   return all.length ? <div className="ap ap-secs">{all.map(([id, Part]) => <div key={id} data-app={id}><Part o={set[id]} /></div>)}</div> : null;
 }

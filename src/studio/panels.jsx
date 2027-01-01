@@ -2,7 +2,8 @@
 // design, `set(next, key)` changes it; changes with the same key are one step of undo.
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, GripVertical, Plus, RotateCcw, Save, Shuffle, Trash2, TriangleAlert } from 'lucide-react';
-import { ADD, ago, BUTTON_NAMES, CARD_NAMES, checks, CHIP_NAMES, COLOURS, HEAD_FONTS, headFont, HEADING_NAMES, canAdd, isPage, move, order, PAIRS, PALETTES, partName, remove, surprise, TEXT_FONTS, withColours, withFonts } from './studioLogic.mjs';
+import { ADD, ago, BUTTON_NAMES, CARD_NAMES, checks, CHIP_NAMES, COLOURS, HEAD_FONTS, headFont, HEADING_NAMES, canAdd, isPage, move, order, PAIRS, PALETTES, partName, remove, surprise, takes, TEXT_FONTS, withColours, withFonts } from './studioLogic.mjs';
+import { areaOf } from './pieces.mjs';
 import { Colour, Field, Pics, Range, Seg, Toggle, Words } from './bits.jsx';
 import Wire from './wires.jsx';
 
@@ -16,13 +17,13 @@ export function PagePanel({ d, set, sel, choose, here, shop }) {
   const at = (key) => rows.findIndex((r) => r.key === key);
   // Dragging by the handle: which row is under the finger.
   const over = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-row]'); if (el) setDrag((x) => x && { ...x, to: Number(el.dataset.row) }); };
-  const fixed = (key) => <div className="st-it" data-fixed="" data-on={sel === key || undefined}><button type="button" aria-pressed={sel === key} onClick={() => choose(key, true)}><Wire k={key === 'hero' ? `hero-${d.hero.t}` : key} />{partName(d, key)}</button></div>;
+  const fixed = (key) => <div className="st-it" data-fixed="" data-on={sel === key || (areaOf(sel) && areaOf(sel) === areaOf(key)) || undefined}><button type="button" aria-pressed={sel === key} onClick={() => choose(key, true)}><Wire k={key === 'hero' ? `hero-${d.hero.t}` : key} />{partName(d, key)}</button></div>;
   return (
     <Panel title="Page" text="Click a part to change it. Drag to move it.">
       <div className="st-list">
         {fixed('header')}{fixed('hero')}
         {rows.map((r, i) => {
-          const name = partName(d, r.key); const empty = r.o && r.o.t !== 'line' && here.length > 0 && !here.includes(r.key);
+          const name = partName(d, r.key); const empty = r.o && takes(r.o.t, 'edge') && !r.o.b?.on && here.length > 0 && !here.includes(r.key);
           return (
             <div key={`${r.key}${r.o?.t || ''}`} className="st-it" data-row={i} data-on={sel === r.key || undefined} data-drag={drag?.key === r.key || undefined} data-over={(drag && drag.to === i && drag.key !== r.key) || undefined}>
               <span className="st-grip" aria-hidden="true" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag({ key: r.key, to: i }); }} onPointerMove={(e) => drag && over(e)} onPointerUp={() => { if (drag && drag.to !== i) go(drag.key, drag.to); setDrag(null); }} onPointerCancel={() => setDrag(null)}><GripVertical size={17} /></span>

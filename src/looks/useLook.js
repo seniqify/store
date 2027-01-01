@@ -6,7 +6,7 @@ export { tryingOn };
 
 // The parts are files of their own, one for each kind of page, loaded only for a
 // shop that wears a theme.
-const FILES = { product: () => import('./LookParts.jsx'), service: () => import('./ServiceLook.jsx'), hotel: () => import('./hotel.js') };
+const FILES = { product: () => import('./product.js'), service: () => import('./ServiceLook.jsx'), hotel: () => import('./hotel.js') };
 const parts = {};
 export const lookFile = (look) => look.fits[0];
 export const loadParts = (file) => (parts[file] ? Promise.resolve(parts[file]) : FILES[file]().then((m) => { parts[file] = m; return m; }));

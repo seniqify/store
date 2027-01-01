@@ -42,7 +42,7 @@ export default function ThemePreview({ config, look, width = 390, height = 640, 
   return (
     <div ref={box} inert aria-hidden="true" className={`relative overflow-hidden ${className}`} style={{ aspectRatio: `${width} / ${height}`, background: look.bg }}>
       {near && scale > 0 && (
-        <div {...lookAttrs(look)} className="absolute left-0 top-0 origin-top-left" style={{ ...lookVars(look), width, transform: `scale(${scale})`, background: look.bg, color: look.ink }}>
+        <div {...lookAttrs(look)} data-pv={width < 760 ? 'ph' : 'dk'} className="absolute left-0 top-0 origin-top-left" style={{ ...lookVars(look), width, transform: `scale(${scale})`, background: look.bg, color: look.ink }}>
           <Page config={own} look={look} />
         </div>
       )}

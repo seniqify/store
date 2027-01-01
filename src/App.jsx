@@ -304,7 +304,7 @@ function BusinessShell({ slug } = {}) {
             externalAskOpen={askOpen}
             onExternalAskClose={() => setAskOpen(false)}
           />
-          {apps && !hotel && <apps.parts.Sections />}
+          {apps && !hotel && <apps.parts.Sections skip={full ? parts.shownByTheme(look, shop) : undefined} />}
           {!hotel && <StoreReviews />}
         </main>
         {full ? <parts.LookFooter config={shop} look={look} onCategory={toCategory} onAll={() => toCategory('all')} /> : !hotel && <Footer />}

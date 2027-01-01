@@ -81,13 +81,13 @@ export const APPS = Object.freeze(Object.fromEntries([
 ].map((a) => [a.id, a])));
 
 /* ── small cleaners ─────────────────────────────────────────────────────── */
-const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
-const para = (v, n) => (typeof v === 'string' ? v.replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n) : '');
+export const text = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+export const para = (v, n) => (typeof v === 'string' ? v.replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n) : '');
 const list = (v) => (Array.isArray(v) ? v : []);
 const num = (v, lo, hi, d) => { const n = Number(v); return v !== '' && v !== null && Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
 const pick = (v, all, d) => (all.includes(v) ? v : d);
 /** A photo of the shop's own: an address on https, or one of our own files. */
-const photo = (v) => (typeof v === 'string' && v.length < 600 && (/^https:\/\/[^\s"'<>]+$/.test(v) || /^\/[^\s"'<>/][^\s"'<>]*$/.test(v)) ? v : '');
+export const photo = (v) => (typeof v === 'string' && v.length < 600 && (/^https:\/\/[^\s"'<>]+$/.test(v) || /^\/[^\s"'<>/][^\s"'<>]*$/.test(v)) ? v : '');
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
 /** The video's id from any YouTube link, and whether it stands up (a Short). */
