@@ -39,7 +39,6 @@ test('a sale is in the list; Meta gets its own words', () => {
 });
 test('control characters and half emojis cannot break the list', () => {
   const x = productFeed(shop({ products: [{ id: 'a"b', name: `A\u0000\ud83d B${'😀'.repeat(200)}`, price: 5, image: '/a.jpg' }] }), at);
-  // eslint-disable-next-line no-control-regex
   assert.doesNotMatch(x, /\u0000|\ud83d(?![\udc00-\udfff])/); assert.match(x, /<g:id>a&quot;b</); assert.match(x, /\/p\/a%22b</);
 });
 test('a shop whose plan is paused shows everything as out of stock', () => {

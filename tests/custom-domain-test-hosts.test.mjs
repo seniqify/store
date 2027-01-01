@@ -412,11 +412,11 @@ test('every custom-domain entry point uses routingMode(); only api/_hosts.js rea
   for (const f of ['middleware.js', 'api/render.js', 'api/sitemap.js', 'api/_storeImageGuard.js']) {
     assert.match(code(sources[f]), /\broutingMode\(/, `${f} decides with routingMode()`);
   }
-  for (const f of ['api/og.js', 'api/qr.js']) assert.match(code(sources[f]), /createStoreImageGuard\(\)/, `${f} uses the shared guard`);
+  for (const f of ['api/og.js', 'api/qr.js', 'api/feed.js']) assert.match(code(sources[f]), /createStoreImageGuard\((\{ env \})?\)/, `${f} uses the shared guard`);
   const readers = Object.entries(sources).filter(([, s]) => code(s).includes('CUSTOM_DOMAINS_ROUTING_TEST_HOSTS')).map(([f]) => f);
   assert.deepEqual(readers, ['api/_hosts.js'], 'one parser');
   const globalOnly = Object.entries(sources).filter(([f, s]) => f !== 'api/_hosts.js' && /\broutingEnabled\(/.test(code(s))).map(([f]) => f).sort();
-  assert.deepEqual(globalOnly, ['api/render.js', 'api/sitemap.js'], 'routingEnabled() only for PocketLink-side behaviour');
+  assert.deepEqual(globalOnly, ['api/feed.js', 'api/render.js', 'api/sitemap.js'], 'routingEnabled() only for PocketLink-side behaviour');
   assert.equal(Object.keys(sources).filter((f) => f.startsWith('src/') && sources[f].includes('CUSTOM_DOMAINS_ROUTING')).length, 0, 'not in browser code');
   assert.doesNotMatch(read('vite.config.js'), /envPrefix/, 'Vite exposes only VITE_ variables');
 });
