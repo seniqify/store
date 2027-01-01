@@ -29,6 +29,7 @@ import { loadBusiness }                               from '../utils/BusinessLoa
 import { fetchStore, updateStore, fetchPrivate, removeStore } from '../utils/storeService';
 import { hasInlinePhotos, moveInlinePhotos }                from '../utils/inlinePhotos';
 import { canWear, lookOf }                                from '../looks/looks.mjs';
+import { appStoreOpen }                                    from '../utils/testFirst';
 import { privateOf, withPrivate, withoutPrivate }           from '../../shared/shop-private.mjs';
 import { categoryLinkId }                                from '../../api/_categoryLink.js';
 import { cacheStore, clearCachedStore }               from '../utils/businessStorage';
@@ -3779,8 +3780,8 @@ export default function ManageStore() {
     { key: 'insights',   label: 'AI Insights', icon: Sparkles  },
     ...(isService && !booking ? [] : [{ key: 'ads', label: 'Ads', icon: Megaphone }]),
     { key: 'reviews',    label: 'Reviews',     icon: Star      },
-    // Themes are made for product shops.
-    ...(canWear(config) ? [{ key: 'apps', label: 'App store', icon: Store }] : []),
+    // Themes are made for product shops. Open for the test shop first (utils/testFirst).
+    ...(canWear(config) && appStoreOpen(businessSlug, config) ? [{ key: 'apps', label: 'App store', icon: Store }] : []),
     { key: 'products',   label: booking ? 'Services' : isRestaurant ? 'Menu' : 'Products', icon: booking ? Wrench : Package  },
     // Coupons work in the cart, and a booking has no cart.
     ...(booking ? [] : [{ key: 'offers', label: 'Offers', icon: Percent }]),
@@ -4058,7 +4059,7 @@ export default function ManageStore() {
             <AiInsightsTab slug={businessSlug} pin={storePin} themeColor={themeColor}
                            enabled={aiInsightsEnabled} businessName={config.businessName} config={config} domain={liveDomain} />
           </div>
-        ) : tab === 'apps' && canWear(config) ? (
+        ) : tab === 'apps' && canWear(config) && appStoreOpen(businessSlug, config) ? (
           <Suspense fallback={<p className="py-16 text-center text-sm text-gray-500">Loading…</p>}>
             {/* What the shop wears is saved by the App store itself; the dashboard only takes it over. */}
             <AppStoreTab slug={businessSlug} pin={storePin} config={config} themeColor={themeColor} viewHref={viewHref} wide={isDesktop}
