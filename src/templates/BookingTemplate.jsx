@@ -134,7 +134,7 @@ export default function BookingTemplate({ onCartCountChange, dress = null }) {
     try {
       const b = await svcBook(slug, { ids: cart, ...time, worker: person?.id || null, name: form.name, phone: form.phone, addr: visit ? form.addr : '', note: form.note });
       keep(slug, { name: form.name.trim(), phone: form.phone, addr: form.addr.trim(), token: b.token });
-      tellOthers('Purchase', { value: total, currency: 'INR' }, b.token.slice(0, 8));
+      tellOthers('Purchase', { value: total, currency: 'INR' }, String(b.no || ''));
       const sent = await sendPhotos({ by: 'booking', key: b.token }, photos);
       const q = [b.st === 'unpaid' ? 'pay=1' : '', sent ? '' : 'photos=0'].filter(Boolean).join('&');
       openBooking(b.token, q ? `?${q}` : '');

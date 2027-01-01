@@ -128,7 +128,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
       keepStay(slug, { name: form.name.trim(), phone: form.phone, city: form.city.trim(), token: b.token });
       // The booking's page is on PocketLink, also for a hotel with its own domain.
       const path = `/stay/${b.token}?${b.st === 'unpaid' ? 'pay' : 'new'}=1`;
-      tellOthers('Purchase', { value: bill.total, currency: 'INR' }, b.token.slice(0, 8));
+      tellOthers('Purchase', { value: bill.total, currency: 'INR' }, String(b.no || ''));
       // With Google or Clarity on this page it opens as a new page: they must not follow to the guest's own page.
       if (hostMode().mode === 'merchant') window.location.assign(PAGE + path); else if (apps) window.location.assign(path); else navigate(path);
     } catch (e) {
