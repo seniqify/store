@@ -222,7 +222,7 @@ export function changedKeys(cur, next) {
 /** Plain words for an audit row's action. */
 export const ACTION_LABEL = Object.freeze({
   edit: 'Changed shop details', plan: 'Changed the plan', paused: 'Paused the shop', deleted: 'Deleted the shop', open: 'Opened the shop again',
-  autopay_stopped: 'Stopped auto-pay', refund: 'Refunded', coins: 'Gave or took back Coins', pin_reset: 'Reset the dashboard PIN',
+  autopay_stopped: 'Stopped auto-pay', refund: 'Refunded', coins: 'Gave or took back Coins', app_store_item: 'Changed the App store', pin_reset: 'Reset the dashboard PIN',
   person_added: 'Added a person', person_changed: 'Changed a person', person_removed: 'Removed a person', hub_removed: 'Removed an old Hub login',
   password: 'Made a new password', reset_2step: 'Reset 2-step sign-in', review_kept: 'Kept a reported review', review_removed: 'Removed a reported review',
   switch_on: 'Turned a switch on', switch_off: 'Turned a switch off', switch_text: 'Changed a switch’s text',

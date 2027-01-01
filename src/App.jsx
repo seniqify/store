@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, useParams, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useParams, useLocation, useNavigate } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import Header           from './components/layout/Header';
 import Footer           from './components/layout/Footer';
@@ -26,6 +26,9 @@ import { shortName } from './pwa/manifest.mjs';
 import { mergeLiveStock } from './utils/stockCount.js';
 import { bookingMode } from './utils/booking.js';
 import { hotelView } from './utils/stay.js';
+import { useLook, tryingOn } from './looks/useLook.js';
+import { shopPath } from './utils/storeUrls.js';
+import { categoryLinkId } from '../api/_categoryLink.js';
 
 // ── Code-split heavy pages — loaded only when first visited ──────────────────
 const Start      = lazy(() => import('./pages/Start'));
@@ -186,7 +189,16 @@ function BusinessShell({ slug } = {}) {
     });
   }, [businessSlug, shopName]);
 
-  const darkStore = config?.theme?.mode === 'dark';
+  // A theme from the App store: its colours in the settings, its parts once loaded.
+  const { look, parts, waiting, config: shop } = useLook(config);
+  const [askOpen, setAskOpen] = useState(false);
+  const navigate = useNavigate();
+  const toCategory = (id) => {
+    navigate(shopPath(shop, id === 'all' ? {} : { categoryId: categoryLinkId((shop.categories || []).find((c) => c.id === id)) }), { replace: true, state: { keep: true } });
+    document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const darkStore = shop?.theme?.mode === 'dark';
   useEffect(() => {
     const el = document.documentElement;
     if (darkStore) {
@@ -212,7 +224,7 @@ function BusinessShell({ slug } = {}) {
       setConfig({ ...pre.config, plan: pre.config.plan ?? 'free' });
       setNotFound(false);
       setLoading(false);
-      logStoreView(businessSlug);
+      if (!tryingOn) logStoreView(businessSlug);
       // The embedded config can be edge-cached (up to the SSR s-maxage), so
       // revalidate against the DB and patch in any newer version.
       refreshBusiness(businessSlug).then(applyFresh).catch(() => {});
@@ -227,7 +239,7 @@ function BusinessShell({ slug } = {}) {
       if (!alive) return;
       if (cfg) {
         setConfig({ ...cfg, plan: cfg.plan ?? 'free' });
-        logStoreView(cfg.slug);   // count this visit (deduped per device/day)
+        if (!tryingOn) logStoreView(cfg.slug);   // count this visit (deduped per device/day)
       } else {
         setNotFound(true);
       }
@@ -255,29 +267,33 @@ function BusinessShell({ slug } = {}) {
     return cfg;
   }, [businessSlug]);
 
-  if (loading)  return <LoadingScreen />;
+  if (loading || waiting)  return <LoadingScreen />;
   if (notFound || config?.adminStatus === 'deleted') return slug ? <StoreNotFound /> : <NotFound slug={businessSlug} />;
   // Paused in Admin, or the plan ended more than 30 days ago (shared/plan-stage.mjs).
   if (config?.adminStatus === 'paused' || planPaused(config)) return <ShopClosed config={config} />;
   const hotel = hotelView(config, place);
 
   return (
-    <BusinessProvider config={config} refresh={refreshShop}>
+    <BusinessProvider config={shop} refresh={refreshShop}>
       <ThemeApplier />
-      <div className="min-h-screen flex flex-col bg-[#f8fafc] overflow-x-hidden w-full">
+      <div className={`min-h-screen flex flex-col bg-[#f8fafc] ${look ? 'overflow-x-clip' : 'overflow-x-hidden'} w-full`}>
         {/* A shop that takes bookings brings its own top: photo, name, chat, call.
             A hotel's rooms page brings its reviews and its end as well. */}
-        {!bookingMode(config) && !hotel && <Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} />}
-        {!bookingMode(config) && !hotel && <StoreStatus />}
+        {look
+          ? <parts.LookHeader config={shop} look={look} cartCount={cartCount} onCart={() => setCartOpen(true)} onSearch={() => setAskOpen(true)} onCategory={toCategory} onAll={() => toCategory('all')} />
+          : !bookingMode(config) && !hotel && <><Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} /><StoreStatus /></>}
         <main className="flex-1">
           <TemplateRenderer
             externalCartOpen={cartOpen}
             onExternalCartClose={() => setCartOpen(false)}
             onCartCountChange={handleCartCountChange}
+            dress={look ? { look, parts } : null}
+            externalAskOpen={askOpen}
+            onExternalAskClose={() => setAskOpen(false)}
           />
           {!hotel && <StoreReviews />}
         </main>
-        {!hotel && <Footer />}
+        {look ? <parts.LookFooter config={shop} look={look} onCategory={toCategory} onAll={() => toCategory('all')} /> : !hotel && <Footer />}
       </div>
     </BusinessProvider>
   );
@@ -329,10 +345,17 @@ function ShopClosed({ config }) {
 // Reset scroll to the top on every route change. Without this, navigating from
 // a link low on the page (e.g. the demo cards near the footer) keeps the old
 // scroll position and drops you at the bottom of the next page.
+// A shop with a theme has a long front page: a category or a product opened from
+// it, and the way back, keep the place (state.keep).
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const kept = useRef(false);
   useEffect(() => {
+    const keep = Boolean(state?.keep); const back = kept.current;
+    kept.current = keep;
+    if (keep || back) return;
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
   return null;
 }

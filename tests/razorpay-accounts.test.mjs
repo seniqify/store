@@ -61,7 +61,7 @@ test('helpers', () => {
 });
 
 const FNS = ['create-razorpay-subscription', 'verify-razorpay-payment', 'plan-activate', 'subscription-sync',
-  'razorpay-webhook', 'admin-billing', 'wallet-topup'];
+  'razorpay-webhook', 'admin-billing', 'wallet-topup', 'app-store'];
 
 test('every function that uses PocketLink\'s Razorpay goes through the one rule', () => {
   for (const f of FNS) {
