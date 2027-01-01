@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { ReceiptIndianRupee, Download } from 'lucide-react';
 import { getStoreBilling, downloadInvoice, resendInvoice } from '../../utils/billingService';
+import { openFor } from '../../utils/testFirst';
 import { rupees, invoiceStatusLine } from '../../../shared/invoice.mjs';
 import BillingDetailsForm from './BillingDetailsForm';
 
@@ -48,7 +49,7 @@ export default function BillingInvoicesCard({ slug, pin, themeColor }) {
         <div className="min-w-0 flex-1">
           <h3 id="billing-h" className="m-0 text-sm font-extrabold text-gray-900">Billing and invoices</h3>
           <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
-            Every payment you make to PocketLink, for your plan, for Coins or in the App store, gets a GST invoice{waOn ? ', sent to your WhatsApp' : ''}. With a GST number you can claim back the 18% GST.
+            Every payment you make to PocketLink, for your plan{openFor('appStore', slug) ? ', for Coins or in the App store' : ' or for Coins'}, gets a GST invoice{waOn ? ', sent to your WhatsApp' : ''}. With a GST number you can claim back the 18% GST.
           </p>
         </div>
       </div>

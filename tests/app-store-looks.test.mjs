@@ -8,6 +8,7 @@ import {
 } from '../src/looks/looks.mjs';
 import { ACTION_LABEL } from '../src/admin/adminLogic.js';
 import { navGroups, searchSuggestions, sectionSubtitle } from '../src/utils/dashboardShell.js';
+import { appStoreOpen, openFor, OPEN_FOR, TEST_SHOPS } from '../src/utils/testFirst.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const SQL = read('supabase/app-store-forward.sql');
@@ -107,9 +108,17 @@ test('a theme’s parts are their own file, and trying one on happens only in ou
   assert.match(parts, /PocketLink/, 'the page still says who made it');
 });
 
+test('new things are open for the test shop first, and for everyone only when the list says so', () => {
+  assert.deepEqual([...TEST_SHOPS], ['showme']); assert.equal(OPEN_FOR.appStore, TEST_SHOPS, 'true here = every shop (founder says when)');
+  assert.ok(openFor('appStore', 'showme')); for (const s of ['kirana-demo', 'showme2', '', null, undefined]) assert.equal(openFor('appStore', s), false);
+  for (const f of ['nothing', 'constructor', '__proto__']) assert.equal(openFor(f, 'showme'), false, 'a name that is not in the list is closed');
+  assert.ok(openFor('x', 'any-shop', { x: true }));
+  assert.equal(appStoreOpen('other', { theme: {} }), false); assert.ok(appStoreOpen('other', { theme: { look: { id: 'mul' } } }), 'a shop that wears what it bought keeps the page to change it');
+});
+
 test('Manage: the tab is for product shops, and it is found by search', () => {
   const manage = read('src/pages/ManageStore.jsx');
-  assert.match(manage, /\.\.\.\(canWear\(config\) \? \[\{ key: 'apps', label: 'App store'/); assert.match(manage, /tab === 'apps' && canWear\(config\) \?/);
+  assert.match(manage, /\.\.\.\(canWear\(config\) && appStoreOpen\(businessSlug, config\) \? \[\{ key: 'apps', label: 'App store'/); assert.match(manage, /tab === 'apps' && canWear\(config\) && appStoreOpen\(businessSlug, config\) \?/);
   const tabs = [{ key: 'home', label: 'Home' }, { key: 'apps', label: 'App store' }, { key: 'customers', label: 'Customers' }];
   assert.deepEqual(navGroups(tabs).find((g) => g.title === 'Grow').items.map((t) => t.key), ['apps', 'customers']);
   assert.ok(JSON.stringify(searchSuggestions('theme', { tabs, products: [], orders: [] })).includes('apps')); assert.ok(sectionSubtitle('apps').length > 5);
