@@ -8,6 +8,10 @@ import { useScrollLock } from '../../hooks/useScrollLock';
 import { onlineOnly } from '../../utils/codChoice';
 import { useShopApps } from '../../apps/context.js';
 import { useProduct } from './useProduct.js';
+import { inStudio } from '../../utils/tryOn.js';
+
+/** PocketLink Studio: a click on a part of this page makes it the theme's own, with that part chosen. */
+const part = (k) => (inStudio ? { 'data-st': `pp?${k}` } : null);
 
 /**
  * ProductDetail — full-screen product page (opened from a card at /{slug}/p/{id}).
@@ -49,7 +53,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
   ].join(' ');
 
   return (
-    <div className="fixed inset-0 z-[60] bg-white flex flex-col" role="dialog" aria-label={product.name}>
+    <div className="fixed inset-0 z-[60] bg-white flex flex-col" role="dialog" aria-label={product.name} {...(inStudio ? { 'data-st': 'product', 'data-item': product.id } : null)}>
 
       {/* Top bar */}
       <div className="flex-shrink-0 flex items-center justify-between px-3 py-2.5 border-b border-gray-100 bg-white">
@@ -69,7 +73,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
         <div className="max-w-lg mx-auto w-full">
 
           {/* Image gallery — swipeable when there's more than one photo */}
-          <div className="relative w-full aspect-square bg-gray-50">
+          <div className="relative w-full aspect-square bg-gray-50" {...part('pics')}>
             {gallery.length > 0 ? (
               <div ref={galleryRef} onScroll={onGalleryScroll}
                    className="flex w-full h-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory scrollbar-hide">
@@ -128,14 +132,14 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
               )}
             </div>
 
-            <div>
+            <div {...part('title')}>
               <h1 className="text-xl font-extrabold text-gray-900 leading-tight">{title}</h1>
               {product.unit && !hasVariants && <p className="text-xs text-gray-400 mt-0.5">{product.unit}</p>}
             </div>
 
             {/* Price — same structure everywhere: price, MRP, % OFF chip, saving.
                 Only the colour differs by theme. */}
-            <div className="flex items-baseline gap-2.5 flex-wrap">
+            <div className="flex items-baseline gap-2.5 flex-wrap" {...part('price')}>
               <span className={['text-[26px] font-extrabold tabular-nums tracking-tight', premium ? 'text-brand' : 'text-gray-900'].join(' ')}>{formatINR(price)}</span>
               {mrp && mrp > price && <span className="text-sm text-gray-400 line-through tabular-nums">{formatINR(mrp)}</span>}
               {off > 0 && <span className="text-[12px] font-extrabold text-brand bg-brand/10 rounded-md px-2 py-0.5">{off}% OFF</span>}
@@ -145,7 +149,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
             </div>
 
             {/* Trust badges — real storefront facts, shown on every store */}
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-2" {...part('fact')}>
               {trustBadges.map(({ Icon, t, s }) => (
                 <div key={t} className="bg-white border border-gray-100 rounded-xl px-2 py-2.5 text-center">
                   <Icon size={17} className="mx-auto text-brand mb-1.5" />
@@ -157,7 +161,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
 
             {/* Priced variant type */}
             {hasVariants && (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5" {...part('opts')}>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{variants.label}</p>
                 <div className="flex flex-wrap gap-2">
                   {variants.options.map((o) => optionSoldOut(product, o.name) ? (
@@ -179,7 +183,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
               const opts = g.options.filter((o) => o.name);
               const cur  = selExtras[gi] ?? opts[0]?.name;
               return (
-                <div key={`${g.label}-${gi}`} className="flex flex-col gap-1.5">
+                <div key={`${g.label}-${gi}`} className="flex flex-col gap-1.5" {...part('opts')}>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">{g.label}</p>
                   <div className="flex flex-wrap gap-2">
                     {opts.map((o) => (
@@ -198,7 +202,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
 
             {/* Description */}
             {about && (
-              <div className="border border-gray-100 rounded-2xl overflow-hidden">
+              <div className="border border-gray-100 rounded-2xl overflow-hidden" {...part('about')}>
                 <button type="button" onClick={descOpen.toggle} aria-expanded={descOpen.open}
                         className="w-full flex items-center justify-between px-4 py-3 text-[13.5px] font-bold text-gray-800">
                   {config?.businessType === 'restaurant' ? 'About this dish' : 'About this product'}
@@ -212,7 +216,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
 
             {/* Highlights (from attributes) — one tick checklist for every store */}
             {attrs.length > 0 && (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5" {...part('attrs')}>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Highlights</p>
                 <div className="flex flex-col gap-2.5 mt-0.5">
                   {attrs.map((a, i) => (
@@ -227,7 +231,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
 
             {/* Reviews of this product — verified purchases only */}
             {productRating.count > 0 && (
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2.5" {...part('said')}>
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Reviews</p>
                   <span className="text-xs font-bold text-gray-700 inline-flex items-center gap-1">
@@ -264,7 +268,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
 
             {/* Store rating */}
             {rating?.count > 0 && (
-              <div className="flex items-center gap-3 border border-gray-100 rounded-2xl px-4 py-3">
+              <div className="flex items-center gap-3 border border-gray-100 rounded-2xl px-4 py-3" {...part('rate')}>
                 <div className="text-2xl font-extrabold text-gray-900 tabular-nums leading-none">{rating.avg}</div>
                 <div>
                   <div className="flex gap-0.5">
@@ -282,7 +286,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
       </div>
 
       {/* Sticky buy bar */}
-      <div className="flex-shrink-0 flex items-center gap-3 px-4 py-3 border-t border-gray-100 bg-white/95 backdrop-blur">
+      <div className="flex-shrink-0 flex items-center gap-3 px-4 py-3 border-t border-gray-100 bg-white/95 backdrop-blur" {...part('buy')}>
         <div className="flex flex-col leading-none">
           <span className={['text-lg font-extrabold tabular-nums', premium ? 'text-brand' : 'text-gray-900'].join(' ')}>{formatINR(price)}</span>
           <span className="text-[10px] text-gray-400 font-semibold mt-0.5">Incl. all taxes</span>

@@ -23,7 +23,7 @@ for (const id of ['videos', 'questions', 'before-after', 'story']) CLEAN[id] = (
 /** Everything an owner can fill in, by the name it has in `own`. */
 export const OWN_PARTS = Object.freeze(Object.keys(CLEAN));
 /** What this theme asks of the owner: the names, in the order they are on the page. */
-export const asks = (look) => [...new Set([...(look?.top || []), ...(look?.after || [])].map((o) => SECTIONS[o?.t ?? o]?.own).filter(Boolean))];
+export const asks = (look) => [...new Set([...(look?.top || []), ...(look?.after || []), ...(look?.un || [])].map((o) => SECTIONS[o?.t ?? o]?.own).filter(Boolean))];
 /** What was filled in for one of them, ready to draw, or null. `title`: only when the owner wrote one. */
 export function ownPart(id, look, config, now = new Date()) {
   const mine = look?.mine?.[id]; const app = config?.apps?.[id];

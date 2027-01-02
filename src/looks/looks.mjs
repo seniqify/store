@@ -173,7 +173,7 @@ export function studioLook(id, d, listing = {}, own = null) {
   if (page) return { ...page, ...NOT_SAID, name: page.name, ...listing, ...same, id, plan: page.id, dark: undefined, top: k.top, after: k.after, off: k.off || [], ...more };
   const t = (o) => o.t; const wide = k.hero.t === 'case' || k.hero.t === 'banner';
   return { ...NOT_SAID, name: 'Studio theme', ...listing, ...same, id, plan: id, fits: LOOKS.mul.fits, wide, ratio: k.ratio, align: k.align, unit: k.unit, header: k.header, footer: k.footer, foot: k.foot, ann: k.ann, hero: k.hero,
-    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, lb: k.lb, hd: k.hd, ft: k.ft, ct: k.ct, pp: k.pp, ...more, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
+    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, lb: k.lb, hd: k.hd, ft: k.ft, ct: k.ct, pp: k.pp, un: k.un, ...more, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
 }
 /** The Studio themes among what the database says is in the App store (theme: what Studio wrote about it). */
 export const storeLooks = (items) => (items || []).filter((i) => i?.theme).map((i) => {

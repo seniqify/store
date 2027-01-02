@@ -101,7 +101,7 @@ const DRAW = {
   big: (x, g) => <BigName most={1.6} name={g.config.businessName} made />, address: (x, g) => (g.config.address ? <p className="lkp-at"><MapPin size={17} /><span>{g.config.address}<a href={mapLink(g.config)} target="_blank" rel="noopener noreferrer"><Navigation size={14} />Show the way</a></span></p> : <Hole>Address</Hole>),
   hours: (x, g) => <Hours config={g.config} hole={<Hole>Opening times</Hole>} />, money: (x, g) => <Money config={g.config} />, pays: (x, g) => <Pays g={g} />, stars: (x, g) => <Rating slug={g.config.slug} />, photos: (x, g) => <Photos x={x} g={g} />, gst: (x, g) => (g.config.gst ? <p className="lkf-gst">GST {g.config.gst}</p> : <Hole>GST number</Hole>),
 };
-const Piece = ({ x, g, at }) => <div className="lkp" data-p={x.p} data-k={x.k} data-z={x.z} data-c={x.c} data-on={x.on} data-st={spot(at)}>{(g.draw?.[x.p] || DRAW[x.p])(x, g)}</div>;
+const Piece = ({ x, g, at }) => <div className="lkp" data-p={x.p} data-k={x.k} data-z={x.z} data-c={x.c} data-on={x.on} data-bx={x.bx} data-al={x.al} style={x.mt ? { marginTop: x.mt } : undefined} data-st={spot(at)}>{(g.draw?.[x.p] || DRAW[x.p])(x, g)}</div>;
 /** A place with nothing for a phone (or a computer) in it takes no room there. */
 const only = (list) => { const on = list[0]?.on; return on && list.every((x) => x.on === on) ? on : undefined; };
 export const Zone = ({ list, g, at, ...rest }) => <div className="lkp-z" data-on={only(list)} {...rest}>{list.map((x, i) => <Piece key={`${x.p}${i}`} x={x} g={g} at={`${at}:${i}`} />)}</div>;

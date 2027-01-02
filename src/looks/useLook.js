@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dressed, fontUrl, lookAttrs, lookOf, lookVars } from './looks.mjs';
 import { inStudio, TRY_LOOK as TRY, tryingOn } from '../utils/tryOn.js';
 
@@ -33,11 +33,11 @@ export function useFont(look) {
  */
 export function useLook(config) {
   // In PocketLink Studio the theme changes while the page stays.
-  const [tried, setTried] = useState(TRY);
+  const [tried, setTried] = useState(TRY); const shop = useRef(config); useEffect(() => { shop.current = config; });
   useEffect(() => {
     if (!inStudio) return undefined;
     let off = null; let alive = true;
-    import('./studioFrame.js').then((m) => { if (alive) off = m.listen(setTried); }, () => {});
+    import('./studioFrame.js').then((m) => { if (alive) off = m.listen(setTried, () => shop.current); }, () => {});
     return () => { alive = false; off?.(); };
   }, []);
   const look = useMemo(() => lookOf(config, tried), [config, tried]);

@@ -202,10 +202,10 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   }, [config.slug]);
 
   // The product to show full-screen (sale price applied), or null for the grid.
-  // PocketLink Studio opens one of them while the page of a product is being designed.
+  // PocketLink Studio opens one of them while the page of a product is being designed: the one chosen there, or a good one.
   const [sample, setSample] = useState(false);
-  const detailProduct = productId ? saleProducts.find((p) => String(p.id) === String(productId))
-    : inStudio && sample ? saleProducts.find((p) => p.image && !isSoldOut(p) && p.variants?.options?.length > 1) || saleProducts.find((p) => p.image) || null : null;
+  const detailProduct = productId && !sample ? saleProducts.find((p) => String(p.id) === String(productId))
+    : inStudio && sample ? saleProducts.find((p) => String(p.id) === sample) || saleProducts.find((p) => p.image && !isSoldOut(p) && p.variants?.options?.length > 1) || saleProducts.find((p) => p.image) || null : null;
   const ownPage = detailProduct && look?.pp && dress.parts.OwnProduct;   // the page a theme brings for a product
 
   // AI "Ask" / product search — kept inline on desktop, but on mobile it opens
@@ -285,7 +285,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     scrollToProducts();
   };
 
-  const openProduct = (id) => navigate(shopPath(config, { productId: id }), keep);
+  const openProduct = (id) => { setSample(false); navigate(shopPath(config, { productId: id }), keep); };
 
   // What this customer looked at, for a theme that shows it again. It stays on their phone.
   const seenId = look && detailProduct ? detailProduct.id : null; const noteSeen = dress?.parts.noteSeen;
@@ -367,10 +367,12 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   }, [itemCount, onCartCountChange]);
 
   // ── PocketLink Studio opens the cart while it is being designed ───────────
+  const away = useRef(null);
+  useEffect(() => { away.current = () => { setSample(false); if (productId) navigate(shopPath(config), keep); }; });
   useEffect(() => {
     if (!inStudio) return undefined;
     const show = (e) => setCartOpen(Boolean(e.detail));
-    const see = (e) => setSample(Boolean(e.detail));
+    const see = (e) => { if (e.detail) setSample(e.detail); else away.current(); };
     window.addEventListener('pl-cart', show); window.addEventListener('pl-product', see);
     return () => { window.removeEventListener('pl-cart', show); window.removeEventListener('pl-product', see); };
   }, []);
@@ -851,9 +853,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
         <dress.parts.OwnProduct
           key={detailProduct.id}
           product={detailProduct} look={look} s={forLook} config={config} rating={heroRating} itemCount={itemCount}
-          onClose={() => { setSample(false); if (productId) navigate(shopPath(config), keep); }}
+          onClose={() => away.current()}
           onAddToCart={handleAddToCart}
-          onViewCart={() => { setSample(false); if (productId) navigate(shopPath(config), keep); setCartOpen(true); }}
+          onViewCart={() => { away.current(); setCartOpen(true); }}
         />
       ) : detailProduct && (
         <ProductDetail
@@ -861,16 +863,16 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
           shown={isRestaurant && lang !== 'en' ? { name: dishName(detailProduct, lang), about: dishAbout(detailProduct, lang) } : null}
           rating={heroRating}
           itemCount={itemCount}
-          onClose={() => navigate(shopPath(config), keep)}
+          onClose={() => away.current()}
           onAddToCart={handleAddToCart}
-          onViewCart={() => { navigate(shopPath(config), keep); setCartOpen(true); }}
+          onViewCart={() => { away.current(); setCartOpen(true); }}
           premium={premium}
           config={config}
         />
       )}
 
       {/* ── Cart Sidebar: the theme's own when it brings one ─────────────── */}
-      {look?.ct ? <dress.parts.OwnCart {...basket} {...forLook} /> : <CartSidebar {...basket} {...(inStudio && look && !cart.length ? { cart: dress.parts.sampleCart?.(products) || cart, deal: null } : {})} />}
+      {look?.ct ? <dress.parts.OwnCart {...basket} {...forLook} /> : <CartSidebar {...basket} {...(inStudio && look && !cart.length ? { cart: dress.parts.sampleCart?.(saleProducts) || cart, deal: null } : {})} />}
 
       {/* ── Checkout Sheet (order form) ──────────────────────────────────── */}
       <CheckoutSheet

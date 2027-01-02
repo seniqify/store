@@ -6,15 +6,15 @@
  * A key says which thing is meant. 'top:2' is a section; in one with columns 'top:2/0'
  * is a row, 'top:2/0.1' its second column and 'top:2/0.1.3' the fourth block in that;
  * on a canvas 'top:2/4' is the fifth thing. 'pop:0' is a popup, 'pop:0/3' a block in
- * it, 'bar:0' a banner. In a widget they start with 'w-'.
+ * it, 'bar:0' a banner, 'un:0' a section under a product. In a widget they start with 'w-'.
  */
 import { ASKS, BLOCKS, cleanBar, cleanPop, COLS, MOST_BARS, MOST_POPS, MOST_THINGS, onPhone, WIDE } from '../looks/blocks.mjs';
 import { asked } from '../looks/design.mjs';
 
-const LIST = { top: 'top', after: 'after', 'w-top': 'top', pop: 'po', 'w-pop': 'po', bar: 'ba', 'w-bar': 'ba' };
+const LIST = { top: 'top', after: 'after', un: 'un', 'w-top': 'top', pop: 'po', 'w-pop': 'po', bar: 'ba', 'w-bar': 'ba' };
 /** { list, in, i, path, head } of a key, or null. */
 export function at(key) {
-  const m = /^(top|after|w-top|pop|w-pop|bar|w-bar):(\d+)(?:\/([\d.]+))?$/.exec(key || ''); if (!m) return null;
+  const m = /^(top|after|un|w-top|pop|w-pop|bar|w-bar):(\d+)(?:\/([\d.]+))?$/.exec(key || ''); if (!m) return null;
   return { list: m[1], in: LIST[m[1]], i: Number(m[2]), path: m[3] === undefined ? [] : m[3].split('.').map(Number), head: `${m[1]}:${m[2]}` };
 }
 const pre = (d) => (d.wid ? 'w-' : '');
@@ -207,7 +207,7 @@ function onEachOther(list, phone) {
 }
 const short = (x) => { const w = (x.t || x.x || BLOCK_NAMES[x.p][0]).split('\n')[0]; return `“${w.length > 26 ? `${w.slice(0, 25).trim()}…` : w}”`; };
 export function builtTrouble(d) {
-  for (const o of [...(d.top || []), ...(d.after || [])]) {
+  for (const o of [...(d.top || []), ...(d.after || []), ...(d.un || [])]) {
     if (o.t === 'free') {
       if (!o.th.length) return 'A free canvas is empty. Put something on it, or take it away'; const seen = o.th.filter((x) => x.on !== 'dk');
       const out = seen.find((x) => !['shape', 'photo'].includes(x.p) && (x.m[0] < -4 || x.m[0] + x.m[2] > WIDE.m + 4 || x.m[1] + highOf(x, true) > o.ph + 30)); if (out) return `“${BLOCK_NAMES[out.p][0]}” is cut off on a phone. Look at the canvas there, or let Studio arrange it`;

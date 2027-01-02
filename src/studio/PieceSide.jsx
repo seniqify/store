@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, Trash2 } from 'lucide-react';
 import { PIECES } from '../looks/design.mjs';
 import { TONE_NAMES } from './studioLogic.mjs';
-import { areaOf, AREAS, INK_NAMES, isPiece, keepsRow, kindsOf, movePiece, mustStay, ownName, PIECE_NAMES, pieceAt, placeOf, removePiece, removeRow, rowAt, SAYS, setColumns, setOwn, setPiece, setRow, SIZE_NAMES, solo, stepPiece, USUAL, zoneNames } from './pieces.mjs';
+import { areaOf, AREAS, BOX_NAMES, BUTTON_INKS, INK_NAMES, isPiece, keepsRow, kindsOf, movePiece, mustStay, ownName, PICS_SHAPES, PIECE_NAMES, pieceAt, placeOf, removePiece, removeRow, rowAt, SAYS, setColumns, setOwn, setPiece, setRow, SIZE_NAMES, solo, stepPiece, USUAL, zoneNames } from './pieces.mjs';
 import { Field, Range, Seg, Toggle, Words } from './bits.jsx';
 import { Side } from './panels.jsx';
 import { GoTo, IconField, OnField, PhotoField, Pick, Size, ToneField } from './fields.jsx';
@@ -21,9 +21,17 @@ function Piece({ d, set, sel, choose }) {
       {may.i && <IconField value={x.i || 'star'} onChange={(v) => put({ i: v })} />}
       {may.go && <GoTo label={x.p === 'photo' ? 'A tap on it goes' : 'Where it goes'} none={x.p === 'photo' ? 'Nowhere' : undefined} value={x.to || (x.p === 'photo' ? '-' : '')} onChange={(v) => put({ to: v === '-' ? '' : v })} />}
       {kinds && <Field label="Looks like"><Seg label="Looks like" all={kinds} value={x.k || ''} onChange={(v) => put({ k: v })} /></Field>}
+      {may.t2 && x.k === 'two' && <Words label="Words on the second button" value={x.t2 || ''} max={may.t2} placeholder="Buy now" onChange={(v) => put({ t2: v }, 't2')} />}
+      {may.sh && <Field label="Shape of the photos"><Seg label="Shape of the photos" all={PICS_SHAPES} value={x.sh || ''} onChange={(v) => put({ sh: v })} /></Field>}
+      {may.f && <Field label="Colour of the button"><Seg label="Colour of the button" all={BUTTON_INKS} value={x.f || ''} onChange={(v) => put({ f: v })} /></Field>}
       {may.n && <Range label="How many" min={may.n[0]} max={may.n[1]} value={x.n || USUAL[w][x.p] || may.n[0]} onChange={(v) => put({ n: v }, 'n')} />}
       {may.z && <Field label="Size"><Seg label="Size" all={SIZE_NAMES} value={x.z || ''} onChange={(v) => put({ z: v })} /></Field>}
       {!['line', 'space', 'photo', 'photos', 'pay', 'big', 'pics', 'buy', 'opts', 'said', 'like', 'attrs', 'comes', 'ask'].includes(x.p) && <Field label="Colour"><Seg label="Colour" all={INK_NAMES} value={x.c || ''} onChange={(v) => put({ c: v })} /></Field>}
+      {w === 'pp' && !['line', 'space'].includes(x.p) && <>
+        {!['pics', 'buy', 'ask', 'like', 'photo'].includes(x.p) && <Field label="It stands"><Seg label="It stands" all={[['', 'Left'], ['center', 'Middle'], ['right', 'Right']]} value={x.al || ''} onChange={(v) => put({ al: v })} /></Field>}
+        {!['pics', 'like', 'photo'].includes(x.p) && <Field label="Around it"><Seg label="Around it" all={BOX_NAMES} value={x.bx || ''} onChange={(v) => put({ bx: v })} /></Field>}
+        <Range label="More space above it" min={0} max={120} step={4} value={x.mt || 0} show={(v) => v || 'None'} onChange={(v) => put({ mt: v }, 'mt')} />
+      </>}
       {!must && <OnField value={x.on} onChange={(v) => put({ on: v })} />}
       <div className="st-f" role="group" aria-label="Its place"><span aria-hidden="true">Its place</span>
         {d[w].rows.length > 1 && <Pick label="Row" all={d[w].rows.map((_, i) => [String(i), `Row ${i + 1}`])} value={String(a.r)} onChange={(v) => go(Number(v), a.z)} />}

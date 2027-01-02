@@ -3,10 +3,10 @@
  * the editor does to it. Pure: no React, no network. The rules a design must keep
  * are in src/looks/design.mjs; this file never lets one through that breaks them.
  */
-import { cleanAny, cleanDesign, MANY, MOST, ON_PAGES, SECTIONS, WIDGET_FITS, WIDGET_PARTS } from '../looks/design.mjs';
+import { cleanAny, cleanDesign, MANY, MOST, MOST_UNDER, ON_PAGES, ON_PRODUCT, SECTIONS, WIDGET_FITS, WIDGET_PARTS } from '../looks/design.mjs';
 import { contrast, designOf, LOOKS, mix, onColor } from '../looks/looks.mjs';
 import { builtName, builtTrouble } from './build.mjs';
-import { areaOf, ownName, tooFull } from './pieces.mjs';
+import { areaOf, ownName, takeApart, tooFull } from './pieces.mjs';
 
 /* ── letters ────────────────────────────────────────────────────────────── */
 // [name, weights it has, Marathi and Hindi too, optical sizes]. All are on Google Fonts.
@@ -97,38 +97,40 @@ const LISTED = Object.freeze({ product: 'All products', service: 'The services',
 /** The name of a part of the page, from its key: 'hero', 'top:1', 'top:1/0.2', 'pop:0', 'products'... */
 export function partName(d, key) {
   if (d.wid) { const o = partAt(d, key); return o ? sectionName(o.t) : builtName(d, key); }
-  if (key === 'hero') return d.base ? '' : 'Top'; if (key === 'products') return LISTED[kindOf(d)]; if (areaOf(key)) return d.base ? '' : ownName(d, key);
+  if (key === 'hero') return d.base ? '' : 'Top'; if (key === 'products') return LISTED[kindOf(d)]; if (areaOf(key) && !under(key)) return d.base ? '' : ownName(d, key);
   const o = partAt(d, key); return o ? sectionName(o.t) : builtName(d, key);
 }
 
 /* ── changing the page ──────────────────────────────────────────────────── */
-const spot = (key) => { const m = /^(w-)?(top|after):(\d+)$/.exec(key); return m ? { list: m[2], i: Number(m[3]) } : null; };
+/** A section under a product: it is on the page of a product, not on the page of the shop. */
+export const under = (key) => String(key).startsWith('un:');
+const spot = (key) => { const m = /^(w-)?(top|after|un):(\d+)$/.exec(key); return m ? { list: m[2], i: Number(m[3]) } : null; };
 export const partAt = (d, key) => { const s = spot(key); return s ? d[s.list]?.[s.i] || null : null; };
 /** A widget has one list of sections, and no products in the middle of it. */
 export const isWidget = (d) => Boolean(d.wid);
-/** Every section in its order, with "products" where the product list stands. */
-export const order = (d) => (d.wid ? (d.top || []).map((o, i) => ({ key: `w-top:${i}`, o })) : [...d.top.map((o, i) => ({ key: `top:${i}`, o })), { key: 'products', o: null }, ...d.after.map((o, i) => ({ key: `after:${i}`, o }))]);
-function put(d, rows) { if (d.wid) return { ...d, top: rows.map((r) => r.o) }; const at = rows.findIndex((r) => !r.o); return { ...d, top: rows.slice(0, at).map((r) => r.o), after: rows.slice(at + 1).map((r) => r.o) }; }
-const keyOf = (rows, row, d) => { if (d.wid) return `w-top:${rows.indexOf(row)}`; const at = rows.findIndex((r) => !r.o), i = rows.indexOf(row); return i === at ? 'products' : i < at ? `top:${i}` : `after:${i - at - 1}`; };
+/** Every section in its order, with "products" where the product list stands. With a key of a section under a product: those of that page. */
+export const order = (d, key = '') => (under(key) ? (d.un || []).map((o, i) => ({ key: `un:${i}`, o })) : d.wid ? (d.top || []).map((o, i) => ({ key: `w-top:${i}`, o })) : [...d.top.map((o, i) => ({ key: `top:${i}`, o })), { key: 'products', o: null }, ...d.after.map((o, i) => ({ key: `after:${i}`, o }))]);
+function put(d, rows, key) { if (under(key)) { const { un, ...rest } = d; return rows.length ? { ...rest, un: rows.map((r) => r.o) } : rest; } if (d.wid) return { ...d, top: rows.map((r) => r.o) }; const at = rows.findIndex((r) => !r.o); return { ...d, top: rows.slice(0, at).map((r) => r.o), after: rows.slice(at + 1).map((r) => r.o) }; }
+const keyOf = (rows, row, d, key) => { if (under(key)) return `un:${rows.indexOf(row)}`; if (d.wid) return `w-top:${rows.indexOf(row)}`; const at = rows.findIndex((r) => !r.o), i = rows.indexOf(row); return i === at ? 'products' : i < at ? `top:${i}` : `after:${i - at - 1}`; };
 /** Moves a part to another place in the order. Returns { d, key }: the part's new key. */
 export function move(d, key, to) {
-  const rows = order(d); const from = rows.findIndex((r) => r.key === key); if (from < 0) return { d, key };
+  const rows = order(d, key); const from = rows.findIndex((r) => r.key === key); if (from < 0) return { d, key };
   const [row] = rows.splice(from, 1); rows.splice(Math.max(0, Math.min(rows.length, to)), 0, row);
-  return { d: put(d, rows), key: keyOf(rows, row, d) };
+  return { d: put(d, rows, key), key: keyOf(rows, row, d, key) };
 }
-/** Can this section still be added? Most of them make sense once on a page. */
-export const mayHave = (d, t) => (d.wid ? WIDGET_PARTS : d.base ? ON_PAGES : Object.keys(SECTIONS)).includes(t);
-export const canAdd = (d, t) => mayHave(d, t) && (d.wid ? d.top.length < 6 : d.top.length + d.after.length < MOST) && (MANY.includes(t) || ![...d.top, ...(d.after || [])].some((o) => o.t === t));
-/** Adds a section after the part with this key (after the top when nothing is chosen). */
-export function add(d, t, after = '', ready = null) {
-  if (!canAdd(d, t)) return { d, key: after };
-  const rows = order(d); const at = rows.findIndex((r) => r.key === String(after).split('/')[0]); const row = { o: ready || { t, ...(t === 'line' ? { k: 'wave' } : t === 'cols' ? { rows: [{ c: [{ w: 1, bl: [] }, { w: 1, bl: [] }] }] } : t === 'free' ? { h: 560, ph: 560, th: [] } : {}) } };
-  rows.splice(at < 0 ? (areaOf(after) === 'ft' ? rows.length : after === 'hero' || areaOf(after) === 'hd' ? 0 : d.top.length) : at + 1, 0, row);
+/** Can this section still be added? Most of them make sense once on a page. `to`: 'un' for the page of a product. */
+export const mayHave = (d, t, to = '') => (to ? ON_PRODUCT : d.wid ? WIDGET_PARTS : d.base ? ON_PAGES : Object.keys(SECTIONS)).includes(t);
+export const canAdd = (d, t, to = '') => mayHave(d, t, to) && (to ? (d.un || []).length < MOST_UNDER && (MANY.includes(t) || !(d.un || []).some((o) => o.t === t)) : (d.wid ? d.top.length < 6 : d.top.length + d.after.length < MOST) && (MANY.includes(t) || ![...d.top, ...(d.after || [])].some((o) => o.t === t)));
+/** Adds a section after the part with this key (after the top when nothing is chosen). While the page of a product is open it comes under the product. */
+export function add(given, t, after = '', ready = null) {
+  const to = areaOf(after) === 'pp' && !given.wid ? 'un' : ''; if (!canAdd(given, t, to)) return { d: given, key: after };
+  const d = to ? takeApart(given, 'pp') : given; const list = to && 'un:'; const rows = order(d, list); const at = rows.findIndex((r) => r.key === String(after).split('/')[0]); const row = { o: ready || { t, ...(t === 'line' ? { k: 'wave' } : t === 'cols' ? { rows: [{ c: [{ w: 1, bl: [] }, { w: 1, bl: [] }] }] } : t === 'free' ? { h: 560, ph: 560, th: [] } : {}) } };
+  rows.splice(at < 0 ? (to || areaOf(after) === 'ft' ? rows.length : after === 'hero' || areaOf(after) === 'hd' ? 0 : d.top.length) : at + 1, 0, row);
   // The ready page has questions of its own, which say the same: they make room.
-  const twice = t === 'questions' && d.base && !d.off?.includes('faq'); const next = put(d, rows);
-  return { d: twice ? { ...next, off: [...(d.off || []), 'faq'] } : next, key: keyOf(rows, row, d) };
+  const twice = t === 'questions' && d.base && !d.off?.includes('faq'); const next = put(d, rows, list);
+  return { d: twice ? { ...next, off: [...(d.off || []), 'faq'] } : next, key: keyOf(rows, row, d, list) };
 }
-export const remove = (d, key) => put(d, order(d).filter((r) => !r.o || r.key !== key));
+export const remove = (d, key) => put(d, order(d, key).filter((r) => !r.o || r.key !== key), key);
 /** The same section once more, under it. Only for sections a page may have twice. */
 export function copyPart(d, key) { const o = partAt(d, key); return o && MANY.includes(o.t) ? add(d, o.t, key, JSON.parse(JSON.stringify(o, (k, v) => (k === 'id' || k === 'ask' ? undefined : v)))) : { d, key }; }
 /** Changes the settings of one section; an empty value takes the setting away. */
@@ -206,7 +208,7 @@ const toSee = (c) => { let k = c.br; for (let t = 0.1; t <= 1 && contrast(k, c.b
 function weakPhoto(d) {
   const weak = (b) => b?.bg && (b.dk ?? 50) < 35; const strong = (b) => boxWith(b, { dk: 45 });
   if (weak(d.hero.b) && !['case', 'pages'].includes(d.hero.t)) return { name: 'Top', fix: { ...d, hero: { ...d.hero, b: strong(d.hero.b) } } }; if (weak(d.lb)) return { name: 'All products', fix: { ...d, lb: strong(d.lb) } };
-  const r = order(d).find((x) => weak(x.o?.b)); return r ? { name: sectionName(r.o.t), fix: setPart(d, r.key, { b: strong(r.o.b) }) } : null;
+  const r = [...order(d), ...order(d, 'un:')].find((x) => weak(x.o?.b)); return r ? { name: sectionName(r.o.t), fix: setPart(d, r.key, { b: strong(r.o.b) }) } : null;
 }
 /** What to look at before others see it: [{ ok, text, fix? }]; fix = the same design with that put right. */
 export function checks(d) {

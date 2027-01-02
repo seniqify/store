@@ -62,6 +62,9 @@ export const SECTIONS = Object.freeze({
 });
 /** Sections that may stand on a page more than once. */
 export const MANY = list('line', 'say', 'photo', 'text', 'notice', 'gap', 'cols', 'free');
+/** What may be added under a product, on the page every product opens: [cleanDesign], `un`. */
+export const ON_PRODUCT = list('video', 'photo', 'text', 'questions', 'steps', 'gallery', 'slider', 'before', 'story', 'reviews', 'loved', 'rail', 'deals', 'top5', 'seen', 'facts', 'ticker', 'numbers', 'coupon', 'clock', 'notice', 'say', 'band', 'ask', 'enquiry', 'visit', 'line', 'gap', 'cols', 'free');
+export const MOST_UNDER = 10;
 /** What may be added to a ready page for services or rooms: nothing that needs products, prices or a cart. */
 export const ON_PAGES = list('slider', 'photo', 'text', 'video', 'gallery', 'before', 'story', 'steps', 'questions', 'reviews', 'notice', 'gap', 'line', 'say', 'band', 'enquiry', 'visit', 'cols', 'free');
 /** The page's own parts that can be left out, because a section of the theme takes their place. */
@@ -72,7 +75,8 @@ export const MOST = 24;
 /**
  * in: where a piece can stand (h header, f footer, c cart, p the page of one product). t: its words (the most
  * letters); k: its kinds; z: it has a size; n: how many; go, src, i as above.
- * must: it cannot be taken away, because a shop cannot sell without it.
+ * must: it cannot be taken away, because a shop cannot sell without it. sh: the shape of its photos; f: the colour
+ * of its button; t2: the words on its second button. On the page of a product every piece also has bx, al and mt.
  */
 export const PIECES = Object.freeze({
   name: { in: 'hf', k: list('', 'mark', 'words'), z: 1 }, words: { in: 'hfcp', t: 160, z: 1 }, menu: { in: 'hf', k: list('', 'pills', 'photos'), n: [1, 12] }, burger: { in: 'h' },
@@ -81,11 +85,13 @@ export const PIECES = Object.freeze({
   btn: { in: 'hfcp', t: 28, go: 1, k: list('', 'line', 'word') }, photo: { in: 'hfcp', src: 1, z: 1, go: 1 }, icon: { in: 'hfcp', i: 1, t: 60 }, clock: { in: 'hcp' }, line: { in: 'hfcp' }, space: { in: 'hfcp', z: 1 },
   big: { in: 'f' }, address: { in: 'f' }, hours: { in: 'f' }, money: { in: 'f' }, pays: { in: 'fp' }, stars: { in: 'hf' }, photos: { in: 'f', n: [3, 10] }, gst: { in: 'f' }, tagline: { in: 'hf', z: 1 },
   head: { in: 'c', t: 30, must: 'c' }, free: { in: 'c' }, lines: { in: 'c', k: list('', 'big', 'names'), must: 'c' }, more: { in: 'c', t: 40, n: [2, 8] }, eta: { in: 'c' }, sum: { in: 'c', k: list('', 'short'), must: 'c' }, saved: { in: 'c' }, pay: { in: 'c', t: 24, k: list('', 'total'), must: 'c' }, keep: { in: 'c', t: 28 }, upi: { in: 'c' },
-  pics: { in: 'p', k: list('', 'thumbs', 'side', 'grid', 'one'), must: 'p' }, title: { in: 'p', z: 1, must: 'p' }, price: { in: 'p', k: list('', 'line', 'short'), z: 1, must: 'p' }, opts: { in: 'p', k: list('', 'boxes', 'list'), must: 'p' }, buy: { in: 'p', t: 24, k: list('', 'price', 'two'), must: 'p' },
+  pics: { in: 'p', k: list('', 'thumbs', 'side', 'grid', 'one'), sh: list('', '1/1', '4/5', '3/4', '4/3', 'whole'), must: 'p' }, title: { in: 'p', z: 1, must: 'p' }, price: { in: 'p', k: list('', 'line', 'short'), z: 1, must: 'p' }, opts: { in: 'p', k: list('', 'boxes', 'list'), must: 'p' }, buy: { in: 'p', t: 24, t2: 24, k: list('', 'price', 'two'), f: list('', 'accent', 'dark'), must: 'p' },
   kind: { in: 'p' }, rate: { in: 'p' }, sold: { in: 'p' }, about: { in: 'p', t: 40, k: list('', 'fold') }, attrs: { in: 'p', t: 40, k: list('', 'table', 'chips') }, comes: { in: 'p' }, ask: { in: 'p', t: 40 }, share: { in: 'p' }, said: { in: 'p', t: 40, n: [1, 10] }, like: { in: 'p', t: 40, n: [2, 8] },
 });
 export const SIZES = list('', 's', 'l', 'xl');
 export const INKS = list('', 'main', 'soft');
+/** What lies behind a piece on the page of a product: nothing, a soft colour, or a line round it. */
+export const BOXES = list('', 'soft', 'line');
 /** Each part that is made of pieces: its rows, the places in a row, and the most pieces. */
 export const OWN = Object.freeze({ hd: { in: 'h', rows: 4, zones: [3, 3], most: 26 }, ft: { in: 'f', rows: 5, zones: [1, 5], most: 40 }, ct: { in: 'c', rows: 1, zones: [3, 3], most: 24 }, pp: { in: 'p', rows: 1, zones: [3, 3], most: 32 } });
 export const STAYS = list('', 'last', 'no');
@@ -94,6 +100,8 @@ export const CART_AT = list('', 'left', 'bottom', 'middle', 'full');
 export const PP_LAY = list('', 'flip', 'one');
 /** The price and the button at the foot of the screen: on a phone, always, never. */
 export const PP_BAR = list('', 'all', 'no');
+/** What its top line says: the shop's name, the product's, or nothing. */
+export const PP_TOP = list('', 'item', 'none');
 
 /** What a part has for itself: { pt, pb, h, w, ta, va, fs, col, bg, dk, light, on, from, to, yr }, or null when nothing is set. `little`: a thin part, that is only shown or not. */
 export function cleanBox(given, little = false) {
@@ -142,6 +150,8 @@ export function cleanPiece(given, place) {
   if (may.t) put(out, 't', words(o.t, may.t)); if (may.k) put(out, 'k', pick(o.k, may.k)); if (may.z) put(out, 'z', pick(o.z, SIZES));
   if (may.n && typeof o.n === 'number') out.n = Math.round(num(o.n, may.n[0], may.n[1]));
   if (may.go) put(out, 'to', pick(o.to, GOES)); if (may.src) put(out, 'src', photo(o.src)); if (may.i) put(out, 'i', ICONS.includes(o.i) ? o.i : '');
+  if (may.sh) put(out, 'sh', pick(o.sh, may.sh)); if (may.f) put(out, 'f', pick(o.f, may.f)); if (may.t2) put(out, 't2', words(o.t2, may.t2));
+  if (place === 'p') { put(out, 'bx', pick(o.bx, BOXES)); put(out, 'al', pick(o.al, PLACES)); put(out, 'mt', whole(o.mt, 0, 120) || ''); }
   put(out, 'c', pick(o.c, INKS)); put(out, 'on', pick(o.on, SCREENS));
   return out;
 }
@@ -181,7 +191,7 @@ export function cleanOwn(given, which) {
     const [left, right, under] = rows[0].z; const all = () => [...left, ...right, ...under]; const has = (p) => all().some((x) => x.p === p);
     if (!has('pics')) left.unshift({ p: 'pics' }); ['title', 'price', 'opts', 'buy'].forEach((p, i) => { if (!has(p)) right.splice(i, 0, { p }); });
     for (const x of all()) if (PIECES[x.p].must) delete x.on;
-    put(out, 'lay', pick(o.lay, PP_LAY)); const w = whole(o.w, 35, 65); if (w !== undefined && w !== 52) out.w = w; const g = whole(o.g, 8, 60); if (g !== undefined && g !== 18) out.g = g; put(out, 'bar', pick(o.bar, PP_BAR)); if (o.wide === true) out.wide = true;
+    put(out, 'lay', pick(o.lay, PP_LAY)); const w = whole(o.w, 35, 65); if (w !== undefined && w !== 52) out.w = w; const g = whole(o.g, 8, 60); if (g !== undefined && g !== 18) out.g = g; put(out, 'bar', pick(o.bar, PP_BAR)); put(out, 'tb', pick(o.tb, PP_TOP)); if (o.wide === true) out.wide = true; if (o.move === true) out.move = true;
   }
   return out;
 }
@@ -205,6 +215,8 @@ export function cleanDesign(given) {
   const hero = { t: pick(h.t, HEROES, 'square') };
   put(hero, 'tone', pick(h.tone, TONES)); put(hero, 'edge', pick(h.edge, EDGES)); put(hero, 'deco', pick(h.deco, DECOS)); if (h.side === 'left') hero.side = 'left'; put(hero, 'go', words(h.go, 28)); put(hero, 'to', pick(h.to, GOES)); put(hero, 'b', cleanBox(h.b));
   const own = Object.fromEntries([['hd', d.header], ['ft', d.footer], ['ct', 'own'], ['pp', 'own']].map(([k, on]) => [k, on === 'own' && !d.base ? cleanOwn(d[k], k) : null]).filter(([, v]) => v));
+  // Sections of its own under the product, when that page is the theme's own. What is on the home page may be here too.
+  const un = own.pp ? sections(d.un, new Set(), once, ON_PRODUCT).slice(0, MOST_UNDER) : [];
   const off = d.base ? PAGE_OFF.filter((k) => arr(d.off).includes(k)) : [];
   return {
     base: /^[a-z]{2,20}$/.test(d.base || '') ? d.base : '',
@@ -216,7 +228,7 @@ export function cleanDesign(given) {
     top: sections(d.top, seen, once, may), list: words(d.list, 40), after: sections(d.after, seen, once, may),
     card: pick(d.card, CARDS), ratio: pick(d.ratio, RATIOS, '4/5'), cut: pick(d.cut, CUTS), align: pick(d.align, ['left', 'center']), names: pick(d.names, ['', 'text']), cols: pick(d.cols, [4, 3, 5]), gap: pick(d.gap, GAPS), unit: d.unit === true,
     heads: pick(d.heads, HEADS), btn: pick(d.btn, BUTTONS), chips: pick(d.chips, CHIPS),
-    footer: own.ft || d.footer !== 'own' ? pick(d.footer, FOOTERS) : 'simple', foot: pick(d.foot, TONES), ...(cleanBox(d.lb) && !d.base ? { lb: cleanBox(d.lb) } : {}), ...own, ...extras(d, once), ...(off.length ? { off } : {}),
+    footer: own.ft || d.footer !== 'own' ? pick(d.footer, FOOTERS) : 'simple', foot: pick(d.foot, TONES), ...(cleanBox(d.lb) && !d.base ? { lb: cleanBox(d.lb) } : {}), ...own, ...(un.length ? { un } : {}), ...extras(d, once), ...(off.length ? { off } : {}),
   };
 }
 
@@ -246,7 +258,7 @@ export const cleanAny = (d) => (obj(d).wid ? cleanWidget(d) : cleanDesign(d));
 export function asked(d) {
   const out = []; const take = (x, p = x.p) => { if (x.ask) out.push({ id: x.id, ask: x.ask, p, x }); };
   for (const b of d?.ba || []) take(b, 'bar');
-  for (const o of [...(d?.top || []), ...(d?.after || [])]) { for (const r of o.rows || []) for (const col of r.c) col.bl.forEach((x) => take(x)); (o.th || []).forEach((x) => take(x)); }
+  for (const o of [...(d?.top || []), ...(d?.after || []), ...(d?.un || [])]) { for (const r of o.rows || []) for (const col of r.c) col.bl.forEach((x) => take(x)); (o.th || []).forEach((x) => take(x)); }
   for (const p of d?.po || []) p.bl.forEach((x) => take(x));
   return out;
 }

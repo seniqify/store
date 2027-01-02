@@ -9,7 +9,7 @@ import { onlineOnly } from '../utils/codChoice';
 import { whatsappLink } from '../utils/theme';
 import { isValidUpiVpa } from '../utils/upiLink';
 import { Cards, Go, Head, Leheriya, Petals, Rail, Sec, Shell, Toran } from './Sec.jsx';
-import { at, Here, ICON, mapLink, Mark, photoAt, qtyOf, shown, spot, withOptions } from './kit.js';
+import { at, Here, ICON, mapLink, Mark, opening, photoAt, qtyOf, shown, spot, withOptions } from './kit.js';
 import { More } from './MoreParts.jsx';
 import { BigName, EndLines, Money, Rating } from './Ends.jsx';
 import { useFit } from './useFit.js';
@@ -265,7 +265,7 @@ function Wall({ s, o }) {
   return (
     <Sec {...at(o)}>
       <div className="lk-wall">
-        {items.map((p) => <button key={p.id} type="button" onClick={() => s.open(p.id)}><img src={photoOf(p)} alt={p.name} loading="lazy" /><span><b>{p.name}</b><small>{formatINR(shown(p).price)}</small></span></button>)}
+        {items.map((p) => <button key={p.id} type="button" {...opening(s, p)}><img src={photoOf(p)} alt={p.name} loading="lazy" /><span><b>{p.name}</b><small>{formatINR(shown(p).price)}</small></span></button>)}
       </div>
     </Sec>
   );
@@ -276,13 +276,13 @@ function Pages({ s, o }) {
   const seen = new Set([...s.mostLoved.slice(0, 4).map(photoOf), ...heroPhotos(s.config, s.look, s.products, 3).map((p) => p.src)]);
   const items = withPhoto(s.products).filter((p) => !seen.has(photoOf(p)) && !isSoldOut(p)).slice(0, 3);
   if (items.length < 3) return null;
-  return <Sec {...at(o)}><div className="lk-uneven">{items.map((p) => <button key={p.id} type="button" onClick={() => s.open(p.id)}><img src={photoOf(p)} alt={p.name} loading="lazy" /><b>{p.name}</b><small>{formatINR(shown(p).price)}</small></button>)}</div></Sec>;
+  return <Sec {...at(o)}><div className="lk-uneven">{items.map((p) => <button key={p.id} type="button" {...opening(s, p)}><img src={photoOf(p)} alt={p.name} loading="lazy" /><b>{p.name}</b><small>{formatINR(shown(p).price)}</small></button>)}</div></Sec>;
 }
 
 function Strip({ s, o }) {
   const items = withPhoto(s.products).slice(4, 14);
   if (items.length < 4) return null;
-  return <Sec {...at(o)}><div className="lk-rail lk-bleed lk-strip">{items.map((p) => <button key={p.id} type="button" onClick={() => s.open(p.id)} aria-label={p.name}><img src={photoOf(p)} alt={p.name} loading="lazy" /></button>)}</div></Sec>;
+  return <Sec {...at(o)}><div className="lk-rail lk-bleed lk-strip">{items.map((p) => <button key={p.id} type="button" {...opening(s, p)} aria-label={p.name}><img src={photoOf(p)} alt={p.name} loading="lazy" /></button>)}</div></Sec>;
 }
 
 // One product, large. Its label is its real sales, or nothing.
@@ -293,7 +293,7 @@ function One({ s, o, p, off, tone, title }) {
   return (
     <Sec {...at(o)} tone={o.tone || tone}>
       <div className="lk-one">
-        <button type="button" className="lk-onepic" onClick={() => s.open(p.id)} aria-label={p.name}><img src={photoOf(p)} alt="" loading="lazy" />{off ? <em>{off}% off</em> : null}</button>
+        <button type="button" className="lk-onepic" {...opening(s, p)} aria-label={p.name}><img src={photoOf(p)} alt="" loading="lazy" />{off ? <em>{off}% off</em> : null}</button>
         <div className="lk-words">
           {title ? <h2 className="lk-h2">{title}</h2> : proof && <span className="lk-tag">{proof.text}</span>}
           {title ? <h3 className="lk-h3">{p.name}</h3> : <h2 className="lk-h1" data-size={p.name.length <= 26 ? 'l' : 'm'}>{p.name}</h2>}
@@ -343,7 +343,7 @@ function Top5({ s, o }) {
           return (
             <li key={p.id}>
               <em>{i + 1}</em>
-              <button type="button" className="lk-t5" onClick={() => s.open(p.id)}>{photoOf(p) ? <img src={photoOf(p)} alt="" loading="lazy" /> : <span className="lk-nopic" />}<span><b>{p.name}</b><small>{formatINR(now.price)}{Number(now.mrp) > Number(now.price) && <s>{formatINR(now.mrp)}</s>}</small></span></button>
+              <button type="button" className="lk-t5" {...opening(s, p)}>{photoOf(p) ? <img src={photoOf(p)} alt="" loading="lazy" /> : <span className="lk-nopic" />}<span><b>{p.name}</b><small>{formatINR(now.price)}{Number(now.mrp) > Number(now.price) && <s>{formatINR(now.mrp)}</s>}</small></span></button>
               {qty > 0 && !options
                 ? <span className="lk-qty"><button type="button" onClick={() => s.dec(p.id)} aria-label="One less">−</button><QtyField qty={qty} onSetQty={(n) => s.setQty(p.id, n)} max={unitsLeft(p)} className="lk-qtyin" /><button type="button" onClick={() => s.inc(p.id)} aria-label="One more">+</button></span>
                 : <button type="button" className="lk-plus" onClick={() => (options ? s.open(p.id) : s.add(p, 1))} aria-label={`Add ${p.name}`}><Plus size={19} strokeWidth={2.4} /></button>}

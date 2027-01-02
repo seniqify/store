@@ -11,10 +11,10 @@ import { cleanOwn, OWN, PIECES } from '../looks/design.mjs';
 export const AREAS = Object.freeze({ hd: Object.freeze({ key: 'header', name: 'Header' }), ft: Object.freeze({ key: 'footer', name: 'Footer' }), ct: Object.freeze({ key: 'cart', name: 'Cart' }), pp: Object.freeze({ key: 'product', name: 'Product page' }) });
 /** Made of pieces or the ordinary one; the header and the footer also have ready ones with a name. */
 export const solo = (w) => w === 'ct' || w === 'pp';
-/** 'hd', 'ft', 'ct' or 'pp' for a key of a header, a footer, a cart or the page of a product; '' for a section. */
-export const areaOf = (key) => { const w = String(key).split(':')[0]; return OWN[w] ? w : Object.keys(AREAS).find((a) => AREAS[a].key === w) || ''; };
+/** 'hd', 'ft', 'ct' or 'pp' for a key of a header, a footer, a cart or the page of a product (also of a section under it, 'un:0'); '' for a section of the page itself. */
+export const areaOf = (key) => { const w = String(key).split(':')[0]; if (w === 'un') return 'pp'; return OWN[w] ? w : Object.keys(AREAS).find((a) => AREAS[a].key === w) || ''; };
 export const areaOn = (d, w) => Boolean(d[w]) && (solo(w) || d[AREAS[w].key] === 'own');
-export const zoneNames = (w, n = 3) => (w === 'hd' ? ['Left', 'Middle', 'Right'] : w === 'ct' ? ['Top, always seen', 'Middle, it scrolls', 'End, always seen'] : w === 'pp' ? ['Beside the words', 'The words', 'Under both'] : Array.from({ length: n }, (_, i) => `Column ${i + 1}`));
+export const zoneNames = (w, n = 3) => (w === 'hd' ? ['Left', 'Middle', 'Right'] : w === 'ct' ? ['Top, always seen', 'Middle, it scrolls', 'End, always seen'] : w === 'pp' ? ['With the photos', 'The words', 'Under both'] : Array.from({ length: n }, (_, i) => `Column ${i + 1}`));
 
 /* ── the pieces, in words ───────────────────────────────────────────────── */
 // [name, what it shows]
@@ -24,7 +24,7 @@ export const PIECE_NAMES = Object.freeze({
   clock: ['Time left of a sale', 'While one runs'], line: ['Line', 'Between two pieces'], space: ['Empty space', 'Between two pieces'], big: ['Giant name', 'As wide as the page'], address: ['Address', 'With the way to it'], hours: ['Opening times', 'All seven days'], money: ['UPI and bank', 'With copy buttons'],
   pays: ['Ways to pay', 'Cash, UPI, cards'], stars: ['Stars', 'From real reviews'], photos: ['Product photos', 'Small squares'], gst: ['GST number', 'When the shop has one'], tagline: ['The shop’s line', 'Under its name'],
   head: ['Title and close', 'Your cart, 2 items'], free: ['Free delivery bar', 'How much is missing'], lines: ['What is in it', 'Photo, number, price'], more: ['You may also like', 'Products to add'], eta: ['When it comes', 'The shop’s own time'], sum: ['The bill', 'Delivery, GST, total'], saved: ['You save', 'Against the MRP'], pay: ['Checkout button', 'To the order'], keep: ['Keep shopping', 'Closes the cart'], upi: ['UPI ID', 'To pay at once'],
-  pics: ['Photos', 'All photos of the product'], title: ['Name', 'With veg or non-veg'], price: ['Price', 'With the MRP'], opts: ['Sizes and choices', 'The customer picks one'], buy: ['Button to buy', 'Puts it in the cart'], kind: ['Category', 'One tap to the others'], rate: ['Stars', 'Of the product, or the shop'], sold: ['How many were sold', 'When there are enough'],
+  pics: ['Photos', 'All photos of the product'], title: ['Name', 'With the veg sign for food'], price: ['Price', 'With the MRP'], opts: ['Sizes and choices', 'The customer picks one'], buy: ['Button to buy', 'Puts it in the cart'], kind: ['Category', 'One tap to the others'], rate: ['Stars', 'Of the product, or the shop'], sold: ['How many were sold', 'When there are enough'],
   about: ['About it', 'The shop’s own text'], attrs: ['Details', 'Cloth, size, weight'], comes: ['When it comes', 'Delivery and payment'], ask: ['Ask on WhatsApp', 'With the name of the product'], share: ['Share', 'Sends the link'], said: ['Reviews', 'Of this product'], like: ['You may also like', 'Others of the same kind'],
 });
 /** What the picker shows for each place, in groups. */
@@ -46,6 +46,10 @@ export function kindsOf(w, p) {
 }
 export const SIZE_NAMES = Object.freeze([['s', 'Small'], ['', 'Normal'], ['l', 'Large'], ['xl', 'Huge']]);
 export const INK_NAMES = Object.freeze([['', 'Normal'], ['main', 'Main colour'], ['soft', 'Quiet']]);
+/** Only on the page of a product: the shape of its photos, the colour of its button, what lies round a piece. */
+export const PICS_SHAPES = Object.freeze([['', 'Like the cards'], ['1/1', 'Square'], ['4/5', 'Tall'], ['3/4', 'Taller'], ['4/3', 'Wide'], ['whole', 'The whole photo']]);
+export const BUTTON_INKS = Object.freeze([['', 'Main'], ['accent', 'Second'], ['dark', 'Dark']]);
+export const BOX_NAMES = Object.freeze([['', 'Nothing'], ['soft', 'Soft colour'], ['line', 'A line']]);
 export const SCREEN_NAMES = Object.freeze([['', 'Everywhere'], ['ph', 'Phone'], ['dk', 'Computer']]);
 /** How many a piece shows when nothing is set. */
 export const USUAL = Object.freeze({ hd: { menu: 5 }, ft: { menu: 6, photos: 6 }, ct: { more: 4 }, pp: { said: 3, like: 6 } });
@@ -71,6 +75,11 @@ const AS_PIECES = {
     bigname: { rows: [{ z: [[P('tagline'), P('address')], [P('menu')], [P('wa'), P('call'), P('pays')]], h: 54 }, { z: [[P('big')]], h: 16 }] },
   },
 };
+/** The ordinary cart and the ordinary page of a product, as pieces: what a click on one of their parts starts with. */
+const ORDINARY = {
+  ct: { rows: [{ z: [[P('head')], [P('lines')], [P('sum'), P('pay')]] }] },
+  pp: { lay: 'one', rows: [{ z: [[P('pics')], [P('rate'), P('title'), P('price'), P('fact', { k: 'all' }), P('opts'), P('buy'), P('about'), P('attrs')], [P('said', { n: 5 })]] }] },
+};
 /** More starts: [id, name, the design]. */
 export const STARTS = Object.freeze({
   hd: [
@@ -85,12 +94,14 @@ export const STARTS = Object.freeze({
     ['visit', 'Come and visit', { rows: [{ z: [[P('words', { t: 'Come and see it yourself', z: 'xl' }), P('address'), P('btn', { t: 'Show the way', to: 'map' })], [P('hours')]], h: 64 }, { z: [[P('name')], [P('pays')]], h: 26, ln: true }] }],
   ],
   ct: [
+    ['now', 'Like the ordinary one', ORDINARY.ct],
     ['little', 'Only what is needed', { rows: [{ z: [[P('head')], [P('lines')], [P('sum', { k: 'short' }), P('pay')]] }] }],
     ['more', 'Sell more', { rows: [{ z: [[P('head'), P('free')], [P('lines'), P('more', { n: 6 })], [P('sum'), P('saved'), P('pay', { k: 'total' }), P('keep')]] }] }],
     ['trust', 'Make it sure', { rows: [{ z: [[P('head')], [P('lines', { k: 'big' }), P('line'), P('fact', { k: 'all' })], [P('eta'), P('sum'), P('pay'), P('wa')]] }] }],
     ['sheet', 'From below', { at: 'bottom', w: 560, ht: 'brand', rows: [{ z: [[P('head')], [P('lines', { k: 'names' })], [P('sum', { k: 'short' }), P('pay', { k: 'total' })]] }] }],
   ],
   pp: [
+    ['now', 'Like the ordinary one', ORDINARY.pp],
     ['usual', 'Photos, then words', { rows: [{ z: [[P('pics', { k: 'thumbs' })], [P('title'), P('rate'), P('price'), P('opts'), P('buy'), P('comes'), P('about', { k: 'fold' }), P('attrs', { k: 'table' })], [P('said'), P('like')]] }] }],
     ['big', 'All photos, large', { w: 62, wide: true, rows: [{ z: [[P('pics', { k: 'grid' })], [P('kind'), P('title', { z: 'l' }), P('price', { k: 'line' }), P('about'), P('opts', { k: 'boxes' }), P('buy', { k: 'price' }), P('ask')], [P('attrs', { k: 'chips' }), P('like')]] }] }],
     ['sure', 'Make it sure', { rows: [{ tone: 'soft', z: [[P('pics', { k: 'side' }), P('said', { n: 4 })], [P('title'), P('sold'), P('price'), P('opts'), P('buy', { k: 'two' }), P('fact', { k: 'all' }), P('line'), P('attrs'), P('about'), P('ask')], [P('like')]] }] }],
@@ -100,9 +111,15 @@ export const STARTS = Object.freeze({
 const wear = (d, w, own) => ({ ...d, ...(solo(w) ? {} : { [AREAS[w].key]: 'own' }), [w]: cleanOwn(own, w) });
 export const startWith = (d, w, id) => wear(d, w, STARTS[w].find(([k]) => k === id)?.[2] || STARTS[w][0][2]);
 /** What is on the page now, as pieces. */
-export const takeApart = (d, w) => (areaOn(d, w) ? d : w === 'ct' ? startWith(d, 'ct', 'more') : w === 'pp' ? startWith(d, 'pp', 'usual') : wear(d, w, AS_PIECES[w][d[AREAS[w].key]] || STARTS[w][0][2]));
+export const takeApart = (d, w) => (areaOn(d, w) ? d : solo(w) ? startWith(d, w, 'now') : wear(d, w, AS_PIECES[w][d[AREAS[w].key]] || STARTS[w][0][2]));
 /** A ready one again (for the cart and the product page: the ordinary one). The pieces go; undo brings them back. */
-export function readyOne(d, w, name) { const { [w]: gone, ...rest } = d; return solo(w) ? rest : { ...rest, [AREAS[w].key]: name }; }
+export function readyOne(d, w, name) { const { [w]: gone, ...rest } = d; if (w === 'pp') delete rest.un; return solo(w) ? rest : { ...rest, [AREAS[w].key]: name }; }
+
+/** A click on a part of the ordinary cart or product page ('pp?price'): it becomes the theme's own, and that part is chosen. Returns { d, key }. */
+export function makeOwn(d, key) {
+  const [w, p] = String(key).split('?'); const next = takeApart(d, w); let out = AREAS[w].key;
+  next[w].rows.forEach((r, i) => r.z.forEach((z, j) => z.forEach((x, k) => { if (x.p === p) out = `${w}:${i}:${j}:${k}`; }))); return { d: next, key: out };
+}
 
 /* ── changing them ──────────────────────────────────────────────────────── */
 const at = (key) => { const [w, r, z, i] = String(key).split(':'); return OWN[w] && r !== undefined ? { w, r: Number(r), z: z === undefined ? -1 : Number(z), i: i === undefined ? -1 : Number(i) } : null; };
@@ -163,7 +180,7 @@ export function setColumns(d, key, n) {
 
 /** The name of a part of the header, the footer or the cart. */
 export function ownName(d, key) {
-  const a = at(key); const w = areaOf(key); if (!w) return ''; if (!a) return AREAS[w].name;
+  const a = at(key); const w = areaOf(key); if (!w || String(key).startsWith('un:')) return ''; if (!a) return AREAS[w].name;
   const x = pieceAt(d, key); if (x) return PIECE_NAMES[x.p][0]; return rowAt(d, key) && a.z < 0 ? `${AREAS[w].name}, row ${a.r + 1}` : '';
 }
 /** What is too much for a phone: the first such row, in words, or ''. */
