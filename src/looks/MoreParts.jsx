@@ -200,7 +200,7 @@ function Tabs({ s, o }) {
 
 function Seen({ s, o }) {
   const ids = useKept(s.config.slug, 'seen'); const by = new Map(s.products.map((p) => [String(p.id), p]));
-  const all = (Array.isArray(ids) ? ids : []).map((id) => by.get(id)).filter(Boolean).slice(0, 10); const items = all.length > 1 ? all : showing ? s.products.slice(0, 5) : [];
+  const all = (Array.isArray(ids) ? ids : []).map((id) => by.get(id)).filter((p) => p && p.id !== s.now).slice(0, 10); const items = all.length > 1 ? all : showing ? s.products.slice(0, 5) : [];
   if (!items.length) return null;
   return <Sec {...at(o)}><Head>{o.title || 'You looked at these'}</Head><Rail items={items} s={s} />{all.length < 2 && <Example>Example. A customer sees the products they opened.</Example>}</Sec>;
 }

@@ -4,6 +4,10 @@ import CartSummary from './CartSummary';
 import { formatINR } from '../../utils/currency';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { nudgeText } from '../../utils/cartWords';
+import { inStudio } from '../../utils/tryOn.js';
+
+/** PocketLink Studio: a click on a part of this cart makes it the theme's own, with that part chosen. */
+const part = (k) => (inStudio ? { 'data-st': `ct?${k}` } : null);
 
 /**
  * CartSidebar
@@ -80,7 +84,7 @@ export default function CartSidebar({
       >
 
         {/* ── Header ──────────────────────────────────────────────────── */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0" {...part('head')}>
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 bg-brand/10 rounded-xl flex items-center justify-center">
               <ShoppingBag size={18} className="text-brand" />
@@ -108,7 +112,7 @@ export default function CartSidebar({
         </div>
 
         {/* ── Item list ───────────────────────────────────────────────── */}
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5" {...part('lines')}>
           {cart.length === 0 ? (
             /* Empty state */
             <div className="flex flex-col items-center justify-center h-full py-16 text-center">
@@ -176,7 +180,7 @@ export default function CartSidebar({
 
         {/* ── Summary + CTA (only when cart has items) ────────────────── */}
         {cart.length > 0 && (
-          <div className="border-t border-gray-100 px-5 py-5 flex-shrink-0 bg-white">
+          <div className="border-t border-gray-100 px-5 py-5 flex-shrink-0 bg-white" {...part('sum')}>
             <CartSummary
               cart={deal ? deal.lines : cart}
               onCheckout={onCheckout}

@@ -2,15 +2,18 @@
 // made of, row by row. A piece is clicked to change it, dragged to another place, or
 // moved with the buttons in its settings at the right.
 import { useEffect, useRef, useState } from 'react';
-import { AlignJustify, AlignLeft, CalendarClock, CircleHelp, Flame, FolderOpen, ListChecks, MessageSquareQuote, Ruler, Share2, ShoppingCart, Table2, Tag, AlignVerticalSpaceAround, ArrowDown, ArrowLeft, ArrowUp, BadgePercent, Banknote, Building2, Clock, CreditCard, Eraser, FileDigit, Gift, Grid3x3, Images, Landmark, ListOrdered, MapPin, Maximize2, Menu, MessageCircle, MousePointerClick, PanelTop, PartyPopper, Phone, Plus, ReceiptText, Rows3, Search, ShoppingBag, Smile, Sparkles, Star, Store, Text, Timer, Trash2, Truck, Type, Undo2, Wrench, Minus, Image as Photo } from 'lucide-react';
+import { AlignJustify, AlignLeft, CalendarClock, CircleHelp, Flame, FolderOpen, GripVertical, ListChecks, MessageSquareQuote, Ruler, Share2, ShoppingCart, Table2, Tag, AlignVerticalSpaceAround, ArrowDown, ArrowLeft, ArrowUp, BadgePercent, Banknote, Building2, Clock, CreditCard, Eraser, FileDigit, Gift, Grid3x3, Images, Landmark, ListOrdered, MapPin, Maximize2, Menu, MessageCircle, MousePointerClick, PanelTop, PartyPopper, Phone, Plus, ReceiptText, Rows3, Search, ShoppingBag, Smile, Sparkles, Star, Store, Text, Timer, Trash2, Truck, Type, Undo2, Wrench, Minus, Image as Photo } from 'lucide-react';
 
 import { OWN } from '../looks/design.mjs';
 import { underHeader } from '../looks/looks.mjs';
-import { FOOTER_NAMES, HEADER_NAMES } from './studioLogic.mjs';
 import { useChips } from './made.js';
 import { addPiece, addRow, areaOn, AREAS, canAddPiece, canAddRow, keepsRow, movePiece, moveRow, PIECE_GROUPS, PIECE_NAMES, readyOne, removeRow, setOwn, solo, STARTS, startWith, takeApart, zoneNames } from './pieces.mjs';
 import { Field, Pics, Range, Seg, Toggle } from './bits.jsx';
 import { Side } from './panels.jsx';
+import { Pick } from './fields.jsx';
+import { FOOTER_NAMES, HEADER_NAMES, move, order, partName, remove } from './studioLogic.mjs';
+import { useRows } from './made.js';
+import Wire from './wires.jsx';
 
 const ICONS = { name: Store, words: Text, menu: AlignLeft, burger: Menu, search: Search, find: Search, cart: ShoppingBag, wa: MessageCircle, call: Phone, open: Clock, offer: PartyPopper, fact: Truck, btn: MousePointerClick, photo: Photo, icon: Sparkles, clock: Timer, line: Minus, space: AlignVerticalSpaceAround, big: Maximize2, address: MapPin, hours: Clock, money: Landmark, pays: CreditCard, stars: Star, photos: Grid3x3, gst: FileDigit, tagline: Type, head: PanelTop, free: Gift, lines: ListOrdered, more: Images, eta: Truck, sum: ReceiptText, saved: BadgePercent, pay: Banknote, keep: Undo2, upi: Building2,
   pics: Images, title: Type, price: Tag, opts: Ruler, buy: ShoppingCart, kind: FolderOpen, rate: Star, sold: Flame, about: AlignJustify, attrs: Table2, comes: CalendarClock, ask: CircleHelp, share: Share2, said: MessageSquareQuote, like: ListChecks };
@@ -57,31 +60,48 @@ function Rows({ d, w, set, sel, choose, onAdd }) {
   });
 }
 
+/* ── the sections under a product ───────────────────────────────────────── */
+function Under({ d, set, sel, choose, onMore }) {
+  const rows = order(d, 'un:'); const go = (key, to) => { const r = move(d, key, to); set(r.d); choose(r.key); }; const { row, grip } = useRows(go);
+  return (
+    <div className="st-f" role="group" aria-label="Under the product"><h3 className="st-h3">Under the product</h3>
+      {rows.length > 0 && <div className="st-list">{rows.map((r, i) => { const name = partName(d, r.key); const on = String(sel).split('/')[0] === r.key; return (
+        <div key={`${r.key}${r.o.t}`} className="st-it" data-on={on || undefined} {...row(r.key, i)}><span className="st-grip" aria-hidden="true" {...grip(r.key, i)}><GripVertical size={17} /></span>
+          <button type="button" aria-pressed={on} onClick={() => choose(r.key, true)}><Wire k={r.o.t} /><span>{name}</span></button>
+          <button type="button" className="st-ib" aria-label={`Move ${name} up`} disabled={!i} onClick={() => go(r.key, i - 1)}><ArrowUp size={16} /></button><button type="button" className="st-ib" aria-label={`Move ${name} down`} disabled={i === rows.length - 1} onClick={() => go(r.key, i + 1)}><ArrowDown size={16} /></button>
+          <button type="button" className="st-ib" aria-label={`Take ${name} away`} onClick={() => { set(remove(d, r.key)); choose('product'); }}><Trash2 size={16} /></button></div>
+      ); })}</div>}
+      <button type="button" className="st-b" onClick={onMore}><Plus size={16} />Add a section</button>
+      <p className="st-note">A video, questions, a banner. The same under every product.</p></div>
+  );
+}
+
 /* ── a panel ────────────────────────────────────────────────────────────── */
-export default function BoardPanel({ w, d, set, sel, choose }) {
+export default function BoardPanel({ w, d, set, sel, choose, items = [], item = '', onItem, onMore }) {
   const [zone, setZone] = useState(''); const on = areaOn(d, w); const { key, name: title } = AREAS[w];
   const go = (next, to = key) => { set(next); choose(to); setZone(''); };
   if (on && zone) return <Side at="panel" title="Add a piece" text={title}><Picker d={d} w={w} zone={zone} onBack={() => setZone('')} onTake={(p) => { const r = addPiece(d, zone, p); set(r.d); choose(r.key, true); setZone(''); }} /></Side>;
   const starts = <div className="st-starts" role="group" aria-label="Start with">{STARTS[w].map(([id, name, own1]) => <button key={id} type="button" onClick={() => go(startWith(d, w, id))}><Sketch rows={own1.rows} w={w} lay={own1.lay} />{name}</button>)}</div>;
   return (
     <Side at="panel" title={title} text={TEXT[w]}>
+      {items.length > 1 && <Pick label="Look at it with" all={[...(items.some(([id]) => id === item) ? [] : [[item, 'A product']]), ...items.map(([id, name, note]) => [id, note ? `${name}, ${note}` : name])]} value={item} onChange={onItem} />}
       {on ? (
         <>
           <p className="st-note">Click a piece to change it. Drag it to another place.</p>
           <Rows d={d} w={w} set={set} sel={sel} choose={choose} onAdd={setZone} />
           {!solo(w) && <button type="button" className="st-b" disabled={!canAddRow(d, w)} onClick={() => { const r = addRow(d, w); set(r.d); choose(r.key, true); }}><Rows3 size={16} />{canAddRow(d, w) ? 'Add a row' : `${OWN[w].rows} rows is the most`}</button>}
           {w === 'hd' && <HeadSet d={d} set={set} />}
-          {w === 'ct' && <CartSet d={d} set={set} />}{w === 'pp' && <PageSet d={d} set={set} />}
+          {w === 'ct' && <CartSet d={d} set={set} />}{w === 'pp' && <><Under {...{ d, set, sel, choose, onMore }} /><h3 className="st-h3">The whole page</h3><PageSet d={d} set={set} /></>}
           <h3 className="st-h3">Start again with</h3>{starts}
           {!solo(w) ? <><h3 className="st-h3">Or a ready one</h3><Pics label={title} kind={key} n={3} all={READY[w]} value="" onChange={(v) => go(readyOne(d, w, v))} /></> : <button type="button" className="st-b" onClick={() => go(readyOne(d, w))}><Eraser size={16} />Back to the ordinary {w === 'ct' ? 'cart' : 'page'}</button>}
-          <p className="st-note">Your pieces go away then. Undo brings them back.</p>
+          <p className="st-note">{w === 'pp' ? 'Your pieces and the sections under the product go away then.' : 'Your pieces go away then.'} Undo brings them back.</p>
         </>
       ) : (
         <>
           {!solo(w) && <Pics label={title} kind={key} n={2} all={READY[w]} value={d[key]} onChange={(v) => go(readyOne(d, w, v))} />}
-          {solo(w) && <p className="st-note">Now every shop has the ordinary {w === 'ct' ? 'cart' : 'product page'}, in the theme’s colours and letters.</p>}
-          <button type="button" className="st-b" data-k="main" data-wide="" onClick={() => go(takeApart(d, w))}><Wrench size={16} />{w === 'ct' ? 'Build your own cart' : w === 'pp' ? 'Build your own page' : 'Take this one apart'}</button>
-          <p className="st-note">{w === 'ct' ? 'Then you choose what stands in it, and where it opens.' : w === 'pp' ? 'Then you choose what stands beside the photos, what under them, and how each thing looks.' : 'Then every piece of it can be moved, changed, taken away, and new ones added.'}</p>
+          {solo(w) && <p className="st-note">Click anything {w === 'ct' ? 'in the cart: the top, a product, the bill' : 'on the page: the photo, the name, the price, the button'}. Its settings open at the right.</p>}
+          <button type="button" className="st-b" data-k="main" data-wide="" onClick={() => go(takeApart(d, w))}><Wrench size={16} />{w === 'ct' ? 'Change this cart' : w === 'pp' ? 'Change this page' : 'Take this one apart'}</button>
+          <p className="st-note">{w === 'ct' ? 'Shows every piece of it in a list, and where it opens.' : w === 'pp' ? 'Shows every piece of it in a list, to move, to change and to add to.' : 'Then every piece of it can be moved, changed, taken away, and new ones added.'}</p>
           <h3 className="st-h3">Or start with</h3>{starts}
         </>
       )}
@@ -115,6 +135,8 @@ function PageSet({ d, set }) {
       {pp.lay !== 'one' && <Range label="How wide the side with photos is" min={35} max={65} value={pp.w ?? 52} show={(v) => `${v}%`} onChange={(v) => put({ w: v }, 'w')} />}
       <Range label="Space between the pieces" min={8} max={60} value={pp.g ?? 18} onChange={(v) => put({ g: v }, 'g')} />
       <Field label="Price and button at the foot of the screen"><Seg label="Price and button at the foot of the screen" all={[['', 'On a phone'], ['all', 'Always'], ['no', 'Never']]} value={pp.bar || ''} onChange={(v) => put({ bar: v })} /></Field>
+      <Field label="The line at the top"><Seg label="The line at the top" all={[['', 'Shop’s name'], ['item', 'Product’s name'], ['none', 'Only buttons']]} value={pp.tb || ''} onChange={(v) => put({ tb: v })} /></Field>
+      {pp.lay !== 'one' && <Toggle label="The photos stay while the words move" hint="On a computer" on={!pp.move} onChange={(v) => put({ move: !v })} />}
       <Toggle label="Use the whole width of a wide screen" on={Boolean(pp.wide)} onChange={(v) => put({ wide: v })} />
     </>
   );

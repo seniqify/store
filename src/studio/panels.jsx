@@ -1,7 +1,7 @@
 // The left side of the editor: one panel for each thing in the rail. `d` is the
 // design, `set(next, key)` changes it; changes with the same key are one step of undo.
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, Check, GripVertical, Plus, RotateCcw, Save, Shuffle, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, GripVertical, Package, Plus, RotateCcw, Save, ShoppingCart, Shuffle, Trash2, TriangleAlert } from 'lucide-react';
 import { ADD, ago, BUTTON_NAMES, CARD_NAMES, checks, CHIP_NAMES, COLOURS, HEAD_FONTS, headFont, HEADING_NAMES, canAdd, isPage, mayHave, move, order, PAIRS, PALETTES, partName, remove, surprise, takes, TEXT_FONTS, withColours, withFonts } from './studioLogic.mjs';
 import { areaOf } from './pieces.mjs';
 import { daysText } from './build.mjs';
@@ -15,7 +15,7 @@ export const Side = ({ at, title, text, children, idle }) => <section className=
 const Panel = (p) => <Side at="panel" {...p} />;
 
 /* ── the order of the page ─────────────────────────────────────────────── */
-export function PagePanel({ d, set, sel, choose, here, shop }) {
+export function PagePanel({ d, set, sel, choose, here, shop, onOpen }) {
   const rows = order(d);
   const go = (key, to) => { const r = move(d, key, to); set(r.d); choose(r.key); };
   const at = (key) => rows.findIndex((r) => r.key === key);
@@ -41,23 +41,26 @@ export function PagePanel({ d, set, sel, choose, here, shop }) {
       </div>
       {d.wid && !rows.length && <p className="st-note">Nothing in it yet. Press Add, at the left.</p>}
       <p className="st-note">{isPage(d) ? 'Sections above the list come before it, the others after it. What the ready page shows by itself can be switched off at the right, when nothing is chosen.' : 'A section with nothing to show stays hidden on a shop until it has something.'}</p>
+      {onOpen && <div className="st-f" role="group" aria-label="What opens from it"><h3 className="st-h3">What opens from it</h3><div className="st-two"><button type="button" className="st-b" onClick={() => onOpen('product')}><Package size={16} />Product page</button><button type="button" className="st-b" onClick={() => onOpen('cart')}><ShoppingCart size={16} />Cart</button></div></div>}
     </Panel>
   );
 }
 
-export function AddPanel({ d, onAdd }) {
-  const [which, setWhich] = useState(''); const full = !canAdd(d, 'cols'); const all = which === 'cols' ? COL_STARTS : FREE_STARTS;
+/** What can be added: to the page, or (`to`) under a product. */
+export function AddPanel({ d, onAdd, to = '', onBack }) {
+  const [which, setWhich] = useState(''); const full = !canAdd(d, 'cols', to); const all = which === 'cols' ? COL_STARTS : FREE_STARTS;
   const own = (
     <div className="st-f" role="group" aria-label="Build it yourself"><h3 className="st-h3">Build it yourself</h3>
       <div className="st-grid" data-n="2">{[['cols', 'Rows and columns'], ['free', 'Free canvas']].map(([t, name]) => <button key={t} type="button" disabled={full} aria-expanded={which === t} aria-pressed={which === t} onClick={() => setWhich(which === t ? '' : t)}><Wire k={t} />{name}</button>)}</div>
       {which && <div className="st-starts" role="group" aria-label="Start with">{all.map(([id, name, o]) => <button key={id} type="button" onClick={() => onAdd(which, sectionFrom(which, id))}><StartWire of={o} />{name}</button>)}</div>}</div>
   );
   return (
-    <Panel title="Add" text="It comes after the part you chose.">
+    <Panel title="Add" text={to ? 'It comes under the product, the same for every product.' : 'It comes after the part you chose.'}>
+      {onBack && <button type="button" className="st-b" data-k="small" style={{ justifySelf: 'start', alignSelf: 'start' }} onClick={onBack}><ArrowLeft size={15} />The product page</button>}
       {own}
-      {ADD.map(([group, all]) => [group, all.filter(([t]) => mayHave(d, t) && !['cols', 'free'].includes(t))]).filter(([, list]) => list.length).map(([group, list]) => (
+      {ADD.map(([group, all]) => [group, all.filter(([t]) => mayHave(d, t, to) && !['cols', 'free'].includes(t))]).filter(([, list]) => list.length).map(([group, list]) => (
         <div key={group} className="st-f" role="group" aria-label={group}><h3 className="st-h3">{group}</h3>
-          <div className="st-grid" data-n="2">{list.map(([t, name, what]) => { const may = canAdd(d, t); return <button key={t} type="button" disabled={!may} title={what} onClick={() => onAdd(t)}><Wire k={t} />{name}{!may && <small style={{ color: 'var(--mu)', fontWeight: 500 }}>On the page</small>}</button>; })}</div></div>
+          <div className="st-grid" data-n="2">{list.map(([t, name, what]) => { const may = canAdd(d, t, to); return <button key={t} type="button" disabled={!may} title={what} onClick={() => onAdd(t)}><Wire k={t} />{name}{!may && <small style={{ color: 'var(--mu)', fontWeight: 500 }}>On the page</small>}</button>; })}</div></div>
       ))}
     </Panel>
   );
@@ -119,7 +122,7 @@ export function ShapePanel({ d, set }) {
   );
 }
 
-export function CardPanel({ d, set }) {
+export function CardPanel({ d, set, onOpen }) {
   return (
     <Panel title="Products" text="How each product looks, everywhere on the page.">
       <Field label="Card"><Pics label="Card" kind="card" all={CARD_NAMES} value={d.card} onChange={(v) => set({ ...d, card: v })} /></Field>
@@ -130,6 +133,7 @@ export function CardPanel({ d, set }) {
       <Field label="In one row on a computer"><Seg label="In one row on a computer" all={[[3, '3'], [4, '4'], [5, '5']]} value={d.cols} onChange={(v) => set({ ...d, cols: v })} /></Field>
       <Field label="Space between them"><Seg label="Space between them" all={[['close', 'Little'], ['', 'Normal'], ['airy', 'A lot']]} value={d.gap} onChange={(v) => set({ ...d, gap: v })} /></Field>
       <Toggle label="Show the unit" hint="1 kg, 500 ml, 1 pair" on={d.unit} onChange={(v) => set({ ...d, unit: v })} />
+      <p className="st-note">A tap on a product opens its own page.</p><button type="button" className="st-b" onClick={onOpen}><Package size={16} />Change the product page</button>
     </Panel>
   );
 }

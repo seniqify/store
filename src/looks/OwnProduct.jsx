@@ -14,10 +14,12 @@ import { colours, gear, Here, reaches, spot } from './kit.js';
 import { photoOf, shopFacts } from './looks.mjs';
 import { Hole, Zone } from './Pieces.jsx';
 import { Icon, Rail } from './Sec.jsx';
+import { Sections } from './LookParts.jsx';
 
 /**
  * The page of one product as the team designed it in PocketLink Studio (design.mjs,
- * `pp`): photos on one side, the words on the other, and what goes under both. The
+ * `pp`): photos on one side, the words on the other, and what goes under both; then
+ * sections of its own (`un`), the same for every product. The
  * sizes, the prices, the stock and the cart are those of the ordinary page
  * (components/product/useProduct.js); only where things stand is new.
  */
@@ -28,7 +30,7 @@ function Photos({ x, g }) {
   const { d, product, apps, page } = g; const { gallery, galleryRef: strip, onGalleryScroll, imgIdx, off, outOfStock } = d; const kind = x.k || ''; const list = kind === 'one' ? gallery.slice(0, 1) : gallery; const many = list.length > 1;
   const to = (i) => { const el = strip.current; if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' }); };
   return (
-    <div className="lkd-pics" data-k={kind || undefined} data-n={list.length}>
+    <div className="lkd-pics" data-k={kind || undefined} data-n={list.length} data-sh={x.sh === 'whole' ? x.sh : undefined} style={x.sh ? { '--lk-ratio': x.sh === 'whole' ? '1' : x.sh } : undefined}>
       <div className="lkd-big">
         {list.length ? <div ref={strip} onScroll={onGalleryScroll} className="lkd-sl">{list.map((src, i) => <img key={src} src={src} alt={`${page.title}, photo ${i + 1}`} />)}</div> : <span className="lk-nopic">{page.title.charAt(0)}</span>}
         {off > 0 && <em className="lkd-off">{off}% off</em>}{apps?.set.saved && <apps.parts.Heart product={product} big />}{outOfStock && <span className="lkd-gone">Sold out</span>}
@@ -58,8 +60,8 @@ function Options({ x, g: { d, product } }) {
 function Buy({ x, g, low = false }) {
   const { d, onViewCart } = g; const say = d.outOfStock ? 'Sold out' : d.added ? <><Check size={18} />In your cart</> : x.t || 'Add to cart'; const now = () => { d.handleAdd(); setTimeout(() => onViewCart?.(), 80); };
   return (
-    <div className="lkd-buy" data-k={x.k}><button type="button" className={x.k === 'two' ? 'lk-btn lk-line' : 'lk-btn'} onClick={d.handleAdd} disabled={d.outOfStock}>{say}{x.k === 'price' && !low && !d.outOfStock && !d.added && <b>{formatINR(d.price)}</b>}</button>
-      {x.k === 'two' && !d.outOfStock && <button type="button" className="lk-btn" onClick={now}>Buy now</button>}</div>
+    <div className="lkd-buy" data-k={x.k} data-f={x.f}><button type="button" className={x.k === 'two' ? 'lk-btn lk-line' : 'lk-btn'} onClick={d.handleAdd} disabled={d.outOfStock}>{say}{x.k === 'price' && !low && !d.outOfStock && !d.added && <b>{formatINR(d.price)}</b>}</button>
+      {x.k === 'two' && !d.outOfStock && <button type="button" className="lk-btn" onClick={now}>{x.t2 || 'Buy now'}</button>}</div>
   );
 }
 function Said({ x, g: { d } }) {
@@ -100,18 +102,19 @@ const sides = (w = 52, flip) => { const a = `minmax(0, ${w}fr)`, b = `minmax(0, 
 export function OwnProduct({ product, shown = null, onClose, onAddToCart, onViewCart, rating, itemCount = 0, config, look, s }) {
   const { pp } = look; const row = pp.rows[0]; const [left, right, under] = row.z; const apps = useShopApps(); useScrollLock(!inStudio);
   const d = useProduct({ product, config, onAddToCart }); const page = { title: shown?.name || product.name, about: shown?.about || product.description };
-  const buy = row.z.flat().find((x) => x.p === 'buy'); const scene = { ...s, category: (id) => { onClose(); setTimeout(() => s.category(id), 80); }, toProducts: () => { onClose(); setTimeout(() => s.toProducts(), 80); } };
+  const buy = row.z.flat().find((x) => x.p === 'buy'); const scene = { ...s, now: product.id, mostLoved: (s.mostLoved || []).filter((p) => p.id !== product.id), facts: shopFacts(config, { payOnline: onlineOnly(config.payments) }), category: (id) => { onClose(); setTimeout(() => s.category(id), 80); }, toProducts: () => { onClose(); setTimeout(() => s.toProducts(), 80); } };
   const g = { ...gear({ config, look }, 'p'), product, page, d, s: scene, apps, rating, onViewCart, draw: ON_PAGE };
   return (
     <Here.Provider value={scene}>
-      <div className="lks lkd" role="dialog" aria-label={page.title} data-tone={row.col ? 'own' : row.tone} data-bar={pp.bar} data-st={spot('product')} style={row.col ? colours(row.col, look) : undefined}>
-        <div className="lkd-top"><button type="button" className="lkh-ib" onClick={onClose} aria-label="Back"><ArrowLeft size={22} /></button><b>{config.businessName}</b>
+      <div className="lks lkd" role="dialog" aria-label={page.title} data-tone={row.col ? 'own' : row.tone} data-bar={pp.bar} data-st={spot('product')} data-item={spot(product.id)} style={row.col ? colours(row.col, look) : undefined}>
+        <div className="lkd-top"><button type="button" className="lkh-ib" onClick={onClose} aria-label="Back"><ArrowLeft size={22} /></button><b>{pp.tb === 'item' ? page.title : pp.tb ? null : config.businessName}</b>
           <button type="button" className="lkh-ib" onClick={d.handleShare} aria-label={d.shared ? 'Link copied' : 'Share this product'}>{d.shared ? <Check size={20} /> : <Share2 size={20} />}</button>
           <button type="button" className="lkh-ib" onClick={onViewCart} aria-label={itemCount ? `Open cart, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : 'Open cart'}><ShoppingBag size={21} />{itemCount > 0 && <em>{itemCount > 99 ? '99+' : itemCount}</em>}</button></div>
         <div className="lkd-scroll">
-          <div className="lkd-in" data-lay={pp.lay} data-wide={pp.wide || undefined} style={{ '--cols': sides(pp.w, pp.lay === 'flip'), ...(pp.g !== undefined ? { '--g': `${pp.g}px` } : {}) }}>
+          <div className="lkd-in" data-lay={pp.lay} data-wide={pp.wide || undefined} data-move={pp.move || undefined} style={{ '--cols': sides(pp.w, pp.lay === 'flip'), ...(pp.g !== undefined ? { '--g': `${pp.g}px` } : {}) }}>
             <div className="lkd-two"><Zone list={left} g={g} at="pp:0:0" data-side="l" /><Zone list={right} g={g} at="pp:0:1" data-side="r" /></div>{under.length > 0 && <Zone list={under} g={g} at="pp:0:2" data-side="u" />}
           </div>
+          {look.un?.length > 0 && <div className="lkd-more"><Sections given={look.un} s={scene} where="un" /></div>}
         </div>
         {pp.bar !== 'no' && <div className="lkd-bar"><span><b>{formatINR(d.price)}</b>{d.mrp > d.price && <s>{formatINR(d.mrp)}</s>}</span><Buy x={{ ...buy, k: '' }} g={g} low /></div>}
       </div>

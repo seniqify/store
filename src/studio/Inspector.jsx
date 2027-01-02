@@ -1,8 +1,8 @@
 // The right side of the editor: the settings of the part that was clicked.
-import { ArrowDown, ArrowUp, Copy, Trash2, WandSparkles } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Package, Trash2, WandSparkles, Wrench } from 'lucide-react';
 import { underHeader } from '../looks/looks.mjs';
-import { ANN_NAMES, ASKED, boxPut, copyPart, countOf, DECO_NAMES, EDGE_NAMES, HERO_NAMES, heroTakes, isFirst, isPage, KINDS, move, opens, OPENS, order, PAGE_PARTS, PLAIN, kindOf, partAt, partName, remove, sectionName, setPart, SHAPE_NAMES, SPOT_NAMES, takes, TONE_NAMES, usualCount } from './studioLogic.mjs';
-import { areaOf, areaOn } from './pieces.mjs';
+import { ANN_NAMES, ASKED, boxPut, copyPart, countOf, DECO_NAMES, EDGE_NAMES, HERO_NAMES, heroTakes, isFirst, isPage, KINDS, move, opens, OPENS, order, PAGE_PARTS, PLAIN, kindOf, partAt, partName, remove, sectionName, setPart, SHAPE_NAMES, SPOT_NAMES, takes, TONE_NAMES, under, usualCount } from './studioLogic.mjs';
+import { areaOf, areaOn, AREAS, takeApart } from './pieces.mjs';
 import { Field, Pics, Range, Seg, Toggle, Words } from './bits.jsx';
 import { BehindFold, DaysFold, Fold, GoTo, IconField, OnField, PhotoField, SpaceFold, StepsField, ToneField, VideosField } from './fields.jsx';
 import { arrange, whatIs } from './build.mjs';
@@ -45,12 +45,12 @@ function Hero({ d, set }) {
 }
 const box1 = (b) => { if (!b) return undefined; const { col, ...rest } = b; return col && !Object.keys(rest).length ? undefined : rest; };
 
-function Section({ d, set, sel, choose, o, name }) {
-  const put = (patch, key) => set(setPart(d, sel, patch), key && `${sel}-${key}`); const box = boxPut(o.b, (b, key) => put({ b }, key)); const n = countOf(o.t); const rows = order(d); const i = rows.findIndex((r) => r.key === sel); const go = (to) => { const r = move(d, sel, to); set(r.d); choose(r.key, true); };
+function Section({ d, set, sel, choose, o, name, onOpen }) {
+  const put = (patch, key) => set(setPart(d, sel, patch), key && `${sel}-${key}`); const box = boxPut(o.b, (b, key) => put({ b }, key)); const n = countOf(o.t); const rows = order(d, sel); const i = rows.findIndex((r) => r.key === sel); const go = (to) => { const r = move(d, sel, to); set(r.d); choose(r.key, true); };
   const bare = !takes(o.t, 'edge'); const copy = copyPart(d, sel); const kind = KINDS[o.t]; const long = o.t === 'say' || o.t === 'text' || o.t === 'photo'; const bg = Boolean(o.b?.bg);
   return (
-    <Insp title={name}>
-      {!isPage(d) && !d.wid && OPENS.includes(o.t) && <div className="st-fold" style={{ paddingBlock: 12 }}><Toggle label="It opens the page" hint="In place of the ready top" on={isFirst(d, sel)} onChange={(v) => { const r = opens(d, sel, v); set(r.d); choose(r.key, true); }} /></div>}
+    <Insp title={name} text={under(sel) ? 'Under every product.' : undefined}>
+      {!isPage(d) && !d.wid && !under(sel) && OPENS.includes(o.t) && <div className="st-fold" style={{ paddingBlock: 12 }}><Toggle label="It opens the page" hint="In place of the ready top" on={isFirst(d, sel)} onChange={(v) => { const r = opens(d, sel, v); set(r.d); choose(r.key, true); }} /></div>}
       <Fold title={o.t === 'free' ? 'Its size' : 'What it shows'}>
         {o.t === 'free' && <><Range label="How high on a computer" min={60} max={2000} step={10} value={o.h} onChange={(v) => put({ h: v }, 'h')} /><Range label="How high on a phone" min={60} max={2000} step={10} value={o.ph} onChange={(v) => put({ ph: v }, 'ph')} /><Toggle label="Things may hang over the edge" hint="Over the part above or below" on={Boolean(o.over)} onChange={(v) => put({ over: v })} /><button type="button" className="st-b" disabled={!o.th.length} onClick={() => set(arrange(d, sel))}><WandSparkles size={16} />Arrange the phone for me</button></>}{BUILT[o.t] && <p className="st-note">{BUILT[o.t]}</p>}
         {kind && <Field label={kind[0]}><Seg label={kind[0]} all={kind[1]} value={o.k || ''} onChange={(v) => put({ k: v })} /></Field>}
@@ -80,8 +80,9 @@ function Section({ d, set, sel, choose, o, name }) {
         <OnField value={o.b?.on} onChange={(v) => box({ on: v })} />
         <div className="st-row"><button type="button" className="st-b" aria-label={`Move ${sectionName(o.t)} up`} disabled={i === 0} onClick={() => go(i - 1)}><ArrowUp size={16} />Up</button><button type="button" className="st-b" aria-label={`Move ${sectionName(o.t)} down`} disabled={i === rows.length - 1} onClick={() => go(i + 1)}><ArrowDown size={16} />Down</button></div>
         {copy.d !== d && <button type="button" className="st-b" onClick={() => { set(copy.d); choose(copy.key, true); }}><Copy size={16} />Make a copy of it</button>}
-        <button type="button" className="st-b" data-k="bad" onClick={() => { set(remove(d, sel)); choose(''); }}><Trash2 size={16} />Take away</button>
+        <button type="button" className="st-b" data-k="bad" onClick={() => { set(remove(d, sel)); choose(under(sel) ? 'product' : ''); }}><Trash2 size={16} />Take away</button>
       </Fold>
+      <ToPage onOpen={onOpen} />
     </Insp>
   );
 }
@@ -92,11 +93,15 @@ function OffParts({ d, set }) {
   return <div className="st-f" role="group" aria-label="Parts of the ready page"><h3 className="st-h3">Parts of the ready page</h3>{PAGE_PARTS[kindOf(d)].map(([k, name]) => <Toggle key={k} label={name} on={!off.includes(k)} onChange={(v) => turn(k, v)} />)}<p className="st-note">Switch one off when a section of yours says the same. A shop that has nothing for a part does not show it anyway.</p></div>;
 }
 
-export default function Inspector({ d, set, sel, choose, onAdd }) {
+/** Sections that show products: a tap on one opens its page. */
+const SELLS = ['loved', 'rail', 'deals', 'rows', 'star', 'saving', 'wall', 'pages', 'strip', 'top5', 'tabs', 'seen', 'products'];
+const ToPage = ({ onOpen }) => onOpen && <div className="st-fold" style={{ paddingBlock: 14, display: 'grid', gap: 8 }}><button type="button" className="st-b" onClick={() => onOpen('product')}><Package size={16} />Change the product page</button><p className="st-note">It opens when a customer taps one of these products.</p></div>;
+
+export default function Inspector({ d, set, sel, choose, onAdd, onOpen }) {
   const built = whatIs(d, sel); if (built && built !== 'section') return <BlockSide d={d} set={set} sel={sel} choose={choose} />;
   if (isPage(d) && !partAt(d, sel)) return <Insp title="This page" idle text="A ready page for services or rooms, with your sections before and after its list."><Checks d={d} set={set} onAdd={onAdd} /><OffParts d={d} set={set} /></Insp>;
   const o = partAt(d, sel); const name = partName(d, sel); const w = areaOf(sel);
-  if (w && name && areaOn(d, w)) return <PieceSide d={d} set={set} sel={sel} choose={choose} />;
+  if (w && name && !o && areaOn(d, w)) return <PieceSide d={d} set={set} sel={sel} choose={choose} />;
   if (w === 'hd') {
     return (
       <Insp title="Header" text="A ready one. It stays at the top while the page moves.">
@@ -106,18 +111,17 @@ export default function Inspector({ d, set, sel, choose, onAdd }) {
     );
   }
   if (w === 'ft') return <Insp title="Footer" text="A ready one. Address, hours and links of the shop."><Field label="Colour"><Seg label="Colour" all={[['', d.footer === 'bigname' ? 'Dark' : 'The page'], ...TONE_NAMES.slice(1).filter(([v]) => v !== 'dark' || d.footer !== 'bigname')]} value={d.foot} onChange={(v) => set({ ...d, foot: v })} /></Field></Insp>;
-  if (w === 'pp') return <Insp title="Product page" text="The ordinary one, in the theme’s colours, letters and corners."><p className="st-note">Build your own at the left.</p></Insp>;
-  if (w === 'ct') return <Insp title="Cart" text="The ordinary cart, in the theme’s colours, letters and corners."><p className="st-note">Build your own at the left.</p></Insp>;
+  if (!o && (w === 'pp' || w === 'ct')) return <Insp title={w === 'pp' ? 'Product page' : 'Cart'} text={w === 'pp' ? 'Click anything on the page: the photo, the name, the price, the button.' : 'Click anything in the cart: the top, a product, the bill.'}><button type="button" className="st-b" data-k="main" data-wide="" onClick={() => { set(takeApart(d, w)); choose(AREAS[w].key); }}><Wrench size={16} />{w === 'pp' ? 'Change this page' : 'Change this cart'}</button><p className="st-note">It becomes the theme’s own then. Undo brings the ordinary one back.</p></Insp>;
   if (sel === 'hero') return <Hero d={d} set={set} />;
   if (sel === 'products') {
     const box = boxPut(d.lb, (b, key) => { const { lb, ...rest } = d; set(b ? { ...rest, lb: b } : lb ? rest : d, key && `products-${key}`); });
     return (
       <Insp title="All products" text="The whole list, with the categories over it. How each product looks is under Products, at the left.">
         <Fold title="What it shows"><Words label="Heading" value={d.list} max={40} placeholder="All products" onChange={(v) => set({ ...d, list: v }, 'list')} /><ToneField tones={[['', 'The page']]} tone="" col={d.lb?.col} first={(d.c || PLAIN).sf} onTone={() => box({ col: undefined })} onCol={(v) => box({ col: v }, 'col')} /></Fold>
-        <SpaceFold b={d.lb} put={box} tall={false} /><BehindFold b={d.lb} put={box} />
+        <SpaceFold b={d.lb} put={box} tall={false} /><BehindFold b={d.lb} put={box} /><ToPage onOpen={onOpen} />
       </Insp>
     );
   }
-  if (o) return <Section key={`${sel}${o.t}`} d={d} set={set} sel={sel} choose={choose} o={o} name={name} />;
+  if (o) return <Section key={`${sel}${o.t}`} d={d} set={set} sel={sel} choose={choose} o={o} name={name} onOpen={SELLS.includes(o.t) && !under(sel) ? onOpen : undefined} />;
   return <Insp title="Click anything on the page" text="Its settings open here." idle><Checks d={d} set={set} onAdd={onAdd} /></Insp>;
 }

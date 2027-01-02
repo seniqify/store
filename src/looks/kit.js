@@ -16,6 +16,8 @@ export const ICON = { truck: Truck, cash: Banknote, card: CreditCard, chat: Mess
 // its settings. On a shop's page this is empty and writes nothing.
 export const Mark = createContext(undefined);
 export const spot = (k) => (inStudio ? k : undefined);
+/** A button that opens a product; Studio reads which one it is. */
+export const opening = (s, p) => ({ onClick: () => s.open(p.id), 'data-item': spot(p.id) });
 /** What the parts below need of the shop: { config, look, products, category, toProducts, waLink }. */
 export const Here = createContext(null);
 

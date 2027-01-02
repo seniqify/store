@@ -2,6 +2,7 @@ import FoodMark from './FoodMark';
 import { useState } from 'react';
 import { Plus, Minus, Check, Flame, TrendingUp } from 'lucide-react';
 import { formatINR, discountPercent } from '../../utils/currency';
+import { inStudio } from '../../utils/tryOn.js';
 import { variantExtrasOf, resolveSelection } from '../../utils/variants';
 import { isSoldOut, lowStockText, openOption, optionSoldOut, unitsLeft } from '../../utils/stockCount';
 import QtyField from '../cart/QtyField';
@@ -77,7 +78,7 @@ export default function ProductCard({
       inCart
         ? 'ring-2 ring-brand shadow-lg shadow-brand/10'
         : 'border border-gray-100 shadow-sm hover:shadow-xl hover:-translate-y-1',
-    ].join(' ')}>
+    ].join(' ')} data-item={inStudio ? product.id : undefined}>
 
       {/* ── Image ─────────────────────────────────────────────────── */}
       <div onClick={openDetail}
