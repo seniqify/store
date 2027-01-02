@@ -1,0 +1,7 @@
+/* Sections of a theme on a page that has its own styles: a service, a hotel, or a
+ * shop without a theme that has a widget made in Studio (PageParts.jsx, Widgets.jsx).
+ * guest.css, stay.css and service.css leave everything inside .pg alone. */
+.pg { display: contents; }
+@media (min-width: 900px) { .pg.pg [data-on="ph"] { display: none !important; } } @media (max-width: 899.98px) { .pg.pg [data-on="dk"] { display: none !important; } }
+/* A shop without a theme has a page of its own colour: a plain section lets it through. */
+.pg[data-look="plain"] .lks:not([data-tone], .bk-bar, .bk-popin, .lkd), .bk-onp .pg .lks:not([data-tone]) { background: none; }

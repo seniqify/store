@@ -46,3 +46,9 @@ export async function store(who, sql, args = []) {
   await db.exec(`set role ${who ? 'authenticated' : 'anon'}`);
   try { return (await db.query(sql, args)).rows; } catch (e) { return { ERROR: e.message }; } finally { await db.exec("reset role; select set_config('test.uid', '', false), set_config('request.jwt.claims', '', false)"); }
 }
+
+/** Parts 3 and 4: widgets beside the themes. */
+export async function setUp5() {
+  await setUp4();
+  await db.exec(read('studio-3-forward.sql')); await db.exec(read('studio-3-forward.sql'));
+}

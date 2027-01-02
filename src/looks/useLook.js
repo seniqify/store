@@ -6,10 +6,13 @@ export { tryingOn };
 
 // The parts are files of their own, one for each kind of page, loaded only for a
 // shop that wears a theme.
-const FILES = { product: () => import('./product.js'), service: () => import('./ServiceLook.jsx'), hotel: () => import('./hotel.js') };
+const FILES = { product: () => import('./product.js'), service: () => import('./ServiceLook.jsx'), hotel: () => import('./hotel.js'), page: () => import('./PageParts.jsx') };
 const parts = {};
-export const lookFile = (look) => look.fits[0];
-export const loadParts = (file) => (parts[file] ? Promise.resolve(parts[file]) : FILES[file]().then((m) => { parts[file] = m; return m; }));
+/** Has the team added sections, popups or banners to a page for services or rooms? */
+const added = (look) => look.made && look.fits[0] !== 'product' && Boolean(look.top?.length || look.after?.length || look.po || look.ba);
+export const lookFile = (look) => (added(look) ? `${look.fits[0]}+page` : look.fits[0]);
+const load = (file) => (file.includes('+') ? Promise.all(file.split('+').map((f) => FILES[f]())).then((all) => Object.assign({}, ...all)) : FILES[file]());
+export const loadParts = (file) => (parts[file] ? Promise.resolve(parts[file]) : load(file).then((m) => { parts[file] = m; return m; }));
 if (typeof window !== 'undefined') {
   const first = lookOf(window.__PL_CONFIG__?.config, TRY);
   if (first) loadParts(lookFile(first)).catch(() => {});

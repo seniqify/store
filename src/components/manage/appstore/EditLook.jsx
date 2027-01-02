@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Check, ChevronDown, Loader2, Play } from 'lucide-react';
 import { heroWords, lookOf, photoChoices } from '../../../looks/looks.mjs';
 import { asks, keepOwn, ownPart } from '../../../looks/ownParts.mjs';
-import AppForm from './AppForm';
+import { asked } from '../../../looks/design.mjs';
+import AppForm, { Part } from './AppForm';
+import Asked from './Asked';
 import ThemePreview from './ThemePreview';
 import { box, card, chosen, lineBtn, mainBtn } from './kit';
 
@@ -34,19 +36,21 @@ export default function EditLook({ config, look, def, slug, wide, btn, themeColo
   const was = JSON.stringify([look.title || '', look.photo || '', look.color === 'shop' ? 'shop' : '', keepOwn(look.own)]);
   const changed = JSON.stringify([title.trim(), photo, color, mine]) !== was;
   const photos = photoChoices(config).slice(0, 24); const rooms = def.fits.includes('hotel');
+  // Made in Studio to open with a section of its own: there is no ready top with a line and a photo.
+  const top = def.hero?.t !== 'none';
   const usual = heroWords(config, { ...shown, title: '' }).title;
   const pick = (on) => chosen(on, themeColor);
 
   return (
     <div className="grid lg:grid-cols-[1fr_340px] gap-5 items-start">
       <div className="space-y-4">
-        <section className={`${card} p-4 sm:p-5`}>
+        {top && <section className={`${card} p-4 sm:p-5`}>
           <label htmlFor="look-title" className="block text-[15px] font-bold text-gray-900">The big line at the top</label>
           <input id="look-title" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder={usual}
             className={`${box} mt-2.5`} />
           <p className="mt-2 text-[13px] text-gray-500">Short is best. Leave it empty to show your {rooms ? 'name' : 'tagline'}.</p>
-        </section>
-        {photos.length > 0 && (
+        </section>}
+        {top && photos.length > 0 && (
           <section className={`${card} p-4 sm:p-5`}>
             <h3 className="text-[15px] font-bold text-gray-900">The photo at the top</h3>
             <div className="mt-3 grid grid-cols-4 sm:grid-cols-6 gap-2.5">
@@ -72,9 +76,10 @@ export default function EditLook({ config, look, def, slug, wide, btn, themeColo
             </div>
           </section>
         )}
-        {look.d && asks(look.d).length > 0 && (
+        {look.d && asks(look.d).length + asked(look.d).length > 0 && (
           <div className="space-y-2.5">
             <h3 className="text-[16px] font-extrabold text-gray-900 pt-1">Fill in your theme</h3>
+            {asked(look.d).length > 0 && <Part><Asked all={asked(look.d)} own={own.asks || {}} onChange={(asks) => setOwn((all) => ({ ...all, asks }))} slug={slug} config={config} color={themeColor} /></Part>}
             {asks(look.d).map((id) => <OwnPart key={id} id={id} set={own[id]} look={shown} config={config} slug={slug} color={themeColor} onOffers={onOffers} onChange={(v) => setOwn((all) => ({ ...all, [id]: v }))} />)}
           </div>
         )}

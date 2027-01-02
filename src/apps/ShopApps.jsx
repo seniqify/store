@@ -170,8 +170,8 @@ function Dock() {
 
 /** Everything that stands over the page. */
 export function Over() {
-  const { set } = useShopApps();
-  return <>{set.saved || set.scratch ? <Dock /> : null}{set['offer-card'] ? <OfferCard o={set['offer-card']} /> : null}</>;
+  const { set, parts } = useShopApps();
+  return <>{set.saved || set.scratch ? <Dock /> : null}{set['offer-card'] ? <OfferCard o={set['offer-card']} /> : null}{parts.OwnOver ? <parts.OwnOver /> : null}</>;
 }
 
 /* ── the product page: the day it arrives, and which size ───────────────── */
@@ -201,6 +201,6 @@ function Sizes({ tables }) {
   );
 }
 export function OnProduct({ product }) {
-  const { set } = useShopApps(); const tables = sizesFor(set.sizes, product);
-  return <>{tables.length ? <Sizes tables={tables} /> : null}{set.arrival ? <Arrival o={set.arrival} /> : null}</>;
+  const { set, parts } = useShopApps(); const tables = sizesFor(set.sizes, product);
+  return <>{tables.length ? <Sizes tables={tables} /> : null}{set.arrival ? <Arrival o={set.arrival} /> : null}{parts.OwnOnProduct ? <parts.OwnOnProduct /> : null}</>;
 }

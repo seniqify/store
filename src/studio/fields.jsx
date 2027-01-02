@@ -1,15 +1,18 @@
 // The settings that many parts share: a colour, space and size, what lies behind, a
 // photo, where a button goes, a small icon, YouTube links, steps.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ImagePlus, Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { ICONS, isPhoto } from '../looks/design.mjs';
 import { ICON, TEAM_PHOTOS } from '../looks/kit.js';
-import { youtube } from '../apps/apps.mjs';
+import { FESTIVALS, indiaDay, nextFestivals, youtube } from '../apps/apps.mjs';
+import { onColor } from '../looks/looks.mjs';
 import { compressImageFile } from '../utils/imageCompress';
 import { uploadProductImage } from '../utils/imageStorage';
 import { supabase } from '../lib/supabase';
-import { GO_NAMES, PLACE_NAMES, TONE_NAMES, UP_NAMES, WIDTH_NAMES } from './studioLogic.mjs';
+import { GO_NAMES, PLACE_NAMES, PLAIN, TONE_NAMES, UP_NAMES, WIDTH_NAMES } from './studioLogic.mjs';
 import { SCREEN_NAMES } from './pieces.mjs';
+import { daysText } from './build.mjs';
+import { Made } from './made.js';
 import { Colour, Field, Range, Seg, Toggle, Words } from './bits.jsx';
 
 /* ── a group that opens and closes ──────────────────────────────────────── */
@@ -29,7 +32,8 @@ export function Pick({ label, hint, all, value, onChange }) {
   const id = useId();
   return <div className="st-f"><label htmlFor={id}>{label}{hint && <small> {hint}</small>}</label><select id={id} value={value} onChange={(e) => onChange(e.target.value)}>{all.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></div>;
 }
-export const GoTo = ({ value, onChange, label = 'Where it goes', none }) => <Pick label={label} all={none ? [['-', none], ...GO_NAMES] : GO_NAMES} value={value} onChange={onChange} />;
+const PLACES_OF = { service: GO_NAMES.filter(([k]) => !/^(offers|c\d)$/.test(k)).map(([k, n]) => [k, k ? n : 'To the services']), hotel: GO_NAMES.filter(([k]) => !/^(offers|c\d)$/.test(k)).map(([k, n]) => [k, k ? n : 'To the rooms']) };
+export function GoTo({ value, onChange, label = 'Where it goes', none }) { const all = PLACES_OF[useContext(Made).kind] || GO_NAMES; return <Pick label={label} all={none ? [['-', none], ...all] : all} value={value} onChange={onChange} />; }
 
 /** A slider for a size that is normal until somebody moves it. */
 export function Size({ label, value, usual, min = 0, max, step = 4, show, onChange }) {
@@ -48,7 +52,7 @@ const readAll = async () => {
 };
 /** A photo of the shop itself (its cover, a product), or one the team uploaded. none: what "no photo" is called. */
 export function PhotoField({ label, value = '', onChange, none }) {
-  const own = value.startsWith('f:'); const kind = own ? 'own' : /^p/.test(value) ? 'p' : value; const [open, setOpen] = useState(own);
+  const own = value.startsWith('f:'); const kind = own ? 'own' : /^[pc]\d/.test(value) ? value[0] : value; const shop = useContext(Made).kind; const thing = { service: 'A service', hotel: 'A room' }[shop] || 'A product'; const [open, setOpen] = useState(own);
   const [all, setAll] = useState(known || []); const [busy, setBusy] = useState(false); const [bad, setBad] = useState(''); const file = useRef(null); const now = open ? 'own' : kind;
   useEffect(() => { if (!open || known) return undefined; let alive = true; readAll().then((l) => { known = l; if (alive) setAll(l); }, (e) => { if (alive) setBad(e.message); }); return () => { alive = false; }; }, [open]);
   const take = async (e) => {
@@ -59,11 +63,12 @@ export function PhotoField({ label, value = '', onChange, none }) {
       known = [name, ...(known || [])]; setAll(known); onChange(`f:${name}`);
     } catch (err) { setBad(/upload failed|fetch/i.test(err.message) ? 'The photo could not be saved. Try again.' : err.message); } finally { setBusy(false); }
   };
-  const go = (k) => { setOpen(k === 'own'); if (k === 'own') return; onChange(k === 'p' ? 'p1' : k); };
+  const go = (k) => { setOpen(k === 'own'); if (k === 'own') return; onChange(k === 'p' ? 'p1' : k === 'c' ? 'c1' : k); };
   return (
     <div className="st-f" role="group" aria-label={label}><span aria-hidden="true">{label}</span>
-      <Seg label={label} all={[...(none ? [['', none]] : []), ['cover', 'Shop’s cover'], ['p', 'A product'], ['own', 'Our own']]} value={now || (none ? '' : 'cover')} onChange={go} />
-      {now === 'p' && <Range label="Which product with a photo" min={1} max={12} value={Number(value.slice(1)) || 1} onChange={(n) => onChange(`p${n}`)} />}
+      <Seg label={label} all={[...(none ? [['', none]] : []), ['cover', 'Shop’s cover'], ['p', thing], ...(shop === 'product' ? [['c', 'A category']] : []), ['own', 'Our own']]} value={now || (none ? '' : 'cover')} onChange={go} />
+      {now === 'p' && <Range label={`Which ${thing.slice(2)} with a photo`} min={1} max={12} value={Number(value.slice(1)) || 1} onChange={(n) => onChange(`p${n}`)} />}
+      {now === 'c' && <Range label="Which category of the shop" min={1} max={6} value={Number(value.slice(1)) || 1} onChange={(n) => onChange(`c${n}`)} />}
       {now === 'own' && <>
         <div className="st-photos">{all.map((x) => <button key={x} type="button" aria-label={`Photo ${x}`} aria-pressed={value === `f:${x}`} onClick={() => onChange(`f:${x}`)}><img src={addressOf(x)} alt="" loading="lazy" /></button>)}</div>
         <button type="button" className="st-b" disabled={busy} onClick={() => file.current.click()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <ImagePlus size={16} />}{busy ? 'Saving the photo…' : 'Upload a photo'}</button><input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={take} />
@@ -106,6 +111,32 @@ export function BehindFold({ b = {}, put }) {
     </Fold>
   );
 }
+/** A colour of the theme by its name, or one of its own. none: what "nothing chosen" is called. */
+export function PaintField({ label, value = '', none = 'Normal', onChange }) {
+  const { c } = useContext(Made); const inks = c || PLAIN; const own = value.startsWith('#');
+  const all = [['main', 'Main colour', inks.br], ['second', 'Second colour', inks.ac], ['soft', 'Soft parts', inks.sf], ['words', 'Words', inks.ink], ['page', 'The page', inks.bg], ['on', 'What is read on the main colour', onColor(inks.br)], ['white', 'White', '#ffffff'], ['black', 'Black', '#10140f']];
+  return (
+    <div className="st-f" role="group" aria-label={label}><span aria-hidden="true">{label}</span>
+      <div className="st-inks"><button type="button" aria-pressed={!value} onClick={() => onChange('')}>{none}</button>{all.map(([k, name, col]) => <button key={k} type="button" aria-label={name} title={name} aria-pressed={value === k} style={{ background: col }} onClick={() => onChange(k)} />)}<button type="button" aria-pressed={own} onClick={() => onChange(own ? value : '#7a5230')}>Its own</button></div>
+      {own && <Colour name="Its own colour" hint="Stays this one in every shop" value={value} onChange={onChange} />}</div>
+  );
+}
+/** From and until which day something shows. `o`: { from, to, yr }. */
+export function DaysFields({ o = {}, put, word = 'It shows' }) {
+  const id = useId(); const today = indiaDay(); const soon = nextFestivals(today).filter((f) => f[1]); const text = daysText(o); const over = o.to && !o.yr && o.to < today; const wait = o.from && !o.yr && o.from > today;
+  const take = (name) => { const f = FESTIVALS.find((x) => x[0] === name); if (f) put({ from: f[1], to: f[2], yr: undefined }); };
+  return (
+    <>
+      <Pick label="Days of a festival" all={[['', 'Choose one, or write the days'], ...soon.map((f) => [f[0], `${f[0]}, ${daysText({ from: f[1], to: f[2] })}`])]} value={soon.find((f) => f[1] === o.from && f[2] === o.to)?.[0] || ''} onChange={take} />
+      <div className="st-two"><div className="st-f"><label htmlFor={`${id}a`}>First day</label><input id={`${id}a`} type="date" value={o.from || ''} onChange={(e) => put({ from: e.target.value, ...(o.to && e.target.value > o.to ? { to: undefined } : {}) })} /></div>
+        <div className="st-f"><label htmlFor={`${id}b`}>Last day</label><input id={`${id}b`} type="date" min={o.from} value={o.to || ''} onChange={(e) => put({ to: e.target.value })} /></div></div>
+      {o.from && o.to && <Toggle label="Every year again" hint="On the same dates. Most festivals move" on={Boolean(o.yr)} onChange={(v) => put({ yr: v || undefined })} />}
+      <p className="st-note">{!text ? `${word} always.` : over ? `These days are over, so it does not show any more.` : `${word} ${text}${wait ? ', so not yet' : ''}. Before and after that nobody sees it.`}</p>
+      {text && <button type="button" className="st-b" data-k="small" style={{ justifySelf: 'start' }} onClick={() => put({ from: undefined, to: undefined, yr: undefined })}>Show it always</button>}
+    </>
+  );
+}
+export const DaysFold = (p) => <Fold title="On which days"><DaysFields {...p} /></Fold>;
 export const OnField = ({ value = '', onChange }) => <Field label="Seen on"><Seg label="Seen on" all={SCREEN_NAMES} value={value} onChange={onChange} /></Field>;
 
 /* ── small things ───────────────────────────────────────────────────────── */

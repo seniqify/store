@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, ExternalLink, ImageOff, Loader2, Lock, Pencil, Play, Undo2 } from 'lucide-react';
 import { fetchAppStore, settleAppStore, buyItem, wearLook, setApp, testOut } from '../../utils/appStore';
 import { forShop, lookOf, LOOKS, storeLooks } from '../../looks/looks.mjs';
-import { APPS, appsFor, cleanApp, readyApp } from '../../apps/apps.mjs';
-import { startOf, stateOf, tryOf, tryPath } from '../../apps/start.mjs';
+import { APPS, appsFor, cleanApp } from '../../apps/apps.mjs';
+import { helpOf, keepMade, madeApp, madeFits } from '../../apps/made.mjs';
 import { pinColors } from '../../utils/pinGate';
 import AppPage, { StateText } from './appstore/AppPage';
 import AppPicture, { AppSign } from './appstore/AppPicture';
 import EditLook from './appstore/EditLook';
+import MadePicture, { MadeSign } from './appstore/MadePicture';
 import Sheet from './appstore/Sheet';
 import ThemePreview from './appstore/ThemePreview';
 import TryOn from './appstore/TryOn';
@@ -72,7 +73,10 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   // The ready ones, and those the PocketLink team made in Studio: their design comes with the item.
   const studio = useMemo(() => storeLooks(store?.items), [store]);
   const all = useMemo(() => ({ ...LOOKS, ...Object.fromEntries(studio.map((k) => [k.id, k])) }), [studio]);
-  const nameOf = (id) => all[id]?.name || APPS[id]?.name || id;
+  // Widgets made in Studio stand beside the ready ones.
+  const made = useMemo(() => Object.fromEntries((store?.items || []).map(madeApp).filter(Boolean).map((a) => [a.id, a])), [store]);
+  const appOf = (id) => APPS[id] || made[id]; const help = (id) => helpOf(appOf(id)); const stateFor = (id) => help(id).state(savedOf(id), config);
+  const nameOf = (id) => all[id]?.name || appOf(id)?.name || id;
   const designed = (look) => { const k = look && sold.get(look.id)?.theme; return k ? { ...look, d: k.d, name: k.name } : look; };
   const themes = useMemo(() => forShop(config, studio).filter((t) => sold.has(t.id)), [config, studio, sold]);
   const forSale = themes.filter(onSale);
@@ -101,7 +105,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   const undo = (before) => wear(undoable(before), () => { setSheet(null); setNotice({ tone: 'ok', text: 'Your page looks as it did before.' }); });
 
   /* ── widgets and connectors ── */
-  const widgets = useMemo(() => appsFor(config, 'widget').filter((a) => sold.has(a.id)), [config, sold]);
+  const widgets = useMemo(() => [...appsFor(config, 'widget').filter((a) => sold.has(a.id)), ...Object.values(made).filter((a) => madeFits(a, config))], [config, sold, made]);
   const connectors = useMemo(() => appsFor(config, 'connector').filter((a) => sold.has(a.id)), [config, sold]);
   const myApps = [...widgets, ...connectors].filter((a) => has(a.id));
   const savedOf = (id) => store.apps[id];
@@ -110,21 +114,21 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
     if (drafts[id]) return drafts[id];
     const s = Object.fromEntries(Object.entries(savedOf(id) || {}).filter(([k]) => k !== 'on'));
     if (store.out[id]) return { ...s, url: store.out[id].url };
-    return Object.keys(s).length ? s : startOf(id, config);
+    return Object.keys(s).length ? s : help(id).start(config);
   };
   const setDraft = (id, d) => setDrafts((all) => ({ ...all, [id]: d }));
-  const tryApp = (id, offer) => { const set = tryOf(id, draftOf(id), config); if (set) setTrying({ app: { id, set }, offer }); };
+  const tryApp = (id, offer) => { const set = help(id).tryOn(draftOf(id), config); if (set) setTrying({ app: { id, set }, offer }); };
 
   async function work(id, set) {
     setBusy(true); setNotice(null);
-    const widget = APPS[id].kind === 'widget';
+    const app = appOf(id); const widget = app.kind === 'widget'; const keep = (s) => (app.d ? keepMade(app, s) : ID_ONLY.has(id) ? cleanApp(id, s, config) : s);
     try {
-      const apps = await setApp(slug, pin, id, set && ID_ONLY.has(id) ? cleanApp(id, set, config) : set);
+      const apps = await setApp(slug, pin, id, set ? keep(set) : set);
       const s = id.startsWith('orders-') ? await fetchAppStore(slug, pin) : null;
       setStore((was) => (s?.ok ? s : { ...was, apps })); tell.current.onApps?.(apps);
       setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id)));
       setSheet(null);
-      const state = stateOf(id, apps[id], config);
+      const state = helpOf(app).state(apps[id], config);
       setNotice(set ? { tone: 'ok', see: widget && state.key === 'on', text: !widget ? `${nameOf(id)} is working now.` : state.key === 'later' ? `Saved. It ${state.text.replace(/^C/, 'c')}, by itself.` : 'Done. Your customers see it within two minutes.' }
         : { tone: 'ok', text: widget ? `${nameOf(id)} is off your page. It stays yours.` : `${nameOf(id)} has stopped. It stays yours.` });
       requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start', behavior: 'instant' }));
@@ -163,7 +167,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
 
   // The one main thing to do with a thing, in the words of its button.
   const wearing = (id) => wears?.id === id;
-  const act = (id) => (wearing(id) || (APPS[id] && has(id)) ? null : has(id) ? 'Put it on my page' : sold.get(id)?.on_sale ? `Buy for ${rupees(sold.get(id).price)}` : null);
+  const act = (id) => (wearing(id) || (appOf(id) && has(id)) ? null : has(id) ? 'Put it on my page' : sold.get(id)?.on_sale ? `Buy for ${rupees(sold.get(id).price)}` : null);
   const doAct = (id) => { if (has(id)) putOn(id); else setSheet({ kind: 'pay', id }); };
 
   if (store === null) {
@@ -186,7 +190,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   const tag = (id) => (wearing(id)
     ? <span className="inline-flex items-center gap-1 text-[13px] font-bold text-emerald-700"><CheckCircle2 size={15} />On your page</span>
     : has(id) ? <span className="text-[13px] font-bold text-gray-900">Yours</span> : price(id));
-  const appTag = (id) => (has(id) ? <StateText state={savedOf(id)?.on ? stateOf(id, savedOf(id), config) : { key: 'off', text: 'Yours, not in use' }} className="text-[13px]" /> : price(id));
+  const appTag = (id) => (has(id) ? <StateText state={savedOf(id)?.on ? stateFor(id) : { key: 'off', text: 'Yours, not in use' }} className="text-[13px]" /> : price(id));
   const cardBox = `${card} relative overflow-hidden transition hover:border-gray-300 hover:shadow-md focus-within:ring-4 focus-within:ring-gray-200`;
   // the whole card is this button
   const Open = ({ name, to, id, children }) => <button type="button" onClick={() => go(to, id)} aria-label={name} className="text-left text-[16px] font-extrabold text-gray-900 focus:outline-none after:absolute after:inset-0 after:content-['']">{children || name}</button>;
@@ -241,7 +245,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
           {widgets.map((a) => (
             <div key={a.id} className={`${cardBox} flex flex-col`}>
-              <AppPicture id={a.id} config={config} color={themeColor} className="aspect-[16/10] border-b border-gray-100" />
+              {a.d ? <MadePicture app={a} own={savedOf(a.id)?.own} config={config} look={wears} className="aspect-[16/10] border-b border-gray-100" /> : <AppPicture id={a.id} config={config} color={themeColor} className="aspect-[16/10] border-b border-gray-100" />}
               <div className="p-3.5 sm:p-4 flex flex-col gap-1 flex-1">{Open({ name: a.name, to: 'app', id: a.id })}<p className="text-[13.5px] text-gray-500 leading-snug">{a.line}</p><p className="mt-auto pt-1.5">{appTag(a.id)}</p></div>
             </div>
           ))}
@@ -260,11 +264,11 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       </section>
     ),
     app: () => {
-      const app = APPS[view.id]; const d = draftOf(view.id);
+      const app = appOf(view.id); const d = draftOf(view.id);
       return (
         <div className="space-y-5">
           {has(view.id) ? back('mine', 'My things') : back(`${app.kind}s`, app.kind === 'widget' ? 'All widgets' : 'All connectors')}
-          <AppPage key={view.id} app={app} item={sold.get(view.id)} saved={savedOf(view.id)} out={store.out[view.id]} draft={d} touched={Boolean(drafts[view.id])} onDraft={(x) => setDraft(view.id, x)} config={config} slug={slug} color={themeColor} btn={btn} busy={busy}
+          <AppPage key={view.id} app={app} item={sold.get(view.id)} saved={savedOf(view.id)} out={store.out[view.id]} draft={d} touched={Boolean(drafts[view.id])} onDraft={(x) => setDraft(view.id, x)} config={config} look={wears} slug={slug} color={themeColor} btn={btn} busy={busy}
             onTry={() => tryApp(view.id, true)} onBuy={() => setSheet({ kind: 'pay', id: view.id })} onPut={() => work(view.id, d)} onOff={() => work(view.id, null)} onTest={test} onOffers={onOffers} />
         </div>
       );
@@ -350,8 +354,8 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
               <h2 className="text-[16px] font-extrabold text-gray-900">Widgets and connectors I bought</h2>
               <ul className="mt-2 divide-y divide-gray-100">
                 {myApps.map((a) => (
-                  <li key={a.id} className="py-3 flex items-center gap-3"><AppSign id={a.id} />
-                    <span className="min-w-0 flex-1"><b className="block text-[15px] font-bold text-gray-900">{a.name}</b><StateText state={stateOf(a.id, savedOf(a.id), config)} className="text-[13px]" /></span>
+                  <li key={a.id} className="py-3 flex items-center gap-3">{a.d ? <MadeSign app={a} /> : <AppSign id={a.id} />}
+                    <span className="min-w-0 flex-1"><b className="block text-[15px] font-bold text-gray-900">{a.name}</b><StateText state={stateFor(a.id)} className="text-[13px]" /></span>
                     <button type="button" onClick={() => go('app', a.id)} className={lineBtn} aria-label={`Open ${a.name}`}>{savedOf(a.id) ? 'Change' : 'Set up'}</button>
                   </li>
                 ))}
@@ -376,11 +380,11 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   const first = sections[0][0];
   const lost = !view.name || (['themes', 'widgets', 'connectors', 'mine'].includes(view.name) ? !sections.some(([k]) => k === view.name) : view.name === 'edit' ? !wears || testing : !sold.has(view.id) || (view.name === 'app' ? ![...widgets, ...connectors].some(mineOrSold) : false));
   const now = lost ? first : view.name;
-  const named = sheet && nameOf(sheet.id); const isApp = Boolean(sheet && APPS[sheet.id]); const isWidget = isApp && APPS[sheet.id].kind === 'widget';
+  const named = sheet && nameOf(sheet.id); const isApp = Boolean(sheet && appOf(sheet.id)); const isWidget = isApp && appOf(sheet.id).kind === 'widget';
   // What was tried on can go live at once; a connector still needs its number.
-  const canGo = isWidget && readyApp(sheet.id, draftOf(sheet.id), config);
+  const canGo = isWidget && help(sheet.id).ready(draftOf(sheet.id), config);
   const tried = trying?.look && designed(trying.look);
-  const t = trying && (trying.look ? { id: trying.look.id, src: `/${slug}?${new URLSearchParams({ try: trying.look.id, ...(trying.look.title ? { title: trying.look.title } : {}), ...(trying.look.photo ? { photo: trying.look.photo } : {}), ...(trying.look.color === 'shop' ? { color: 'shop' } : {}) })}` } : { id: trying.app.id, src: tryPath(trying.app.id, slug, config, trying.app.set) });
+  const t = trying && (trying.look ? { id: trying.look.id, src: `/${slug}?${new URLSearchParams({ try: trying.look.id, ...(trying.look.title ? { title: trying.look.title } : {}), ...(trying.look.photo ? { photo: trying.look.photo } : {}), ...(trying.look.color === 'shop' ? { color: 'shop' } : {}) })}` } : { id: trying.app.id, src: help(trying.app.id).path(slug, config, trying.app.set) });
 
   return (
     <div ref={top} className="space-y-5 scroll-mt-24">

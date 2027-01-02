@@ -1,15 +1,13 @@
 import FoodMark from './FoodMark';
 import { FOOD_TYPES } from '../../utils/foodType';
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, Share2, Plus, Check, Star, ChevronDown, Truck, ShieldCheck, Wallet, MessageCircle, BadgeCheck } from 'lucide-react';
-import { formatINR, discountPercent } from '../../utils/currency';
-import { variantExtrasOf, resolveSelection, buildCartItem } from '../../utils/variants';
-import { isSoldOut, lowStockText, openOption, optionSoldOut } from '../../utils/stockCount';
+import { formatINR } from '../../utils/currency';
+import { optionSoldOut } from '../../utils/stockCount';
 import { useScrollLock } from '../../hooks/useScrollLock';
-import { pixelTrack } from '../../utils/metaPixel';
-import { fetchProductReviews, reviewStats } from '../../utils/reviewService';
 import { onlineOnly } from '../../utils/codChoice';
 import { useShopApps } from '../../apps/context.js';
+import { useProduct } from './useProduct.js';
 
 /**
  * ProductDetail — full-screen product page (opened from a card at /{slug}/p/{id}).
@@ -38,73 +36,11 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
     { Icon: MessageCircle,  t: 'WhatsApp',   s: 'Support' },
   ];
 
-  // Report the product view to the store's Meta Pixel (no-op without a pixel).
-  useEffect(() => {
-    pixelTrack('ViewContent', {
-      content_name: product?.name,
-      content_ids:  product?.id != null ? [String(product.id)] : undefined,
-      content_type: 'product',
-      value:        Number(product?.price) || 0,
-      currency:     'INR',
-    });
-  }, [product?.id]);
-
-  // Reviews of THIS product. They can only be written from a delivered order's
-  // review link, so every one is a verified purchase.
-  const [productReviews, setProductReviews] = useState([]);
-  useEffect(() => {
-    let alive = true;
-    if (!config?.slug || product?.id == null) { setProductReviews([]); return undefined; }
-    fetchProductReviews(config.slug, product.id).then((r) => { if (alive) setProductReviews(r); });
-    return () => { alive = false; };
-  }, [config?.slug, product?.id]);
-  const productRating = reviewStats(productReviews);
-
-  const variants    = product.variants;
-  const hasVariants = !!(variants && variants.options && variants.options.length);
-  const extras      = variantExtrasOf(product);
-  const hasOptions  = hasVariants || extras.length > 0;
-
-  // The size the customer tapped, while it can be bought; else the first that can.
-  const [tapped, setSelVariant] = useState(null);
-  const selVariant = openOption(product, tapped);
-  const [selExtras,  setSelExtras]  = useState(extras.map((g) => g.options.find((o) => o.name)?.name));
-  const [added,  setAdded]  = useState(false);
-  const [shared, setShared] = useState(false);
-
-  const { price, mrp, image } = resolveSelection(product, selVariant, selExtras);
-
-  // Gallery = the selected image (follows a variant photo) + the main image + any
-  // extra photos, de-duped. Swipeable; the active dot tracks the scroll position.
-  const gallery = [...new Set([image, product.image, ...(Array.isArray(product.images) ? product.images : [])].filter(Boolean))];
-  const [imgIdx, setImgIdx] = useState(0);
-  const galleryRef = useRef(null);
-  const onGalleryScroll = () => {
-    const el = galleryRef.current;
-    if (el && el.clientWidth) setImgIdx(Math.round(el.scrollLeft / el.clientWidth));
-  };
-
-  const off        = discountPercent(price, mrp);
-  const saving     = mrp && mrp > price ? mrp - price : 0;
-  const outOfStock = isSoldOut(product);
-  const lowText    = outOfStock ? '' : lowStockText(product, selVariant);
-  const attrs      = Array.isArray(product.attributes) ? product.attributes.filter((a) => a && a.value) : [];
-  const descOpen   = useDisclosure(true);
-
-  function handleAdd() {
-    if (outOfStock) return;
-    onAddToCart(hasOptions ? buildCartItem(product, selVariant, selExtras) : product, 1);
-    setAdded(true);
-    setTimeout(() => setAdded(false), 1500);
-  }
-
-  async function handleShare() {
-    const url = typeof window !== 'undefined' ? window.location.href : '';
-    try {
-      if (navigator.share) { await navigator.share({ title: product.name, url }); return; }
-    } catch { /* user cancelled — fall through to copy */ }
-    try { await navigator.clipboard.writeText(url); setShared(true); setTimeout(() => setShared(false), 1800); } catch { /* ignore */ }
-  }
+  const {
+    reviews: productReviews, rating: productRating, variants, hasVariants, extras, selVariant, setSelVariant, selExtras, pickExtra,
+    price, mrp, off, saving, outOfStock, lowText, attrs, gallery, imgIdx, galleryRef, onGalleryScroll, added, shared, handleAdd, handleShare,
+  } = useProduct({ product, config, onAddToCart });
+  const descOpen = useDisclosure(true);
 
   const chipBtn = (active) => [
     'px-3 py-2 rounded-xl text-[13px] font-bold border transition active:scale-95 text-left leading-tight',
@@ -248,7 +184,7 @@ export default function ProductDetail({ product, onClose, onAddToCart, onViewCar
                   <div className="flex flex-wrap gap-2">
                     {opts.map((o) => (
                       <button key={o.name} type="button"
-                              onClick={() => setSelExtras((prev) => prev.map((x, idx) => (idx === gi ? o.name : x)))}
+                              onClick={() => pickExtra(gi, o.name)}
                               className={chipBtn(cur === o.name)}>
                         {o.name}{Number(o.addPrice) ? ` +${formatINR(Number(o.addPrice))}` : ''}
                       </button>

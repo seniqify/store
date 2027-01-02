@@ -27,7 +27,8 @@ export default function TryOn({ name, src, app = null, look = null, hint, action
     // Photos above it that are still loading push it down, so look again a few times.
     let left = 40; let seen = 0;
     const id = setInterval(() => {
-      const win = frame.current?.contentWindow; const el = win?.document.querySelector(`[data-app="${app.id}"]`); left -= 1;
+      const win = frame.current?.contentWindow; const at = win?.document.querySelector(`[data-app="${app.id}"]`); left -= 1;
+      const el = at && !at.offsetHeight ? at.querySelector('section') : at;   // one from Studio stands in a box without a size
       if (el) {
         const r = el.getBoundingClientRect(); const mid = r.top + r.height / 2; seen += 1;
         if (mid < win.innerHeight * 0.2 || mid > win.innerHeight * 0.8) el.scrollIntoView({ behavior: 'instant', block: 'center' });

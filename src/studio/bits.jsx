@@ -25,6 +25,12 @@ export function Words({ label, hint, value, max, rows, placeholder, onChange }) 
   return <div className="st-f"><label htmlFor={id}>{label}{hint && <small> {hint}</small>}</label><Box id={id} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /></div>;
 }
 
+/** A number to type, or to change with the arrows. */
+export function Num({ label, value, min, max, onChange }) {
+  const id = useId(); const [text, setText] = useState(null); const good = (v) => /^-?\d{1,4}$/.test(v) && Number(v) >= min && Number(v) <= max;
+  return <div className="st-num"><label htmlFor={id}>{label}</label><input id={id} type="number" min={min} max={max} value={text ?? value} onChange={(e) => { const v = e.target.value; setText(v); if (good(v)) onChange(Number(v)); }} onBlur={() => setText(null)} /></div>;
+}
+
 /** A colour: the picker, and its code to type or paste. */
 export function Colour({ name, hint, value, onChange }) {
   const [text, setText] = useState(null);
