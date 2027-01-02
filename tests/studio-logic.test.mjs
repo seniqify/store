@@ -19,7 +19,7 @@ test('every choice Studio offers is one the page can draw, and none is missing',
     [L.CARD_NAMES, D.CARDS, 'cards'], [L.HEADING_NAMES, D.HEADS, 'headings'], [L.BUTTON_NAMES, D.BUTTONS, 'buttons'], [L.CHIP_NAMES, D.CHIPS, 'category rows'], [L.FOOTER_NAMES, D.FOOTERS, 'footers']]) assert.deepEqual(names(shown).sort(), [...all].sort(), what);
   assert.deepEqual(Object.keys(L.HERO_NAMES).sort(), [...D.HEROES].sort());
   const sections = L.ADD.flatMap(([, l]) => names(l)); assert.deepEqual(sections.sort(), Object.keys(D.SECTIONS).sort());
-  const drawn = read('src/looks/LookParts.jsx'); for (const t of Object.keys(D.SECTIONS)) assert.match(drawn, new RegExp(`\\b${t}\\b`), `${t} is drawn`);
+  const drawn = read('src/looks/LookParts.jsx') + read('src/looks/MoreParts.jsx'); for (const t of Object.keys(D.SECTIONS)) assert.match(drawn, new RegExp(`\\b${t}\\b`), `${t} is drawn`);
 });
 
 test('ready colours can be read, and the check says so', () => {

@@ -3,19 +3,21 @@
 // draft; customers see a theme only after Test (our own shops) or Sell.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Columns2, History, LayoutGrid, Loader2, Monitor, MousePointer2, Palette, Play, Plus, Redo2, Rows3, Shapes, ShoppingBag, Smartphone, Store, Type, Undo2 } from 'lucide-react';
+import { ArrowLeft, Columns2, History, PanelBottom, PanelTop, LayoutGrid, Loader2, Monitor, MousePointer2, Palette, Play, Plus, Redo2, Rows3, Shapes, ShoppingBag, ShoppingCart, Smartphone, Store, Type, Undo2 } from 'lucide-react';
 import { cleanDesign } from '../looks/design.mjs';
 import { add, ago, designText, isPage, kindOf, newId, partName, remove, sameDoc, SHOPS } from './studioLogic.mjs';
 import { studioKeep, studioOpen, studioSave } from './studioService.js';
+import { areaOf, AREAS, isPiece, isRow, removePiece, removeRow } from './pieces.mjs';
 import { useDraft } from './useDraft.js';
 import { AddPanel, CardPanel, ColourPanel, HistoryPanel, LetterPanel, PagePanel, ShapePanel, StorePanel } from './panels.jsx';
 import { Seg, Win } from './bits.jsx';
+import BoardPanel from './Board.jsx';
 import Inspector from './Inspector.jsx';
 import SellWindow from './SellWindow.jsx';
 import Stage from './Stage.jsx';
 import TestWindow from './TestWindow.jsx';
 
-const RAIL = [['page', 'Page', Rows3], ['add', 'Add', Plus], ['colours', 'Colours', Palette], ['letters', 'Letters', Type], ['shapes', 'Shapes', Shapes], ['cards', 'Products', ShoppingBag], ['store', 'For the store', Store], ['kept', 'Kept', History]];
+const RAIL = [['page', 'Page', Rows3], ['add', 'Add', Plus], ['header', 'Header', PanelTop], ['footer', 'Footer', PanelBottom], ['cart', 'Cart', ShoppingCart], ['colours', 'Colours', Palette], ['letters', 'Letters', Type], ['shapes', 'Shapes', Shapes], ['cards', 'Products', ShoppingBag], ['store', 'For the store', Store], ['kept', 'Kept', History]];
 const tidy = (draft) => ({ name: '', suits: '', line: '', about: '', match: '', ...draft, gives: Array.isArray(draft.gives) ? draft.gives : [], d: cleanDesign(draft.d) });
 
 const Tool = ({ label, icon: Icon, ...rest }) => <button type="button" className="st-ib" aria-label={label} title={label} {...rest}><Icon size={18} /></button>;
@@ -43,7 +45,9 @@ function Editor({ me, theme: first, path, onReload }) {
 
   /* ── the chosen part ── */
   const choose = useCallback((key, scroll = false) => setPicked((p) => ({ key, go: scroll ? p.go + 1 : 0 })), []);
-  const pick = useCallback((key) => { if (page) return; choose(key); setPanel((p) => (['page', 'add'].includes(p) ? p : 'page')); }, [choose, page]);
+  const pick = useCallback((key) => { if (page) return; choose(key); const w = areaOf(key); setPanel((p) => (w ? AREAS[w].key : ['page', 'add'].includes(p) ? p : 'page')); }, [choose, page]);
+  // The cart is open on the page for as long as something of it is chosen.
+  const openPanel = (k) => { setPanel(k); const w = areaOf(k); if (w ? areaOf(picked.key) !== w : areaOf(picked.key) === 'ct') choose(w ? k : '', true); };
   const seen = useCallback((w, keys) => setHere((h) => ({ ...h, [w]: keys })), []);
   const name = partName(d, picked.key); const sel = page || !name ? '' : picked.key;
   const addPart = (t) => { const r = add(d, t, sel); set(r.d); choose(r.key, true); };
@@ -52,7 +56,8 @@ function Editor({ me, theme: first, path, onReload }) {
     const on = (e) => {
       if (win || clash || e.target.closest?.('input, textarea, select')) return; const k = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); onKey(k, e.shiftKey); }
-      else if (k === 'escape') choose(''); else if (k === 'delete' && /:/.test(sel)) { set(remove(d, sel)); choose(''); }
+      else if (k === 'escape') choose(areaOf(sel) === 'ct' && sel !== 'cart' ? 'cart' : '');
+      else if (k === 'delete' && /:/.test(sel)) { const w = areaOf(sel); const next = isPiece(sel) ? removePiece(d, sel) : isRow(sel) ? removeRow(d, sel) : w ? d : remove(d, sel); if (next !== d) { set(next); choose(w === 'ct' ? 'cart' : ''); } }
     };
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
   }, [win, clash, onKey, choose, sel, d, set]);
@@ -65,7 +70,7 @@ function Editor({ me, theme: first, path, onReload }) {
   // Somebody else saved in the meantime: nothing of either is lost.
   const mine = async () => { setBusy(true); const to = newId(); try { const r = await studioSave(to, 0, { ...doc, name: `${doc.name || 'New theme'} (${me.name || 'mine'})`.slice(0, 40) }); if (r.ok) go(path(`t/${to}`)); } catch (e) { setNote(e.message); } finally { setBusy(false); } };
 
-  const show = { page: () => <PagePanel d={d} set={set} sel={sel} choose={choose} here={[...new Set([...(here.dk || []), ...(here.ph || [])])]} shop={shop} />, add: () => <AddPanel d={d} onAdd={addPart} />, colours: () => <ColourPanel d={d} set={set} />, letters: () => <LetterPanel d={d} set={set} shop={doc.name} />, shapes: () => <ShapePanel d={d} set={set} />, cards: () => <CardPanel d={d} set={set} />, store: () => <StorePanel doc={doc} write={write} />,
+  const show = { page: () => <PagePanel d={d} set={set} sel={sel} choose={choose} here={[...new Set([...(here.dk || []), ...(here.ph || [])])]} shop={shop} />, add: () => <AddPanel d={d} onAdd={addPart} />, ...Object.fromEntries(Object.entries(AREAS).map(([w, { key }]) => [key, () => <BoardPanel key={w} w={w} d={d} set={set} sel={sel} choose={choose} />])), colours: () => <ColourPanel d={d} set={set} />, letters: () => <LetterPanel d={d} set={set} shop={doc.name} />, shapes: () => <ShapePanel d={d} set={set} />, cards: () => <CardPanel d={d} set={set} />, store: () => <StorePanel doc={doc} write={write} />,
     kept: () => <HistoryPanel theme={theme} busy={busy} onKeep={keep} onBring={(v) => { write(tidy(v.data)); setNote('Brought back. Undo takes you to where you were.'); }} /> };
 
   return (
@@ -83,7 +88,7 @@ function Editor({ me, theme: first, path, onReload }) {
           <button type="button" className="st-b" onClick={async () => { setNote(''); if (await flush()) setWin('test'); }}>{theme.tests.length > 0 && <i aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 9, background: '#34d399' }} />}Test</button>
           <button type="button" className="st-b" data-k="main" onClick={async () => { setNote(''); if (await flush()) setWin('sell'); }}>{theme.version ? 'In the store' : 'Put in the store'}</button>
         </header>
-        <nav className="st-rail" aria-label="Studio">{RAIL.filter(([k]) => !page || !['page', 'add', 'cards'].includes(k)).map(([k, label, I]) => <button key={k} type="button" aria-pressed={panel === k} onClick={() => setPanel(k)}><I size={20} />{label}</button>)}</nav>
+        <nav className="st-rail" aria-label="Studio">{RAIL.filter(([k]) => !page || !['page', 'add', 'header', 'footer', 'cart', 'cards'].includes(k)).map(([k, label, I]) => <button key={k} type="button" aria-pressed={panel === k} onClick={() => openPanel(k)}><I size={20} />{label}</button>)}</nav>
         {show[panel]()}
         <Stage slug={slug} look={look} mode={use || page ? 'use' : 'pick'} sel={sel} name={name} go={picked.go} device={device} onPick={pick} onHere={seen} onKey={onKey} />
         <Inspector d={d} set={set} sel={sel} choose={choose} onAdd={() => setPanel('add')} />

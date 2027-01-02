@@ -112,7 +112,10 @@ test('the shop page uses the priced cart for totals, checkout and the order; the
   // A restaurant takeaway drops the delivery charge (2026-11-30); still the priced cart.
   assert.match(home, /calcCartTotals\(pricedCart, (takeaway( \|\| dineIn)? \? \{ \.\.\.config\.cart, shippingCharge: 0 \} : )?config\.cart\)/);
   assert.match(home, /<CustomerDetailsForm [^>]*cart=\{pricedCart\}/);
-  assert.match(home, /<CartSidebar\n\s+cart=\{cart\}\n\s+deal=\{deal\}/);
+  assert.match(home, /const basket = \{\s+cart, deal, onAddFree: addFree,/); // one basket for the ordinary drawer and a theme's own cart (2027-01-02)
+  assert.match(home, /<dress\.parts\.OwnCart \{\.\.\.basket\} /); assert.match(home, /<CartSidebar \{\.\.\.basket\} /);
+  const own = read('src/looks/Pieces.jsx');
+  assert.match(own, /calcCartTotals\(deal \? deal\.lines : cart, how\)/); assert.match(own, /c\.deal\?\.freeByLine\?\.\[i\.id\] \|\| 0/);
   const side = read('src/components/cart/CartSidebar.jsx');
   assert.match(side, /cart=\{deal \? deal\.lines : cart\}/);
   assert.match(side, /free=\{deal\?\.freeByLine\?\.\[item\.id\] \|\| 0\}/);

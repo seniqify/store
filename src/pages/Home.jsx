@@ -36,6 +36,7 @@ import { shopOffers } from '../../shared/plan-stage.mjs';
 import { takeRestoreIntent, restoreCartLines, syncCart, syncNote } from '../utils/cartRestore';
 import { isSoldOut, lineLimit, openOption } from '../utils/stockCount';
 import { lowest } from '../looks/looks.mjs';
+import { inStudio } from '../utils/tryOn.js';
 
 /**
  * Home — the main storefront page.
@@ -280,6 +281,10 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   const openProduct = (id) => navigate(shopPath(config, { productId: id }), keep);
 
+  // What this customer looked at, for a theme that shows it again. It stays on their phone.
+  const seenId = look && detailProduct ? detailProduct.id : null; const noteSeen = dress?.parts.noteSeen;
+  useEffect(() => { if (seenId !== null) noteSeen?.(config.slug, seenId); }, [seenId, noteSeen, config.slug]);
+
   // A theme's front page is long: a link to one category lands on its products.
   const landed = useRef(false);
   useEffect(() => {
@@ -354,6 +359,14 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   useEffect(() => {
     onCartCountChange?.(itemCount);
   }, [itemCount, onCartCountChange]);
+
+  // ── PocketLink Studio opens the cart while it is being designed ───────────
+  useEffect(() => {
+    if (!inStudio) return undefined;
+    const show = (e) => setCartOpen(Boolean(e.detail));
+    window.addEventListener('pl-cart', show);
+    return () => window.removeEventListener('pl-cart', show);
+  }, []);
 
   // ── Header cart button → open sidebar ────────────────────────────────────
   useEffect(() => {
@@ -439,6 +452,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     add: handleAddToCart, inc: moreOf, dec: decreaseQty, setQty: setLineQty, open: openProduct, category: selectCategory, toProducts: scrollToProducts,
     under: (n) => { setUnder(n); if (n) { if (activeCategory !== 'all') selectCategory('all'); else scrollToProducts(); } },
   } : null;
+
+  const basket = {
+    cart, deal, onAddFree: addFree, isOpen: cartOpen, onClose: () => setCartOpen(false), onIncrease: moreOf, onDecrease: decreaseQty, onRemove: removeItem,
+    onSetQty: setLineQty, limitOf, onCheckout: handleCheckout, pickup: takeaway || dineIn,
+  };
 
   return (
     <div className={look ? 'min-h-screen bg-[#f8fafc] w-full lg:pb-0' : `min-h-screen bg-[#f8fafc] w-full overflow-x-hidden lg:pb-0 ${itemCount > 0 ? 'pb-32' : 'pb-16'}`}>
@@ -833,21 +851,8 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
         />
       )}
 
-      {/* ── Cart Sidebar ─────────────────────────────────────────────────── */}
-      <CartSidebar
-        cart={cart}
-        deal={deal}
-        onAddFree={addFree}
-        isOpen={cartOpen}
-        onClose={() => setCartOpen(false)}
-        onIncrease={moreOf}
-        onDecrease={decreaseQty}
-        onRemove={removeItem}
-        onSetQty={setLineQty}
-        limitOf={limitOf}
-        onCheckout={handleCheckout}
-        pickup={takeaway || dineIn}
-      />
+      {/* ── Cart Sidebar: the theme's own when it brings one ─────────────── */}
+      {look?.ct ? <dress.parts.OwnCart {...basket} {...forLook} /> : <CartSidebar {...basket} {...(inStudio && look && !cart.length ? { cart: dress.parts.sampleCart?.(products) || cart, deal: null } : {})} />}
 
       {/* ── Checkout Sheet (order form) ──────────────────────────────────── */}
       <CheckoutSheet

@@ -5,6 +5,7 @@
  */
 import { cleanDesign, MANY, MOST, SECTIONS } from '../looks/design.mjs';
 import { contrast, designOf, LOOKS, mix, onColor } from '../looks/looks.mjs';
+import { areaOf, ownName, tooFull } from './pieces.mjs';
 
 /* ── letters ────────────────────────────────────────────────────────────── */
 // [name, weights it has, Marathi and Hindi too, optical sizes]. All are on Google Fonts.
@@ -62,7 +63,7 @@ export const TONE_NAMES = Object.freeze([['', 'The page'], ['soft', 'Soft'], ['b
 export const EDGE_NAMES = Object.freeze([['', 'Straight'], ['bottom', 'Scallops'], ['wave', 'Waves'], ['zigzag', 'Zigzag'], ['slant', 'Slant']]);
 export const DECO_NAMES = Object.freeze([['', 'Plain'], ['buti', 'Buti'], ['dots', 'Dots'], ['checks', 'Checks'], ['waves', 'Leheriya'], ['rays', 'Rays'], ['toran', 'Toran']]);
 export const LINE_NAMES = Object.freeze([['wave', 'Wave'], ['zigzag', 'Zigzag'], ['scallop', 'Scallops'], ['diamonds', 'Diamonds'], ['dots', 'Dots'], ['stitch', 'Stitch'], ['petals', 'Flowers']]);
-export const HEADER_NAMES = Object.freeze([['centre', 'Name in the middle'], ['mast', 'Big name above'], ['bold', 'Name at the left'], ['tworow', 'Two rows'], ['search', 'Big search'], ['split', 'Clear, over the photo']]);
+export const HEADER_NAMES = Object.freeze([['centre', 'Name in the middle'], ['mast', 'Big name above'], ['bold', 'Name at the left'], ['tworow', 'Two rows'], ['search', 'Big search'], ['split', 'Clear, over the photo'], ['own', 'Your own']]);
 export const ANN_NAMES = Object.freeze([['', 'Main'], ['ink', 'Dark'], ['soft', 'Soft'], ['accent', 'Second']]);
 // [what it is called, which settings do something there]
 export const HERO_NAMES = Object.freeze({
@@ -75,19 +76,22 @@ export const CARD_NAMES = Object.freeze([['plain', 'Simple'], ['outline', 'Thin 
 export const HEADING_NAMES = Object.freeze([['', 'Plain'], ['centre', 'In the middle'], ['line', 'Line under it'], ['bar', 'Bar at the left'], ['stitch', 'Stitched'], ['tight', 'Close letters']]);
 export const BUTTON_NAMES = Object.freeze([['', 'Full'], ['line', 'Outline'], ['under', 'Underlined'], ['hard', 'Hard shadow']]);
 export const CHIP_NAMES = Object.freeze([['', 'Pills'], ['quiet', 'Words'], ['tabs', 'Tabs']]);
-export const FOOTER_NAMES = Object.freeze([['simple', 'Simple'], ['columns', 'Columns'], ['bigname', 'Big name']]);
+export const FOOTER_NAMES = Object.freeze([['simple', 'Simple'], ['columns', 'Columns'], ['bigname', 'Big name'], ['own', 'Your own']]);
 /** The sections, in the groups of the Add panel: [type, name, what it shows]. */
 export const ADD = Object.freeze([
   ['Categories', [['circles', 'Round photos', 'Your categories in circles'], ['arches', 'Arched photos', 'Your categories in arches'], ['swatches', 'Cloth samples', 'Your categories, cut with zigzag scissors'], ['diamonds', 'Diamonds', 'Your categories in diamonds'], ['tiles', 'Photo tiles', 'Large photos with the name on them'], ['colour', 'Coloured tiles', 'Small tiles in the theme’s colours'], ['pair', 'Two big photos', 'The two biggest categories'], ['rows', 'A row for each', 'Products of the biggest categories']]],
-  ['Products', [['loved', 'Most loved', 'What sells most, in a grid'], ['rail', 'Most loved, to swipe', 'What sells most, in one row'], ['top5', 'Five best sellers', 'A list with numbers'], ['star', 'The best seller, big', 'One product with its photo'], ['deals', 'Lower prices', 'Everything below its MRP'], ['saving', 'Biggest saving', 'One product and what is saved'], ['budget', 'By budget', 'Under ₹199, under ₹499...']]],
-  ['Photos', [['wall', 'Photo wall', 'Product photos side by side'], ['strip', 'Photo strip', 'Photos to swipe'], ['pages', 'Uneven photos', 'Like a magazine page'], ['band', 'Photo across the page', 'With your line on it']]],
-  ['Words and more', [['say', 'Large words', 'One line in big letters'], ['facts', 'Delivery and payment', 'The shop’s own rules, with icons'], ['ticker', 'Moving strip', 'The same facts, moving'], ['ask', 'Ask on WhatsApp', 'A question, one tap'], ['visit', 'Visit the shop', 'Address, hours and the way'], ['line', 'Border', 'A line of shapes between parts']]],
+  ['Products', [['loved', 'Most loved', 'What sells most, in a grid'], ['rail', 'Most loved, to swipe', 'What sells most, in one row'], ['top5', 'Five best sellers', 'A list with numbers'], ['star', 'The best seller, big', 'One product with its photo'], ['deals', 'Lower prices', 'Everything below its MRP'], ['saving', 'Biggest saving', 'One product and what is saved'], ['budget', 'By budget', 'Under ₹199, under ₹499...'], ['tabs', 'Products in tabs', 'A tab for each big category'], ['seen', 'Seen before', 'What this customer opened']]],
+  ['Offers', [['clock', 'Countdown', 'The time left of a sale'], ['sale', 'All offers now', 'The shop’s running sales'], ['coupon', 'Coupon', 'A code to take with one tap']]],
+  ['Photos and video', [['slider', 'Photo slider', 'Large photos, one after the other'], ['photo', 'One photo', 'With your words and a button on it'], ['video', 'Video', 'From YouTube, plays on the page'], ['gallery', 'Gallery', 'Squares, circles or a mosaic'], ['before', 'Before and after', 'Two photos with a slider'], ['wall', 'Photo wall', 'Product photos side by side'], ['strip', 'Photo strip', 'Photos to swipe'], ['pages', 'Uneven photos', 'Like a magazine page'], ['band', 'Photo across the page', 'With your line on it']]],
+  ['Words', [['say', 'Large words', 'One line in big letters'], ['text', 'Text', 'A heading, some lines, a button'], ['notice', 'Notice', 'One short line across the page'], ['questions', 'Questions', 'They open with a tap'], ['steps', 'How to order', 'Three steps with icons'], ['ask', 'Ask on WhatsApp', 'A question, one tap'], ['enquiry', 'Write to us', 'A form that opens WhatsApp']]],
+  ['Why to trust the shop', [['facts', 'Delivery and payment', 'The shop’s own rules, with icons'], ['reviews', 'Reviews', 'Real ones, with stars'], ['numbers', 'Numbers', 'Sold, products, stars'], ['story', 'Our story', 'Who is behind the shop'], ['visit', 'Visit the shop', 'Address, hours and the way']]],
+  ['Between the parts', [['ticker', 'Moving strip', 'Delivery and payment, moving'], ['line', 'Border', 'A line of shapes between parts'], ['gap', 'Empty space', 'As high as you want']]],
 ]);
 const NAMES = Object.freeze(Object.fromEntries(ADD.flatMap(([, list]) => list.map(([t, name]) => [t, name]))));
 export const sectionName = (t) => NAMES[t] || t;
 /** The name of a part of the page, from its key: 'hero', 'top:1', 'products'... */
 export function partName(d, key) {
-  if (key === 'header') return 'Header'; if (key === 'hero') return 'Top'; if (key === 'products') return 'All products'; if (key === 'footer') return 'Footer';
+  if (key === 'hero') return 'Top'; if (key === 'products') return 'All products'; if (areaOf(key)) return ownName(d, key);
   const o = partAt(d, key); return o ? sectionName(o.t) : '';
 }
 
@@ -110,7 +114,7 @@ export const canAdd = (d, t) => d.top.length + d.after.length < MOST && (MANY.in
 export function add(d, t, after = '') {
   if (!canAdd(d, t)) return { d, key: after };
   const rows = order(d); const at = rows.findIndex((r) => r.key === after); const row = { o: { t, ...(t === 'line' ? { k: 'wave' } : {}) } };
-  rows.splice(at < 0 ? (after === 'footer' ? rows.length : after === 'hero' || after === 'header' ? 0 : d.top.length) : at + 1, 0, row);
+  rows.splice(at < 0 ? (areaOf(after) === 'ft' ? rows.length : after === 'hero' || areaOf(after) === 'hd' ? 0 : d.top.length) : at + 1, 0, row);
   return { d: put(d, rows), key: keyOf(rows, row) };
 }
 export const remove = (d, key) => put(d, order(d).filter((r) => !r.o || r.key !== key));
@@ -139,24 +143,55 @@ export function surprise(d, rnd = Math.random) {
   const pal = one(PALETTES.filter((p) => p.c.br !== d.c.br), rnd); const pair = one(PAIRS.filter((p) => p.fh !== d.fh), rnd); const [r, rb] = one([[0, 0], [4, 2], [10, 99], [16, 12], [22, 99], [28, 16]], rnd);
   const next = withFonts(withColours({ ...d, r, rb }, { ...pal.c }), pair);
   if (isPage(d)) return cleanDesign(next);
-  const t = one(Object.keys(HERO_NAMES).filter((k) => k !== d.hero.t), rnd); const tone = one(['', 'soft', 'brand', 'brand', 'dark'], rnd); const hero = { t, ...(d.hero.go ? { go: d.hero.go } : {}) };
+  const t = one(Object.keys(HERO_NAMES).filter((k) => k !== d.hero.t), rnd); const tone = one(['', 'soft', 'brand', 'brand', 'dark'], rnd); const hero = { t, ...(d.hero.go ? { go: d.hero.go } : {}), ...(d.hero.to ? { to: d.hero.to } : {}) }; const keep = (k) => d[k] === 'own';
   if (heroTakes(t, 'tone')) hero.tone = tone; if (heroTakes(t, 'edge') && tone) hero.edge = one(['', '', 'bottom', 'wave', 'slant'], rnd); if (heroTakes(t, 'deco') && tone) hero.deco = one(['', '', 'buti', 'dots', 'waves', 'rays'], rnd); if (heroTakes(t, 'side') && rnd() > 0.7) hero.side = 'left';
-  return cleanDesign({ ...next, hero, header: ['case', 'pages'].includes(t) ? one(['split', 'centre', 'mast'], rnd) : one(['centre', 'mast', 'bold', 'tworow', 'search'], rnd), card: one(CARD_NAMES, rnd)[0], ratio: one(['1/1', '4/5', '4/5', '3/4'], rnd), cut: one(['', '', '', 'arch'], rnd), align: one(['left', 'center'], rnd),
-    heads: one(HEADING_NAMES, rnd)[0], btn: one(['', '', '', 'line', 'hard'], rnd), chips: one(CHIP_NAMES, rnd)[0], gap: one(['', '', 'airy', 'close'], rnd), footer: one(FOOTER_NAMES, rnd)[0], foot: one(['', 'soft', 'brand', 'dark'], rnd) });
+  return cleanDesign({ ...next, hero, header: keep('header') ? 'own' : ['case', 'pages'].includes(t) ? one(['split', 'centre', 'mast'], rnd) : one(['centre', 'mast', 'bold', 'tworow', 'search'], rnd), card: one(CARD_NAMES, rnd)[0], ratio: one(['1/1', '4/5', '4/5', '3/4'], rnd), cut: one(['', '', '', 'arch'], rnd), align: one(['left', 'center'], rnd),
+    heads: one(HEADING_NAMES, rnd)[0], btn: one(['', '', '', 'line', 'hard'], rnd), chips: one(CHIP_NAMES, rnd)[0], gap: one(['', '', 'airy', 'close'], rnd), footer: keep('footer') ? 'own' : one(FOOTER_NAMES.slice(0, 3), rnd)[0], foot: one(['', 'soft', 'brand', 'dark'], rnd) });
 }
+
+/* ── a part's own box ───────────────────────────────────────────────────── */
+export const WIDTH_NAMES = Object.freeze([['narrow', 'Narrow'], ['', 'Normal'], ['wide', 'Wide'], ['full', 'To the edges']]);
+export const PLACE_NAMES = Object.freeze([['', 'As it is'], ['left', 'Left'], ['center', 'Middle'], ['right', 'Right']]);
+export const UP_NAMES = Object.freeze([['top', 'Top'], ['', 'Middle'], ['bottom', 'Bottom']]);
+/** New settings of a box: what is empty goes away, and nothing at all is no box. 0 is a setting too. */
+export function boxWith(b, patch) { const next = Object.fromEntries(Object.entries({ ...b, ...patch }).filter(([, v]) => v !== '' && v !== undefined && v !== null && v !== false)); return Object.keys(next).length ? next : undefined; }
+/** put(patch of a box, key) for a part that keeps its box in `b`; write(the new box, key). */
+export const boxPut = (b, write) => (patch, key) => write(boxWith(b, patch), key);
+/** Where a button can go, in words. */
+export { GO_NAMES } from '../looks/design.mjs';
+export const SPOT_NAMES = Object.freeze([['tl', 'Above, left'], ['top', 'Above'], ['tr', 'Above, right'], ['left', 'Left'], ['', 'Middle'], ['right', 'Right'], ['bl', 'Below, left'], ['bottom', 'Below'], ['br', 'Below, right'], ['under', 'Under the photo']]);
+export const SHAPE_NAMES = Object.freeze([['', 'Normal'], ['strip', 'Low'], ['square', 'Square'], ['tall', 'Tall'], ['screen', 'The whole screen'], ['whole', 'As it is']]);
+/** The kinds of a section: what its choice is called, and [[value, name]]. */
+export const KINDS = Object.freeze({
+  line: ['Shape', LINE_NAMES], slider: ['On a computer', [['', 'One'], ['peek', 'One, the next peeks in'], ['three', 'Three']]], text: ['Letters', [['small', 'Small'], ['', 'Normal'], ['big', 'Big']]], video: ['On a computer', [['', 'To swipe'], ['big', 'One large'], ['grid', 'All at once']]],
+  gallery: ['Like', [['', 'Squares'], ['mosaic', 'Mosaic'], ['round', 'Circles'], ['swipe', 'To swipe']]], story: ['Photo', [['', 'Left'], ['right', 'Right'], ['middle', 'Above']]], steps: ['Like', [['', 'Simple'], ['line', 'On a line'], ['boxes', 'In boxes']]], questions: ['On a computer', [['', 'One column'], ['two', 'Two columns']]],
+  reviews: ['Like', [['', 'To swipe'], ['grid', 'All at once'], ['big', 'Large words']]], clock: ['Like', [['', 'A box'], ['line', 'One line']]], coupon: ['Like', [['', 'A ticket'], ['line', 'One line']]],
+});
+/** How many a section shows when nothing is set. */
+export const usualCount = (o) => ({ loved: 4, rows: 3, slider: 5, reviews: 6, gap: 40, gallery: o.k === 'mosaic' ? 5 : 8 })[o.t] || 8;
+/** The sections an owner fills in after buying the theme, and what they are asked for. */
+export const ASKED = Object.freeze({ slider: 'their own photos', gallery: 'their own photos', before: 'two photos of the same work', story: 'their story and a photo', questions: 'their own questions and answers', coupon: 'which of their codes to show', video: 'their own YouTube links' });
 
 /* ── is it good? ────────────────────────────────────────────────────────── */
 const toRead = (c) => { const both = (k) => Math.min(contrast(k, c.bg), contrast(k, c.sf)); if (both(c.ink) >= 4.5) return c; const end = isDark(c) ? '#ffffff' : '#101412'; for (let t = 0.1; t <= 1; t += 0.1) { const k = mix(c.ink, end, t); if (both(k) >= 7) return { ...c, ink: k }; } return { ...c, ink: end, sf: mix(c.sf, c.bg, 0.6) }; };
 const toSee = (c) => { let k = c.br; for (let t = 0.1; t <= 1 && contrast(k, c.bg) < 3; t += 0.1) k = mix(c.br, c.ink, t); return { ...c, br: k }; };
+// A photo behind words needs a veil over it: at least a third.
+function weakPhoto(d) {
+  const weak = (b) => b?.bg && (b.dk ?? 50) < 35; const strong = (b) => boxWith(b, { dk: 45 });
+  if (weak(d.hero.b) && !['case', 'pages'].includes(d.hero.t)) return { name: 'Top', fix: { ...d, hero: { ...d.hero, b: strong(d.hero.b) } } }; if (weak(d.lb)) return { name: 'All products', fix: { ...d, lb: strong(d.lb) } };
+  const r = order(d).find((x) => weak(x.o?.b)); return r ? { name: sectionName(r.o.t), fix: setPart(d, r.key, { b: strong(r.o.b) }) } : null;
+}
 /** What to look at before others see it: [{ ok, text, fix? }]; fix = the same design with that put right. */
 export function checks(d) {
-  const { c } = d; const n = d.top.length; const all = n + d.after.length; const word = Math.min(contrast(c.ink, c.bg), contrast(c.ink, c.sf)); const button = contrast(c.br, c.bg);
+  const { c } = d; const long = (list) => list.filter((o) => !SECTIONS[o.t]?.bare && o.t !== 'notice' && o.b?.on !== 'dk').length; const n = long(d.top); const all = n + long(d.after); const dim = weakPhoto(d); const full = tooFull(d); const word = Math.min(contrast(c.ink, c.bg), contrast(c.ink, c.sf)); const button = contrast(c.br, c.bg);
   return [
     word >= 4.5 ? { ok: true, text: 'Words are easy to read' } : { ok: false, text: 'Words are hard to read on these colours', fix: withColours(d, toRead(c)) },
     button >= 1.8 ? { ok: true, text: 'Buttons stand out from the page' } : { ok: false, text: 'Buttons are almost the colour of the page', fix: withColours(d, toSee(c)) },
     ...(isPage(d) ? [] : [
       n <= 6 ? { ok: true, text: 'Products come soon on a phone' } : { ok: false, text: `${n} sections stand before the products. Move some under them` },
       all <= 10 ? { ok: true, text: 'The page is not too long' } : { ok: false, text: `${all} sections make a long page. Six to eight is enough` },
+      ...(dim ? [{ ok: false, text: `Words on the photo of “${dim.name}” can be hard to read`, fix: dim.fix }] : []),
+      ...(full ? [{ ok: false, text: full }] : []),
     ]),
   ];
 }

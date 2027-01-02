@@ -5,6 +5,7 @@ import { couponsNow, readId, shopPhotos, sizeTable } from '../../../apps/start.m
 import { compressImageFile } from '../../../utils/imageCompress';
 import { uploadProductImage } from '../../../utils/imageStorage';
 import { describeCoupon } from '../../../utils/offers';
+import { GO_NAMES } from '../../../looks/design.mjs';
 import { box, card, chosen, lineBtn } from './kit';
 
 /**
@@ -65,6 +66,11 @@ function Photo({ label, value, onChange, slug, config, color }) {
   );
 }
 
+// Which of the shop's coupons: a tick for each. They are shown to everybody, so the owner chooses.
+const Coupons = ({ all, on, most, color, onChange }) => <div className="grid sm:grid-cols-2 gap-2.5">{all.map((c) => { const yes = on.includes(c.code); return <button key={c.code} type="button" aria-pressed={yes} disabled={!yes && on.length >= most} onClick={() => onChange(yes ? on.filter((x) => x !== c.code) : [...on, c.code])} className="text-left px-4 py-3 rounded-xl border-2 border-gray-200 disabled:opacity-50" style={chosen(yes, color)}><b className="block text-[15px] text-gray-900">{c.code}</b><span className="text-[13px] text-gray-500">{describeCoupon(c).replace(/ · /g, ', ')}</span></button>; })}</div>;
+// Where a tap goes: the first six categories by their own names.
+const goesIn = (config) => { const cats = (config.categories || []).filter((c) => c?.id !== 'all' && c?.label); return GO_NAMES.filter(([k]) => !/^c\d$/.test(k) || cats[k.slice(1) - 1]).map(([k, t]) => [k, /^c\d$/.test(k) ? `To ${cats[k.slice(1) - 1].label}` : t]); };
+
 /* ── the forms ──────────────────────────────────────────────────────────── */
 const NoCoupon = ({ onOffers, children }) => (
   <div className="rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-[14px] text-amber-900"><p>{children}</p>{onOffers && <button type="button" onClick={onOffers} className="mt-2 font-bold underline underline-offset-2">Go to Offers</button>}</div>
@@ -94,7 +100,7 @@ const FORM = {
         <Words label="Name of the card" value={set.title} max={50} onChange={(title) => put({ title })} />
         <div>
           <p className="text-[14px] font-bold text-gray-900">Coupons inside</p><p className="text-[13px] text-gray-500 mb-2.5">Choose one, two or three. Each person gets one of them.</p>
-          {all.length ? <div className="grid sm:grid-cols-2 gap-2.5">{all.map((c) => { const yes = on.includes(c.code); return <button key={c.code} type="button" aria-pressed={yes} disabled={!yes && on.length >= 3} onClick={() => put({ codes: yes ? on.filter((x) => x !== c.code) : [...on, c.code] })} className="text-left px-4 py-3 rounded-xl border-2 border-gray-200 disabled:opacity-50" style={chosen(yes, color)}><b className="block text-[15px] text-gray-900">{c.code}</b><span className="text-[13px] text-gray-500">{describeCoupon(c).replace(/ · /g, ', ')}</span></button>; })}</div>
+          {all.length ? <Coupons all={all} on={on} most={3} color={color} onChange={(codes) => put({ codes })} />
             : <NoCoupon onOffers={onOffers}>The card hides one of your coupons, and you have none that works today. Make a coupon first.</NoCoupon>}
         </div>
         <Choose label="A new card for the same person" value={set.again} onChange={(v) => put({ again: Number(v) })} options={AGAIN} />
@@ -206,6 +212,40 @@ const FORM = {
         </div>)}</Part>
         {all.length < 12 && <Add onClick={() => put({ list: [...all, { m: Math.min(1439, (all.at(-1)?.m ?? 420) + 60), t: '', d: '' }] })}>Add a moment</Add>}
       </>
+    );
+  },
+  // The next three belong to a theme, not to a widget (Words and photo of the theme).
+  slider: ({ set, put, slug, config, color }) => {
+    const all = set.list || []; const edit = (i, change) => put({ list: all.map((x, k) => (k === i ? { ...x, ...change } : x)) });
+    return (
+      <>
+        {all.map((x, i) => <Part key={i} title={`Photo ${i + 1}`} onRemove={() => put({ list: all.filter((_, k) => k !== i) })}>
+          <Photo label="Photo" value={x.src} onChange={(src) => edit(i, { src })} slug={slug} config={config} color={color} />
+          <Words label="Big words on it" value={x.t} max={60} placeholder="You can leave this empty" onChange={(t) => edit(i, { t })} /><Words label="Small words" value={x.s} max={120} placeholder="You can leave this empty" onChange={(s) => edit(i, { s })} />
+          <Choose label="A tap goes" value={x.to || ''} onChange={(to) => edit(i, { to })} options={goesIn(config)} />
+        </Part>)}
+        <p className="text-[13px] text-gray-500">{all.length === 1 ? 'Add one more: it needs two photos or more.' : 'Wide photos look best. Keep words away from the edges.'}</p>
+        {all.length < 8 && <Add onClick={() => put({ list: [...all, { src: '', t: '', s: '', to: '' }] })}>Add a photo</Add>}
+      </>
+    );
+  },
+  gallery: ({ set, put, slug, config, color }) => {
+    const all = set.list || [];
+    return (
+      <Part>
+        {all.map((src, i) => <div key={i} className="flex items-end gap-2"><div className="flex-1"><Photo label={`Photo ${i + 1}`} value={src} onChange={(v) => put({ list: all.map((x, k) => (k === i ? v : x)) })} slug={slug} config={config} color={color} /></div><button type="button" aria-label={`Take out photo ${i + 1}`} onClick={() => put({ list: all.filter((_, k) => k !== i) })} className="w-11 h-11 grid place-items-center rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50"><Trash2 size={18} /></button></div>)}
+        <p className="text-[13px] text-gray-500">Three photos or more: your shop, your work, happy customers who said yes.</p>
+        {all.length < 12 && <Add onClick={() => put({ list: [...all, ''] })}>Add a photo</Add>}
+      </Part>
+    );
+  },
+  coupon: ({ set, put, config, color, onOffers }) => {
+    const all = couponsNow(config); const on = (set.codes || []).filter((x) => all.some((c) => c.code === x));
+    return (
+      <Part>
+        <p className="text-[13px] text-gray-500">Everybody who opens your shop sees these codes. Leave out a code you give only to some people.</p>
+        {all.length ? <Coupons all={all} on={on} most={4} color={color} onChange={(codes) => put({ codes })} /> : <NoCoupon onOffers={onOffers}>You have no coupon that works today. You can make one in Offers.</NoCoupon>}
+      </Part>
     );
   },
   story: ({ set, put, slug, config, color }) => (

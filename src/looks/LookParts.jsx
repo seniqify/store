@@ -1,23 +1,25 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Banknote, CreditCard, MapPin, MessageCircle, Navigation, Phone, Plus, Search, ShoppingBag, Star, Store, Truck, Check, Copy, X } from 'lucide-react';
-import ProductCard from '../components/product/ProductCard';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { MapPin, MessageCircle, Navigation, Phone, Plus, Search, ShoppingBag, Store, X } from 'lucide-react';
 import QtyField from '../components/cart/QtyField';
 import { formatINR } from '../utils/currency';
 import { proofFor } from '../utils/salesService';
-import { fetchReviews, reviewStats } from '../utils/reviewService';
-import { isSoldOut, openOption, unitsLeft } from '../utils/stockCount';
-import { hasAnyOptions, resolveSelection } from '../utils/variants';
+import { isSoldOut, unitsLeft } from '../utils/stockCount';
 import { getStoreStatus } from '../utils/storeHours';
 import { onlineOnly } from '../utils/codChoice';
 import { whatsappLink } from '../utils/theme';
 import { isValidUpiVpa } from '../utils/upiLink';
-import { showBrandBadge, effectivePlan } from '../utils/planLimits';
-import { inStudio } from '../utils/tryOn.js';
-import { managePath, pocketlinkPath } from '../utils/storeUrls';
+import { Cards, Go, Head, Leheriya, Petals, Rail, Sec, Shell, Toran } from './Sec.jsx';
+import { at, Here, ICON, mapLink, Mark, photoAt, qtyOf, shown, spot, withOptions } from './kit.js';
+import { More } from './MoreParts.jsx';
+import { BigName, EndLines, Money, Rating } from './Ends.jsx';
+import { useFit } from './useFit.js';
+import { OwnFooter, OwnHeader } from './Pieces.jsx';
 import { bigLines, biggestSaving, budgets, categoryPhotos, heroPhoto, heroPhotos, heroWords, photoOf, shopFacts, withPhoto } from './looks.mjs';
 import './looks.css';
 import './more.css';
 import './own.css';
+import './build.css';
+import './pieces.css';
 
 /**
  * The parts of a shop page that wears a theme from the App store: header, top,
@@ -32,51 +34,10 @@ import './own.css';
  * does. Everything shown comes from the shop: no invented words, numbers or offers.
  */
 
-const ICON = { truck: Truck, cash: Banknote, card: CreditCard, chat: MessageCircle, shop: Store, tick: Check };
-
-// Inside PocketLink Studio every part says which one it is, so a click on it finds
-// its settings. On a shop's page this is empty and writes nothing.
-const Mark = createContext(undefined);
-const spot = (k) => (inStudio ? k : undefined);
-
-function Sec({ tone = '', edge = '', deco = '', side, id, className = '', children }) {
-  return (
-    <section id={id} className={['lks', className].join(' ')} data-tone={tone || undefined} data-edge={edge || undefined} data-deco={deco && deco !== 'buti' ? deco : undefined} data-side={side || undefined} data-st={useContext(Mark)}>
-      {deco === 'toran' ? <Toran /> : deco === 'waves' ? <Leheriya /> : deco ? <span className="lk-pat" data-d={deco === 'buti' ? undefined : deco} aria-hidden="true" /> : null}
-      <div className="lkw">{children}</div>
-    </section>
-  );
-}
-// How a section stands on the page, as Studio set it.
-const at = (o) => ({ tone: o?.tone, edge: o?.edge, deco: o?.deco });
-
-function Head({ children, more, onMore }) {
-  return (
-    <div className="lk-head">
-      <h2 className="lk-h2">{children}</h2>
-      {more && <button type="button" className="lk-more" onClick={onMore}>{more}</button>}
-    </div>
-  );
-}
-
-const qtyOf = (cart, id) => cart.reduce((n, i) => (i.id === id || String(i.id).startsWith(`${id}::`) ? n + i.qty : n), 0);
-
-function Card({ p, s }) {
-  return (
-    <ProductCard product={p} cartQty={qtyOf(s.cart, p.id)} onAddToCart={s.add} onIncrease={s.inc} onDecrease={s.dec} onSetQty={s.setQty} onOpen={s.open}
-      proof={s.salesMap ? proofFor(s.salesMap.get(p.name)) : null} premium showUnit={s.look.unit} />
-  );
-}
-
-const Cards = ({ items, s }) => <div className="lk-grid">{items.map((p) => <Card key={p.id} p={p} s={s} />)}</div>;
-const Rail = ({ items, s }) => <div className="lk-rail lk-bleed">{items.map((p) => <div key={p.id} className="lk-railcard"><Card p={p} s={s} /></div>)}</div>;
-
-// The price a card shows first: the first size that can be bought.
-const shown = (p) => resolveSelection(p, openOption(p), []);
-
 /* ── header ─────────────────────────────────────────────────────────────── */
 
-export function LookHeader({ config, look, cartCount = 0, onCart, onSearch, onCategory, onAll, still = false }) {
+export function LookHeader(props) { return props.look.hd ? <OwnHeader {...props} /> : <ReadyHeader {...props} />; }
+function ReadyHeader({ config, look, cartCount = 0, onCart, onSearch, onCategory, onAll, still = false }) {
   const { businessName: name, logo, logoEmoji, promoText } = config;
   const ref = useRef(null);
   const [solid, setSolid] = useState(false);
@@ -143,30 +104,16 @@ function Pic({ photo, name, className = '' }) {
   return photo ? <img src={photo.src} alt={name} className={className} fetchPriority="high" /> : <span className={`lk-nopic ${className}`}><ShoppingBag size={34} /></span>;
 }
 
-// Huge words that fit. A Studio theme may have wide letters: then they are made smaller until the longest line fits.
-function useFit(fit, n) {
-  const box = useRef(null);
-  useLayoutEffect(() => {
-    const el = box.current; if (!fit || !el) return undefined; let has = 1;
-    const measure = () => {
-      const wide = Math.max(...[...el.children].map((x) => x.offsetWidth)) / has; const next = wide > 0 ? Math.min(1, el.clientWidth / wide) : 1;
-      if (Math.abs(next - has) > 0.004) { has = next; el.style.setProperty('--fit', next); }
-    };
-    measure(); const ro = new ResizeObserver(measure); for (const x of [el, ...el.children]) ro.observe(x);
-    return () => ro.disconnect();
-  }, [fit, n]);
-  return box;
-}
 function Big({ lines, size, fit }) {
   const box = useFit(fit, lines.length);
   return <h1 ref={box} className="lk-big" style={{ '--z': size }}>{lines.map((l, i) => <span key={i}>{l}{i < lines.length - 1 ? ' ' : ''}</span>)}</h1>;
 }
 
 function Hero({ s }) {
-  const { config, look } = s; const h = look.hero; const here = spot('hero');
+  const { config, look } = s; const h = look.hero;
   const words = heroWords(config, look); const photo = heroPhoto(config, look, s.products); const name = config.businessName;
   const tap = photo?.id !== undefined && photo?.id !== null && s.open ? () => s.open(photo.id) : undefined;
-  const go = <button type="button" className="lk-btn" onClick={s.toProducts}>{h.go || 'Shop now'}</button>;
+  const go = <Go to={h.to} sure className="lk-btn">{h.go}</Go>;
 
   if (h.t === 'arch' || h.t === 'square') {
     const arch = h.t === 'arch';
@@ -181,12 +128,12 @@ function Hero({ s }) {
   }
   if (h.t === 'case') {
     return (
-      <section className="lks lk-case" data-wide={photo?.wide || undefined} data-st={here}>
+      <Shell b={h.b} className="lk-case" data-wide={photo?.wide || undefined}>
         <div className="lk-casein">
           <Pic photo={photo} name={name} className="lk-casepic" />
           <div className="lkw lk-casew"><div className="lk-words"><Title words={words} />{words.sub && <p className="lk-lead">{words.sub}</p>}{go}</div></div>
         </div>
-      </section>
+      </Shell>
     );
   }
   if (h.t === 'big') {
@@ -206,10 +153,10 @@ function Hero({ s }) {
   }
   if (h.t === 'side') {
     return (
-      <section className="lks lk-side" data-tone={h.tone || undefined} data-side={h.side} data-st={here}>
+      <Shell tone={h.tone} side={h.side} b={h.b} className="lk-side">
         <button type="button" tabIndex={-1} className="lk-sidepic" onClick={tap} aria-hidden="true"><Pic photo={photo} name="" /></button>
         <div className="lkw"><div className="lk-words"><Title words={words} />{words.sub && <p className="lk-lead">{words.sub}</p>}{go}</div></div>
-      </section>
+      </Shell>
     );
   }
   const pics = heroPhotos(config, look, s.products, h.t === 'box' ? 5 : 3);
@@ -224,7 +171,7 @@ function Hero({ s }) {
     );
   }
   if (h.t === 'pages') {
-    return <section className="lks lk-pages3" data-n={pics.length} data-tone={h.tone || undefined} data-st={here}><div className="lk-p3">{pics.map((p) => shot(p))}</div><div className="lkw">{say}</div></section>;
+    return <Shell tone={h.tone} b={h.b} className="lk-pages3" data-n={pics.length}><div className="lk-p3">{pics.map((p) => shot(p))}</div><div className="lkw">{say}</div></Shell>;
   }
   if (h.t === 'fan') {
     return <Sec {...at(h)} side={h.side} className="lk-top lk-raat"><div className="lk-fan" data-n={pics.length}>{pics.map((p) => shot(p))}</div>{say}</Sec>;
@@ -243,47 +190,6 @@ function Hero({ s }) {
     return <Sec {...at(h)} side={h.side} className="lk-top lk-wide"><div className="lk-banner"><Pic photo={photo} name={name} />{say}</div></Sec>;
   }
   return <Offers s={s} words={words} photo={photo} at={at(h)} />;
-}
-
-/* drawings that take the theme's colours */
-
-// Mango leaves and marigolds on a string, as long as the page is wide.
-function Toran() {
-  const id = useId();
-  return (
-    <svg className="lk-toran" aria-hidden="true" height="62" width="100%">
-      <defs>
-        <pattern id={id} width="86" height="62" patternUnits="userSpaceOnUse">
-          <path d="M0 7Q43 17 86 7" fill="none" stroke="var(--lk-ac)" strokeWidth="2.5" />
-          {[14, 72].map((x) => <path key={x} d={`M${x} 10c-8 12-8 26 0 40 8-14 8-28 0-40z`} fill="#2f8f4e" />)}
-          {[30, 56].map((x) => <path key={x} d={`M${x} 12c-7 10-7 22 0 34 7-12 7-24 0-34z`} fill="#47a862" />)}
-          <g fill="var(--lk-ac)"><circle cx="43" cy="17" r="8.5" /><circle cx="43" cy="32" r="7" /><circle cx="43" cy="44.5" r="5.5" /></g>
-          <g fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="1.3"><circle cx="43" cy="17" r="4.6" /><circle cx="43" cy="32" r="3.6" /></g>
-          <circle cx="0" cy="8" r="6.5" fill="#ffd24a" /><circle cx="86" cy="8" r="6.5" fill="#ffd24a" />
-        </pattern>
-      </defs>
-      <rect width="100%" height="62" fill={`url(#${id})`} />
-    </svg>
-  );
-}
-
-function Petals() {
-  return (
-    <svg viewBox="-100 -100 200 200" aria-hidden="true">
-      {Array.from({ length: 24 }, (_, i) => <path key={i} transform={`rotate(${i * 15})`} d="M0-99c10 8 10 24 0 33-10-9-10-25 0-33z" fill={i % 2 ? '#ffd24a' : 'var(--lk-ac)'} />)}
-    </svg>
-  );
-}
-
-// Slanted waves of a leheriya dye.
-function Leheriya() {
-  const id = useId();
-  return (
-    <svg className="lk-leher" aria-hidden="true" width="100%" height="100%">
-      <defs><pattern id={id} width="120" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><path d="M0 13q15-11 30 0t30 0 30 0 30 0" fill="none" stroke="currentColor" strokeWidth="2.2" /></pattern></defs>
-      <rect width="100%" height="100%" fill={`url(#${id})`} />
-    </svg>
-  );
 }
 
 // Bazaar: three cards. The shop's line, its delivery, its biggest category.
@@ -375,7 +281,7 @@ function Strip({ s, o }) {
 function One({ s, o, p, off, tone, title }) {
   if (!p) return null;
   const now = shown(p); const proof = s.salesMap ? proofFor(s.salesMap.get(p.name)) : null; const was = Number(now.mrp) > Number(now.price) ? now.mrp : null;
-  const options = hasAnyOptions(p);
+  const options = withOptions(p);
   return (
     <Sec {...at(o)} tone={o.tone || tone}>
       <div className="lk-one">
@@ -398,7 +304,7 @@ function One({ s, o, p, off, tone, title }) {
 function Ticker({ s, o }) {
   const facts = [...new Set([...s.facts.map((f) => [f.title, f.icon === 'truck' && f.sub !== 'On every order' ? f.sub.charAt(0).toLowerCase() + f.sub.slice(1) : ''].filter(Boolean).join(' ')), s.config.city ? `From ${s.config.city}` : ''])].filter(Boolean);
   const row = [...facts, ...facts, ...facts];
-  return <div className="lk-tick" data-tone={o.tone} data-st={useContext(Mark)}><p className="sr-only">{facts.join(', ')}</p><div aria-hidden="true">{[0, 1].map((k) => <span key={k}>{row.map((f, i) => <i key={i}>{f}</i>)}</span>)}</div></div>;
+  return <div className="lk-tick" data-tone={o.tone} data-on={o.b?.on} data-st={useContext(Mark)}><p className="sr-only">{facts.join(', ')}</p><div aria-hidden="true">{[0, 1].map((k) => <span key={k}>{row.map((f, i) => <i key={i}>{f}</i>)}</span>)}</div></div>;
 }
 
 function Facts({ s, o }) {
@@ -425,7 +331,7 @@ function Top5({ s, o }) {
       <Head>{o.title || 'Five best sellers'}</Head>
       <ol className="lk-top5">
         {items.map(({ p }, i) => {
-          const now = shown(p); const qty = qtyOf(s.cart, p.id); const options = hasAnyOptions(p);
+          const now = shown(p); const qty = qtyOf(s.cart, p.id); const options = withOptions(p);
           return (
             <li key={p.id}>
               <em>{i + 1}</em>
@@ -450,8 +356,6 @@ function AskBand({ s, o }) {
     </Sec>
   );
 }
-
-const mapLink = (c) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([c.businessName, c.address].filter(Boolean).join(', '))}`;
 
 function Visit({ s, o }) {
   const { address, phone, coverImage } = s.config;
@@ -498,17 +402,17 @@ function Pair({ s, o }) {
 
 // A photo from edge to edge, not the one at the top again.
 function Band({ s, o }) {
-  const here = useContext(Mark); const top = heroPhoto(s.config, s.look, s.products)?.src;
-  const src = [s.config.coverImage, ...withPhoto(s.products).map(photoOf)].find((x) => x && x !== top);
+  const top = heroPhoto(s.config, s.look, s.products)?.src;
+  const src = photoAt(o.src, s)?.src || [s.config.coverImage, ...withPhoto(s.products).map(photoOf)].find((x) => x && x !== top);
   if (!src) return null;
   return (
-    <section className="lks lk-band" data-tone={o.tone} data-edge={o.edge} data-st={here}><img src={src} alt="" loading="lazy" />
-      <div className="lkw"><div className="lk-words"><h2 className="lk-h2">{o.title || s.config.tagline || s.config.businessName}</h2><button type="button" className="lk-btn" onClick={s.toProducts}>See all products</button></div></div></section>
+    <Shell tone={o.tone} edge={o.edge} b={o.b} className="lk-band"><img src={src} alt="" loading="lazy" />
+      <div className="lkw"><div className="lk-words"><h2 className="lk-h2">{o.title || s.config.tagline || s.config.businessName}</h2><Go to={o.to} sure className="lk-btn">{o.go || (o.to ? null : 'See all products')}</Go></div></div></Shell>
   );
 }
 
 const Say = ({ s, o }) => <Sec {...at(o)} className="lk-say"><p className="lk-h1" data-size="m">{o.title || s.config.tagline || s.config.businessName}</p></Sec>;
-const Line = ({ o }) => <div className="lk-hr" data-k={o.k} data-tone={o.tone} data-st={useContext(Mark)} aria-hidden="true" />;
+const Line = ({ o }) => <div className="lk-hr" data-k={o.k} data-tone={o.tone} data-on={o.b?.on} data-st={useContext(Mark)} aria-hidden="true" />;
 
 /* ── what comes before and after the product list ───────────────────────── */
 
@@ -518,7 +422,7 @@ const withFacts = (s) => ({ ...s, facts: shopFacts(s.config, { payOnline: online
 const star = (s) => s.mostLoved.find((p) => photoOf(p));
 
 // A theme's page is a list of these (top, after, short in looks.mjs): a name, or what
-// Studio set for it: { t, title, n, tone, edge, deco } (src/looks/design.mjs).
+// Studio set for it: { t, title, n, tone, edge, deco } (src/looks/design.mjs). The ones not here are in MoreParts.jsx.
 const PARTS = {
   circles: (s, o) => <Circles s={s} o={o} />, arches: (s, o) => <Circles s={s} o={o} arch />, swatches: (s, o) => <Circles s={s} o={o} shape="cut" />, diamonds: (s, o) => <Circles s={s} o={o} shape="diamond" />,
   tiles: (s, o) => <Tiles s={s} o={o} />, colour: (s, o) => <Tiles s={s} o={o} colour />,
@@ -529,20 +433,20 @@ const PARTS = {
   deals: (s, o) => <Deals s={s} o={o} />, rows: (s, o) => <Rows s={s} o={o} />, pair: (s, o) => <Pair s={s} o={o} />, band: (s, o) => <Band s={s} o={o} />, say: (s, o) => <Say s={s} o={o} />, line: (s, o) => <Line o={o} />,
 };
 const part = (x) => (typeof x === 'string' ? { t: x } : x);
-const draw = (given, s, where) => given.map(part).map((o, i) => <Mark.Provider key={`${o.t}${i}`} value={spot(`${where}:${i}`)}>{PARTS[o.t](s, o)}</Mark.Provider>);
+const draw = (given, s, where) => given.map(part).map((o, i) => <Mark.Provider key={`${o.t}${i}`} value={spot(`${where}:${i}`)}>{PARTS[o.t] ? PARTS[o.t](s, o) : <More s={s} o={o} />}</Mark.Provider>);
 
 export function LookTop({ s: given, sale = null, short = false }) {
   const { top, short: few } = given.look; const list = short ? few : top; const has = (t) => list.some((x) => part(x).t === t);
   const after = !short && given.look.made ? given.look.after : []; const any = (t) => has(t) || after.some((x) => x.t === t);
   const s = { ...withFacts(given), lone: any('star') ? star(given) : null, save: any('saving') ? biggestSaving(given.products) : null };
-  return <><Mark.Provider value={spot('hero')}><Hero s={s} /></Mark.Provider>{sale && !short && <div className="lk-sale">{sale}</div>}{draw(list, s, 'top')}</>;
+  return <Here.Provider value={s}><Mark.Provider value={spot('hero')}><Hero s={s} /></Mark.Provider>{sale && !short && !has('sale') && !has('clock') && <div className="lk-sale">{sale}</div>}{draw(list, s, 'top')}</Here.Provider>;
 }
 
 /** The product list's own section: its title, the categories, and the list (children). */
 export function LookProducts({ s, children }) {
   const { categories = [] } = s.config; const cats = categories.filter((c) => c.id !== 'all'); const now = cats.find((c) => c.id === s.active);
   return (
-    <Mark.Provider value={spot('products')}><Sec id="products" className="lk-all">
+    <Here.Provider value={s}><Mark.Provider value={spot('products')}><Sec id="products" className="lk-all" b={s.look.lb}>
       <Head>{now ? now.label : s.max ? `${formatINR(s.max)} and below` : s.look.list || 'All products'}</Head>
       {(cats.length > 1 || s.max) && (
         <div className="lk-rail lk-bleed lk-chips">
@@ -552,25 +456,22 @@ export function LookProducts({ s, children }) {
         </div>
       )}
       {children}
-    </Sec></Mark.Provider>
+    </Sec></Mark.Provider></Here.Provider>
   );
 }
 
-export const LookAfter = ({ s }) => draw(s.look.after, { ...withFacts(s), lone: star(s), save: biggestSaving(s.products) }, 'after');
+export function LookAfter({ s: given }) {
+  const s = { ...withFacts(given), lone: star(given), save: biggestSaving(given.products) };
+  return <Here.Provider value={s}>{draw(s.look.after, s, 'after')}</Here.Provider>;
+}
 
 /* ── footer ─────────────────────────────────────────────────────────────── */
 
-function CopyLine({ label, value }) {
-  const [done, setDone] = useState(false);
-  useEffect(() => { if (!done) return undefined; const t = setTimeout(() => setDone(false), 1500); return () => clearTimeout(t); }, [done]);
-  return <li><span>{label}</span><b>{value}</b><button type="button" onClick={() => navigator.clipboard?.writeText(value).then(() => setDone(true))} aria-label={`Copy ${label}`}>{done ? <Check size={14} /> : <Copy size={14} />}</button></li>;
-}
-
-export function LookFooter({ config, look, onCategory, onAll }) {
+export function LookFooter(props) { return props.look.ft ? <OwnFooter {...props} /> : <ReadyFooter {...props} />; }
+function ReadyFooter({ config, look, onCategory, onAll }) {
   const { businessName: name, tagline, phone, address, gst, upi, bank, slug } = config;
   const cats = (config.categories || []).filter((c) => c.id !== 'all').slice(0, 6);
   const wa = whatsappLink(config.whatsappNumber, name, config.waMessage);
-  const pay = [...(isValidUpiVpa(upi) ? [['UPI ID', upi]] : []), ...(bank?.accountNumber ? [['Name', bank.accountName], ['Account', bank.accountNumber], ['IFSC', bank.ifsc], ['Bank', bank.bankName]].filter(([, v]) => v) : [])];
   const links = <nav aria-label="Shop"><button type="button" onClick={onAll}>All products</button>{cats.map((c) => <button key={c.id} type="button" onClick={() => onCategory?.(c.id)}>{c.label}</button>)}</nav>;
   const reach = (
     <div className="lkf-reach">
@@ -580,17 +481,7 @@ export function LookFooter({ config, look, onCategory, onAll }) {
       {gst && <p className="lkf-gst">GST {gst}</p>}
     </div>
   );
-  const money = pay.length > 0 && <div className="lkf-pay"><h3>Payment details</h3><ul>{pay.map(([l, v]) => <CopyLine key={l} label={l} value={String(v)} />)}</ul></div>;
-  const [rating, setRating] = useState(null);
-  useEffect(() => {
-    if (!slug) return undefined;
-    let alive = true;
-    fetchReviews(slug).then((r) => { if (alive) setRating(reviewStats(r)); }).catch(() => {});
-    return () => { alive = false; };
-  }, [slug]);
-  const stars = rating?.count > 0 && <p className="lkf-stars"><Star size={16} fill="currentColor" />{rating.avg} from {rating.count} {rating.count === 1 ? 'review' : 'reviews'}</p>;
-  const first = (name || '').split(' ')[0]; const big = first.length >= 4 && first.length <= 11 ? first : name;
-  const end = useFit(Boolean(look.made) && look.footer === 'bigname', big.length);
+  const paid = isValidUpiVpa(upi) || Boolean(bank?.accountNumber); const money = paid && <Money config={config} />; const stars = <Rating slug={slug} />;
 
   return (
     <footer className={`lks lkf lkf-${look.footer}`} data-tone={look.foot || (look.footer === 'bigname' ? 'dark' : undefined)} data-st={spot('footer')}>
@@ -600,12 +491,8 @@ export function LookFooter({ config, look, onCategory, onAll }) {
         ) : (
           <div className="lkf-cols" data-n={money ? 4 : 3}><div><b className="lk-h3">{name}</b>{tagline && <p>{tagline}</p>}{stars}</div>{links}{reach}{money}</div>
         )}
-        {look.footer === 'bigname' && <p ref={end} className="lkf-big" aria-hidden="true" style={{ '--n': Math.max(4, big.length) }}>{look.made ? <span>{big}</span> : big}</p>}
-        <div className="lkf-end">
-          <span>© {new Date().getFullYear()} {name}</span>
-          <span><a href={pocketlinkPath('/terms')} target="_blank" rel="noopener noreferrer">Terms</a><a href={pocketlinkPath('/privacy')} target="_blank" rel="noopener noreferrer">Privacy</a>{slug && <a href={managePath(slug)}>Manage</a>}</span>
-        </div>
-        {showBrandBadge(effectivePlan(config)) && <p className="lkf-made"><a href="https://www.pocketlink.store" target="_blank" rel="noopener noreferrer">Made with PocketLink<ArrowRight size={13} /></a></p>}
+        {look.footer === 'bigname' && <BigName name={name} made={look.made} />}
+        <EndLines config={config} />
       </div>
     </footer>
   );

@@ -157,7 +157,7 @@ export function studioLook(id, d, listing = {}) {
   if (page) return { ...page, ...NOT_SAID, name: page.name, ...listing, ...same, id, plan: page.id, dark: undefined };
   const t = (o) => o.t; const wide = k.hero.t === 'case' || k.hero.t === 'banner';
   return { ...NOT_SAID, name: 'Studio theme', ...listing, ...same, id, plan: id, fits: LOOKS.mul.fits, wide, ratio: k.ratio, align: k.align, unit: k.unit, header: k.header, footer: k.footer, foot: k.foot, ann: k.ann, hero: k.hero,
-    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
+    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, lb: k.lb, hd: k.hd, ft: k.ft, ct: k.ct, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
 }
 /** The Studio themes among what the database says is in the App store (theme: what Studio wrote about it). */
 export const storeLooks = (items) => (items || []).filter((i) => i?.theme).map((i) => {
@@ -179,7 +179,7 @@ export function lookOf(config, tryLook = null) {
   const made = worn?.d ? studioLook(worn.id, worn.d, worn.name ? { name: clean(worn.name, 60) } : {}) : null;
   const def = made ? (made.fits.includes(shopSort(config)) ? made : null) : worn && canWear(config, worn.id) ? LOOKS[worn.id] : null;
   if (!def) return null;
-  const look = { ...def, title: clean(worn.title, 80), photo: clean(worn.photo, 80), color: worn.color === 'shop' && !def.own ? 'shop' : 'theme' };
+  const look = { ...def, title: clean(worn.title, 80), photo: clean(worn.photo, 80), color: worn.color === 'shop' && !def.own ? 'shop' : 'theme', ...(made && worn.own && typeof worn.own === 'object' ? { mine: worn.own } : {}) };
   const mine = config?.theme?.primary;
   if (look.color === 'shop' && rgb(mine)) {
     look.br = mine; look.brd = mix(mine, '#000000', 0.2); look.sf = mix(mine, def.bg, 0.91); look.ink = mix(mine, '#121212', 0.82);

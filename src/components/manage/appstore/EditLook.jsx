@@ -1,20 +1,40 @@
 import { useState } from 'react';
-import { Check, Loader2, Play } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Play } from 'lucide-react';
 import { heroWords, lookOf, photoChoices } from '../../../looks/looks.mjs';
+import { asks, keepOwn, ownPart } from '../../../looks/ownParts.mjs';
+import AppForm from './AppForm';
 import ThemePreview from './ThemePreview';
 import { box, card, chosen, lineBtn, mainBtn } from './kit';
 
+// What a theme made in Studio can show of the shop itself: [name, what it does until it is filled in].
+const PARTS = {
+  slider: ['Photo slider', 'Until then it shows photos from your shop.'], gallery: ['Photos', 'Until then it shows photos of your products.'], coupon: ['Coupon codes', 'Until then it stays hidden.'],
+  videos: ['Videos', 'Until then it stays hidden, or shows the video of the theme.'], questions: ['Questions and answers', 'Until then it answers from your delivery and payment settings.'], 'before-after': ['Before and after', 'Until then it stays hidden.'], story: ['Our story', 'Until then it stays hidden.'],
+};
+function OwnPart({ id, set, look, config, slug, color, onChange, onOffers }) {
+  const [open, setOpen] = useState(false); const [name, until] = PARTS[id]; const full = Boolean(ownPart(id, { mine: { [id]: set } }, { ...config, apps: undefined })); const widget = !full && Boolean(ownPart(id, look, config));
+  return (
+    <section className={card}>
+      <h3><button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="w-full flex items-center gap-3 px-4 sm:px-5 py-3.5 text-left">
+        <span className="flex-1"><b className="block text-[15px] text-gray-900">{name}</b><span className="block text-[13px] font-normal text-gray-500 mt-0.5">{full ? 'Filled in' : widget ? 'Filled by your widget' : until}</span></span>
+        {full && <Check size={18} className="text-emerald-600 shrink-0" />}<ChevronDown size={18} className={`text-gray-400 shrink-0 transition ${open ? 'rotate-180' : ''}`} /></button></h3>
+      {open && <div className="px-3 sm:px-4 pb-4"><AppForm id={id} set={set || {}} put={(change) => onChange({ ...(set || {}), ...change })} slug={slug} config={config} color={color} onOffers={onOffers} /></div>}
+    </section>
+  );
+}
+
 /** The words, photo and colour at the top of the page, for the theme the shop wears (`def`: that theme as it is sold). */
-export default function EditLook({ config, look, def, wide, btn, themeColor, busy, onSave, onTry, onCancel }) {
+export default function EditLook({ config, look, def, slug, wide, btn, themeColor, busy, onSave, onTry, onCancel, onOffers }) {
   const [title, setTitle] = useState(look.title || '');
   const [photo, setPhoto] = useState(look.photo || '');
   const [color, setColor] = useState(look.color === 'shop' ? 'shop' : '');
-  const draft = { id: look.id, ...(title.trim() ? { title: title.trim() } : {}), ...(photo ? { photo } : {}), ...(color ? { color } : {}) };
+  const [own, setOwn] = useState(look.own || {}); const mine = keepOwn(own);
+  const draft = { id: look.id, ...(title.trim() ? { title: title.trim() } : {}), ...(photo ? { photo } : {}), ...(color ? { color } : {}), own: mine };
   const shown = lookOf(config, { ...draft, d: look.d, name: look.name });
-  const was = JSON.stringify([look.title || '', look.photo || '', look.color === 'shop' ? 'shop' : '']);
-  const changed = JSON.stringify([title.trim(), photo, color]) !== was;
+  const was = JSON.stringify([look.title || '', look.photo || '', look.color === 'shop' ? 'shop' : '', keepOwn(look.own)]);
+  const changed = JSON.stringify([title.trim(), photo, color, mine]) !== was;
   const photos = photoChoices(config).slice(0, 24); const rooms = def.fits.includes('hotel');
-  const own = heroWords(config, { ...shown, title: '' }).title;
+  const usual = heroWords(config, { ...shown, title: '' }).title;
   const pick = (on) => chosen(on, themeColor);
 
   return (
@@ -22,7 +42,7 @@ export default function EditLook({ config, look, def, wide, btn, themeColor, bus
       <div className="space-y-4">
         <section className={`${card} p-4 sm:p-5`}>
           <label htmlFor="look-title" className="block text-[15px] font-bold text-gray-900">The big line at the top</label>
-          <input id="look-title" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder={own}
+          <input id="look-title" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder={usual}
             className={`${box} mt-2.5`} />
           <p className="mt-2 text-[13px] text-gray-500">Short is best. Leave it empty to show your {rooms ? 'name' : 'tagline'}.</p>
         </section>
@@ -51,6 +71,12 @@ export default function EditLook({ config, look, def, wide, btn, themeColor, bus
               ))}
             </div>
           </section>
+        )}
+        {look.d && asks(look.d).length > 0 && (
+          <div className="space-y-2.5">
+            <h3 className="text-[16px] font-extrabold text-gray-900 pt-1">Fill in your theme</h3>
+            {asks(look.d).map((id) => <OwnPart key={id} id={id} set={own[id]} look={shown} config={config} slug={slug} color={themeColor} onOffers={onOffers} onChange={(v) => setOwn((all) => ({ ...all, [id]: v }))} />)}
+          </div>
         )}
         <div className="flex flex-wrap gap-2.5">
           <button type="button" disabled={!changed || busy} onClick={() => onSave(draft)} className={mainBtn} style={{ backgroundColor: btn }}>{busy && <Loader2 size={16} className="animate-spin" />}Put it live</button>
