@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "audit/*": false } },
   "functions": {
     "api/meta/callback.js": { "maxDuration": 30 },
     "api/meta/campaign-preview.js": { "maxDuration": 30 },

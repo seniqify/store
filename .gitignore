@@ -34,3 +34,14 @@ Thumbs.db
 supabase/.temp/
 
 .vercel
+
+# Secrets and data dumps: this must never reach git
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.csv
+*.xlsx
+*.dump
+*.har
