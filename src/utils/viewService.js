@@ -1,10 +1,11 @@
 import { supabase } from '../lib/supabase';
+import { hashPin } from './pinHash';
 
 /**
  * Per-store page views — powers the owner-facing "Reach" card.
  *
  *  • logStoreView   — public (anon) insert when a customer opens a store page.
- *  • fetchViewStats — public aggregate counts (today / week / last week / total).
+ *  • fetchViewStats — the owner's counts (today / week / last week / total), with the key.
  *
  * Dedup is enforced server-side by a unique index (store_slug, visitor, day):
  * a repeat view the same day is rejected (409) and silently ignored, so each
@@ -56,13 +57,15 @@ export async function logStoreView(slug) {
 }
 
 /**
- * Public: aggregate view counts for a store. Returns
+ * Owner-only: this store's view counts. Returns
  * { today, week, lastWeek, total } or null on failure.
  */
-export async function fetchViewStats(slug) {
+export async function fetchViewStats(slug, pin) {
   if (!slug) return null;
   try {
-    const { data, error } = await supabase.rpc('get_store_view_stats', { p_slug: slug });
+    let { data, error } = await supabase.rpc('get_store_view_stats', { p_slug: slug, p_hashed_pin: await hashPin(pin) });
+    // Before shop-isolation-forward.sql there is only the one without a key.
+    if (error?.code === 'PGRST202') ({ data, error } = await supabase.rpc('get_store_view_stats', { p_slug: slug }));
     if (error || !data) return null;
     const r = Array.isArray(data) ? data[0] : data;
     if (!r) return null;

@@ -3962,7 +3962,7 @@ export default function ManageStore() {
             showing it everywhere would stack duplicate share cards. */}
         {/* On a computer Orders is a list + detail screen; Share page sits in the top bar. */}
         {tab === 'orders' && !isDesktop && (
-          <ReachCard slug={businessSlug} themeColor={themeColor} businessName={config.businessName}
+          <ReachCard slug={businessSlug} pin={storePin} themeColor={themeColor} businessName={config.businessName}
                      upgrade={!analyticsEnabled} phone={config.whatsappNumber} domain={liveDomain} />
         )}
         {tab === 'more' ? null : gateScreen ? (
