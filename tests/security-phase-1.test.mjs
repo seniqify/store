@@ -389,7 +389,10 @@ test('the allowlist still carries everything a checkout fills', () => {
 test('the PIN check has no browser-side fallback left', () => {
   assert.equal(/from\('stores'\)[\s\S]{0,120}select\('pin'\)/.test(STORESVC), false);
   assert.equal(/row\?\.pin === hashedPin/.test(STORESVC), false);
-  assert.match(STORESVC, /if \(error\) \{[\s\S]{0,140}return false;/);
+  // The check moved from verifyPin to storeLogin (pin-login): an error still lets nobody in.
+  const login = readFileSync(new URL('../src/utils/storeLogin.js', import.meta.url), 'utf8');
+  assert.match(login, /if \(error\) \{[\s\S]{0,140}return \{ ok: false,/);
+  assert.match(login, /catch \{\s*return \{ ok: false,/);
 });
 
 test('destructive grants are revoked for both browser roles and both tables', () => {

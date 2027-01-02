@@ -10,7 +10,7 @@ import PinPad from '../components/dine/PinPad';
 import StayArea from '../components/manage/stay/StayArea';
 import { loadBusiness } from '../utils/BusinessLoader';
 import { pinColors } from '../utils/pinGate';
-import { hashPin } from '../utils/pinHash';
+import { storeLogin, storeLogout, loginWords } from '../utils/storeLogin';
 import { needsYou, stayOn } from '../utils/stay';
 import { ROLES, houseBoard, roleTabs, workFor } from '../utils/resort';
 import { stayTeam } from '../utils/stayService';
@@ -44,14 +44,16 @@ export default function TeamPage() {
     setPageApp({ manifest: `/api/manifest?slug=${encodeURIComponent(slug)}&app=team`, appleIcon: '/apple-touch-icon.png', title: 'Team' });
     registerServiceWorker();
   }, [config, slug]);
-  const signOut = useCallback((why = '') => { write(KEY(slug), null); setHash(null); setErr(why); }, [slug]);
+  const signOut = useCallback((why = '') => { storeLogout(slug, read(KEY(slug))); write(KEY(slug), null); setHash(null); setErr(why); }, [slug]);
   const colors = pinColors(config?.theme?.primary, '#0f766e');
 
   if (config === false || (config && !stayOn(config))) return <div className="min-h-screen grid place-items-center p-6 text-center text-gray-700">This hotel was not found.</div>;
   if (!hash || !config) {
     const signIn = async (pin) => {
       setErr('');
-      const h = await hashPin(pin);
+      const r = await storeLogin(slug, pin, true);
+      if (!r.ok) { setErr(loginWords(r, 'Wrong PIN, or it is switched off.')); return false; }
+      const h = r.token;
       try { await stayTeam(slug, h); write(KEY(slug), h); setHash(h); return true; } catch (e) {
         setErr(e.code === '42501' ? 'Wrong PIN, or it is switched off.' : e.message);
         return false;
@@ -71,7 +73,7 @@ function useWide() {
 
 function Work({ slug, hash, config, colors, signOut }) {
   const wide = useWide();
-  const refused = useCallback(() => signOut('Your PIN was changed or switched off. Ask the owner.'), [signOut]);
+  const refused = useCallback(() => signOut('Please sign in again. If your PIN does not work, ask the owner.'), [signOut]);
   const services = useTeam({ slug, pin: hash, enabled: true, near: true, every: 8000, onRefused: refused });
   const { team } = services; const role = team?.who?.role; const desk = role === 'desk' || role === 'owner';
   const bell = useCallback(() => { playTableBell(); buzz(); }, []);

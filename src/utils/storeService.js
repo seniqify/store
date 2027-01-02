@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { hashPin }  from './pinHash';
+import { storeLogin, loginWords } from './storeLogin';
 import { planTermEnded } from './planLimits';
 
 /** Fetch a store config from DB by slug. Returns null if not found.
@@ -29,7 +30,7 @@ export async function fetchStore(slug) {
  */
 export const NOT_DELETED = 'admin_status.is.null,admin_status.neq.deleted';
 
-/** Save a brand-new store to DB. Hashes PIN before storing. Throws on error. */
+/** Save a brand-new store to DB. The database keeps the PIN as bcrypt. Throws on error. */
 export async function createStore(config, pin, ownerPhone = null) {
   // Block duplicate stores for the same WhatsApp number
   const last10 = String(config.whatsappNumber || '').replace(/\D/g, '').slice(-10);
@@ -99,31 +100,6 @@ export async function fetchPrivate(slug, pin) {
 }
 
 /**
- * Verify PIN via verify_store_pin — the one throttled check (10 wrong tries per
- * address per store per 15 minutes, 50 store-wide).
- *
- * There is deliberately no fallback. This used to read stores.pin and compare in
- * the browser when the RPC errored, which is a 4-digit guess with no limit and
- * no record; it survived only because anon cannot read that column. An RPC error
- * means "could not check", and that is not a reason to let somebody in.
- */
-export async function verifyPin(slug, pin) {
-  const hashedPin = await hashPin(pin);
-
-  const { data, error } = await supabase.rpc('verify_store_pin', {
-    p_slug:       slug,
-    p_hashed_pin: hashedPin,
-  });
-
-  if (error) {
-    console.error('verifyPin failed:', error.message);
-    return false;
-  }
-
-  return Boolean(data);
-}
-
-/**
  * Reset PIN after proving control of the store's WhatsApp number via a one-time
  * OTP (sent through otpService). The RPC verifies, server-side, that the OTP is
  * valid + unexpired AND that the number matches the store — so knowing the
@@ -141,10 +117,13 @@ export async function resetPin(slug, newPin, whatsappNumber, code) {
 
 /**
  * The owner's "Delete this page": the shop closes at once and is kept 30 days
- * (PocketLink Admin can bring it back). Throws with a message to show.
+ * (PocketLink Admin can bring it back). The PIN is typed again and checked
+ * again. Throws with a message to show.
  */
 export async function removeStore(slug, pin) {
-  const { data, error } = await supabase.rpc('store_remove', { p_slug: slug, p_hashed_pin: await hashPin(pin) });
+  const login = await storeLogin(slug, pin);
+  if (!login.ok) throw new Error(loginWords(login, 'Incorrect PIN.'));
+  const { data, error } = await supabase.rpc('store_remove', { p_slug: slug, p_hashed_pin: login.token });
   if (error?.code === '42501') throw new Error('Incorrect PIN.');
   if (error) throw new Error('Delete failed. Please try again.');
   if (data?.result === 'autopay') {

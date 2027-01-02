@@ -1,6 +1,6 @@
 // The PIN screen in front of a shop's dashboard (src/components/manage/PinGate.jsx),
-// redesigned 2026-11-13. The look changed; the checks must not: the PIN still goes
-// to verify_store_pin, the reset still goes through the WhatsApp code.
+// redesigned 2026-11-13. The PIN goes to store_login and the page keeps only the
+// session token (January 2027); the reset goes through the WhatsApp code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -63,9 +63,10 @@ test('logo: an image when there is one, else the first letter', () => {
   assert.equal(shopInitial(undefined), 'S');
 });
 
-test('the checks are unchanged: verify_store_pin, then the WhatsApp code reset', () => {
-  assert.match(GATE, /ok = await verifyPin\(slug, value\)/);
-  assert.match(GATE, /if \(ok\) \{ onVerified\(value\); return; \}/);
+test('the PIN goes to store_login, the page keeps the token; then the WhatsApp code reset', () => {
+  assert.match(GATE, /const r = await storeLogin\(slug, value\);/);
+  assert.match(GATE, /if \(r\.ok\) \{ onVerified\(r\.token, r\.seconds\); return; \}/);
+  assert.doesNotMatch(GATE, /onVerified\((value|pin)/, 'the PIN itself goes no further');
   assert.match(GATE, /await sendOtp\(`91\$\{phone10\}`\)/);
   assert.match(GATE, /await resetPin\(slug, newPin, `91\$\{phone10\}`, code\)/);
   assert.match(GATE, /if \(newPin !== confPin\)/);
@@ -82,10 +83,10 @@ test('ManageStore uses the new screen and hands it the shop', () => {
 });
 
 test('what the screen promises about the lock is what the server does', () => {
-  const sql = read('supabase/pin-attempt-throttle.sql');
-  assert.match(sql, /c_max_ip +constant integer +:= 10;/);
-  assert.match(sql, /c_window +constant interval := interval '15 minutes';/);
-  assert.equal((GATE.match(/After 10 wrong tries, PIN entry pauses for 15 minutes/g) || []).length, 2, 'phone and computer');
+  const sql = read('supabase/pin-login-forward.sql');
+  assert.match(sql, /where cardinality\(z\.t\) = 5/);
+  assert.match(sql, /max\(z\.t\[1\] \+ interval '15 minutes'\)/);
+  assert.equal((GATE.match(/After 5 wrong tries, PIN entry pauses for 15 minutes/g) || []).length, 2, 'phone and computer');
 });
 
 test('one real input per box row, with the right keyboard and autofill', () => {
