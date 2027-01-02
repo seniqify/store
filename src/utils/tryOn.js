@@ -20,6 +20,8 @@ const given = (k) => { try { return JSON.parse(JSON.stringify(window.parent[k] ?
 export const inStudio = get('studio') === '1';
 /** The theme being tried, with what was chosen there, or null. A theme made in Studio brings its design. */
 export const TRY_LOOK = inStudio ? given('__plStudio') : get('try') ? { id: get('try'), title: get('title'), photo: get('photo'), color: get('color'), ...(given('__plTryLook') || {}) } : null;
+/** A widget that is being made in Studio: { id, set }, or null. Everything Studio can choose is then the widget's. */
+export const STUDIO_APP = inStudio ? given('__plStudioApp') : null;
 /** The widget being tried. Its settings are long, so the frame asks the page around it for them. */
 export const TRY_APP = get('tryapp') ? { id: get('tryapp'), set: () => given('__plTryApp') || {} } : null;
 export const tryingOn = Boolean(inStudio || TRY_LOOK || TRY_APP);

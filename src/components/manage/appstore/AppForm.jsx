@@ -21,18 +21,18 @@ function Field({ label, note, children }) {
   const id = useId();
   return <div><label htmlFor={id} className="block text-[14px] font-bold text-gray-900 mb-1.5">{label}</label>{children(id)}{note && <p className="mt-1.5 text-[13px] text-gray-500">{note}</p>}</div>;
 }
-const Words = ({ label, note, value, onChange, max, rows = 0, ...rest }) => (
+export const Words = ({ label, note, value, onChange, max, rows = 0, ...rest }) => (
   <Field label={label} note={note}>{(id) => (rows
     ? <textarea id={id} rows={rows} maxLength={max} value={value || ''} onChange={(e) => onChange(e.target.value)} className={`${box} py-3 leading-relaxed`} {...rest} />
     : <input id={id} maxLength={max} value={value || ''} onChange={(e) => onChange(e.target.value)} className={box} {...rest} />)}</Field>
 );
-const Choose = ({ label, note, value, onChange, options }) => (
+export const Choose = ({ label, note, value, onChange, options }) => (
   <Field label={label} note={note}>{(id) => <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={box}>{options.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Field>
 );
 const days = (list) => list.map((n) => [n, n === 0 ? 'The same day' : n === 1 ? '1 day' : `${n} days`]);
 const AGAIN = [[1, 'Every day'], [3, 'After 3 days'], [7, 'After a week'], [14, 'After 2 weeks'], [30, 'After a month'], [60, 'After 2 months']];
 
-const Part = ({ title, children, onRemove, name }) => (
+export const Part = ({ title, children, onRemove, name }) => (
   <section className={`${card} p-4 sm:p-5 space-y-4`}>
     {(title || onRemove) && <div className="flex items-center gap-3"><h3 className="flex-1 text-[15px] font-bold text-gray-900">{title}</h3>{onRemove && <button type="button" onClick={onRemove} aria-label={`Take out ${name || title}`} className="w-11 h-11 -my-2 -mr-2 grid place-items-center rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50"><Trash2 size={18} /></button>}</div>}
     {children}
@@ -41,7 +41,7 @@ const Part = ({ title, children, onRemove, name }) => (
 const Add = ({ onClick, children }) => <button type="button" onClick={onClick} className={`${lineBtn} w-full sm:w-auto`}><Plus size={17} />{children}</button>;
 
 /* ── a photo: one of the shop's own, or a new one ───────────────────────── */
-function Photo({ label, value, onChange, slug, config, color }) {
+export function Photo({ label, value, onChange, slug, config, color }) {
   const file = useRef(null); const [busy, setBusy] = useState(false); const [bad, setBad] = useState(''); const [open, setOpen] = useState(false);
   const mine = open ? shopPhotos(config).slice(0, 18) : [];
   const take = async (f) => {

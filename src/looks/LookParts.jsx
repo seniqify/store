@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { MapPin, MessageCircle, Navigation, Phone, Plus, Search, ShoppingBag, Store, X } from 'lucide-react';
 import QtyField from '../components/cart/QtyField';
 import { formatINR } from '../utils/currency';
@@ -14,7 +14,9 @@ import { More } from './MoreParts.jsx';
 import { BigName, EndLines, Money, Rating } from './Ends.jsx';
 import { useFit } from './useFit.js';
 import { OwnFooter, OwnHeader } from './Pieces.jsx';
-import { bigLines, biggestSaving, budgets, categoryPhotos, heroPhoto, heroPhotos, heroWords, photoOf, shopFacts, withPhoto } from './looks.mjs';
+import { isNow } from './live.js';
+import { Bars } from './Blocks.jsx';
+import { bigLines, biggestSaving, budgets, categoryPhotos, heroPhoto, heroPhotos, heroWords, photoOf, shopFacts, underHeader, withPhoto } from './looks.mjs';
 import './looks.css';
 import './more.css';
 import './own.css';
@@ -36,14 +38,18 @@ import './pieces.css';
 
 /* ── header ─────────────────────────────────────────────────────────────── */
 
-export function LookHeader(props) { return props.look.hd ? <OwnHeader {...props} /> : <ReadyHeader {...props} />; }
+export function LookHeader(props) {
+  const { config, look, onCategory, onAll } = props; const own = look.hd ? <OwnHeader {...props} /> : <ReadyHeader {...props} />; if (!look.ba) return own;
+  const s = { config, look, products: config.products || [], category: onCategory, toProducts: onAll };
+  return <><Bars list={look.ba} s={s} />{own}<Bars list={look.ba} place="under" s={s} /></>;
+}
 function ReadyHeader({ config, look, cartCount = 0, onCart, onSearch, onCategory, onAll, still = false }) {
   const { businessName: name, logo, logoEmoji, promoText } = config;
   const ref = useRef(null);
   const [solid, setSolid] = useState(false);
   const [, tick] = useState(0);
   // See-through over a top that is a photo from edge to edge.
-  const over = look.header === 'split' && ['case', 'pages'].includes(look.hero.t);
+  const under = look.header === 'split' && underHeader(look, isNow); const over = Boolean(under) && !under.flat && (look.hero.t === 'none' || ['case', 'pages'].includes(look.hero.t));
   useEffect(() => {
     if (still) return undefined;
     const t = setInterval(() => tick((n) => n + 1), 60_000);
@@ -112,6 +118,8 @@ function Big({ lines, size, fit }) {
 function Hero({ s }) {
   const { config, look } = s; const h = look.hero;
   const words = heroWords(config, look); const photo = heroPhoto(config, look, s.products); const name = config.businessName;
+  // The first section opens the page: what the page is about is still there, for who cannot see it and for a search.
+  if (h.t === 'none') return <h1 className="sr-only">{words.title}</h1>;
   const tap = photo?.id !== undefined && photo?.id !== null && s.open ? () => s.open(photo.id) : undefined;
   const go = <Go to={h.to} sure className="lk-btn">{h.go}</Go>;
 
@@ -433,13 +441,18 @@ const PARTS = {
   deals: (s, o) => <Deals s={s} o={o} />, rows: (s, o) => <Rows s={s} o={o} />, pair: (s, o) => <Pair s={s} o={o} />, band: (s, o) => <Band s={s} o={o} />, say: (s, o) => <Say s={s} o={o} />, line: (s, o) => <Line o={o} />,
 };
 const part = (x) => (typeof x === 'string' ? { t: x } : x);
-const draw = (given, s, where) => given.map(part).map((o, i) => <Mark.Provider key={`${o.t}${i}`} value={spot(`${where}:${i}`)}>{PARTS[o.t] ? PARTS[o.t](s, o) : <More s={s} o={o} />}</Mark.Provider>);
+/** Sections by their days: one that is not for today is not on the page. */
+const drawn = ({ given, s, where }) => given.map(part).map((o, i) => isNow(o.b) && <Mark.Provider key={`${o.t}${i}`} value={spot(`${where}:${i}`)}>{PARTS[o.t] ? PARTS[o.t](s, o) : <More s={s} o={o} />}</Mark.Provider>);
+
+/** `then`: what stands after the first of them. */
+export const Sections = ({ then, ...p }) => { const all = drawn(p); if (then) all.splice(1, 0, <Fragment key="then">{then}</Fragment>); return all; };
 
 export function LookTop({ s: given, sale = null, short = false }) {
-  const { top, short: few } = given.look; const list = short ? few : top; const has = (t) => list.some((x) => part(x).t === t);
-  const after = !short && given.look.made ? given.look.after : []; const any = (t) => has(t) || after.some((x) => x.t === t);
+  const { top, short: few } = given.look; const list = short ? few : top; const has = (t) => list.some((x) => part(x).t === t && isNow(part(x).b));
+  const after = !short && given.look.made ? given.look.after : []; const any = (t) => has(t) || after.some((x) => x.t === t && isNow(x.b));
   const s = { ...withFacts(given), lone: any('star') ? star(given) : null, save: any('saving') ? biggestSaving(given.products) : null };
-  return <Here.Provider value={s}><Mark.Provider value={spot('hero')}><Hero s={s} /></Mark.Provider>{sale && !short && !has('sale') && !has('clock') && <div className="lk-sale">{sale}</div>}{draw(list, s, 'top')}</Here.Provider>;
+  const strip = sale && !short && !has('sale') && !has('clock') && <div className="lk-sale">{sale}</div>; const bare = s.look.hero.t === 'none';
+  return <Here.Provider value={s}><Mark.Provider value={spot('hero')}><Hero s={s} /></Mark.Provider>{!bare && strip}<Sections given={list} s={s} where="top" then={bare && strip} /></Here.Provider>;
 }
 
 /** The product list's own section: its title, the categories, and the list (children). */
@@ -462,7 +475,7 @@ export function LookProducts({ s, children }) {
 
 export function LookAfter({ s: given }) {
   const s = { ...withFacts(given), lone: star(given), save: biggestSaving(given.products) };
-  return <Here.Provider value={s}>{draw(s.look.after, s, 'after')}</Here.Provider>;
+  return <Here.Provider value={s}><Sections given={s.look.after} s={s} where="after" /></Here.Provider>;
 }
 
 /* ── footer ─────────────────────────────────────────────────────────────── */

@@ -37,6 +37,7 @@ import { takeRestoreIntent, restoreCartLines, syncCart, syncNote } from '../util
 import { isSoldOut, lineLimit, openOption } from '../utils/stockCount';
 import { lowest } from '../looks/looks.mjs';
 import { inStudio } from '../utils/tryOn.js';
+import { useShopApps } from '../apps/context.js';
 
 /**
  * Home — the main storefront page.
@@ -71,6 +72,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
   // Business config from context — changes when the route changes
   const config = useBusinessConfig();
+  const apps = useShopApps();   // widgets of the App store, or null
   const refreshShop = useRefreshShop();
   const { products: allProducts, categories, features, businessName, tagline, whatsappNumber, promoText, theme, logo, logoEmoji, coverImage } = config;
 
@@ -200,7 +202,11 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   }, [config.slug]);
 
   // The product to show full-screen (sale price applied), or null for the grid.
-  const detailProduct = productId ? saleProducts.find((p) => String(p.id) === String(productId)) : null;
+  // PocketLink Studio opens one of them while the page of a product is being designed.
+  const [sample, setSample] = useState(false);
+  const detailProduct = productId ? saleProducts.find((p) => String(p.id) === String(productId))
+    : inStudio && sample ? saleProducts.find((p) => p.image && !isSoldOut(p) && p.variants?.options?.length > 1) || saleProducts.find((p) => p.image) || null : null;
+  const ownPage = detailProduct && look?.pp && dress.parts.OwnProduct;   // the page a theme brings for a product
 
   // AI "Ask" / product search — kept inline on desktop, but on mobile it opens
   // from the bottom-nav "Ask" tab so the hero space goes back to the products.
@@ -364,8 +370,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   useEffect(() => {
     if (!inStudio) return undefined;
     const show = (e) => setCartOpen(Boolean(e.detail));
-    window.addEventListener('pl-cart', show);
-    return () => window.removeEventListener('pl-cart', show);
+    const see = (e) => setSample(Boolean(e.detail));
+    window.addEventListener('pl-cart', show); window.addEventListener('pl-product', see);
+    return () => { window.removeEventListener('pl-cart', show); window.removeEventListener('pl-product', see); };
   }, []);
 
   // ── Header cart button → open sidebar ────────────────────────────────────
@@ -463,8 +470,10 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
       {look ? (
         <>
           <dress.parts.LookTop s={forLook} sale={saleBanner} />
+          {apps?.parts.Above && <apps.parts.Above />}
           <dress.parts.LookProducts s={forLook}>{grid}</dress.parts.LookProducts>
           <dress.parts.LookAfter s={forLook} />
+          {dress.parts.LookOver && <dress.parts.LookOver s={forLook} />}
         </>
       ) : (<>
 
@@ -702,6 +711,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
               />
               </div>
             ) : (<>
+            {apps?.parts.Above && <apps.parts.Above />}
             {/* Shop all heading */}
             {products.length > 0 && (
               <h2 className="text-base font-extrabold text-gray-900 -mb-2">
@@ -837,7 +847,15 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
       {/* ── Product page (full-screen, shares this store's cart) ─────────────
           Driven by /{slug}/p/{id}; renders over the grid so the cart persists. */}
-      {detailProduct && (
+      {ownPage ? (
+        <dress.parts.OwnProduct
+          key={detailProduct.id}
+          product={detailProduct} look={look} s={forLook} config={config} rating={heroRating} itemCount={itemCount}
+          onClose={() => { setSample(false); if (productId) navigate(shopPath(config), keep); }}
+          onAddToCart={handleAddToCart}
+          onViewCart={() => { setSample(false); if (productId) navigate(shopPath(config), keep); setCartOpen(true); }}
+        />
+      ) : detailProduct && (
         <ProductDetail
           product={detailProduct}
           shown={isRestaurant && lang !== 'en' ? { name: dishName(detailProduct, lang), about: dishAbout(detailProduct, lang) } : null}

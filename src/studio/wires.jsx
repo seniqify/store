@@ -1,3 +1,5 @@
+import { WIDE } from '../looks/blocks.mjs';
+
 // Small drawings of the parts a theme can use, so a choice is seen and not read.
 // b x y w h r: strong box; s: soft box; c x y r: strong circle; o: soft circle;
 // l x y w: a line of words; h x y w: a heading; p d: a path; k d: a drawn line.
@@ -6,7 +8,7 @@ const SHOW = {
   'hero-square': 's 0 0 48 34 3;h 5 10 15;h 5 15 11;l 5 21 13;b 5 25 9 4 1;b 27 6 16 22 2', 'hero-arch': 's 0 0 48 34 3;h 5 11 15;l 5 17 13;b 5 23 9 4 1;p M27 30V15a8 8 0 0 1 16 0v15z', 'hero-banner': 's 0 0 48 34 3;b 4 5 40 24 3;w 8 18 17;w 8 22 11', 'hero-words': 's 0 0 48 34 3;h 9 10 30;h 14 15 20;b 19 22 10 4 1',
   'hero-case': 'b 0 0 48 34 3;w 13 20 22;w 17 24 14', 'hero-side': 's 0 0 48 34 3;h 5 11 14;l 5 17 12;b 5 22 9 4 1;b 25 0 23 34 0', 'hero-big': 's 0 0 48 34 3;b 5 6 30 7 1;b 5 15 24 7 1;b 32 14 11 14 1;l 5 27 16', 'hero-pages': 'b 2 3 14 20 0;b 17 3 14 20 0;b 32 3 14 20 0;h 2 27 20',
   'hero-fan': 's 0 0 48 34 3;q 19 7 12 17 -14;q 29 7 12 17 14;b 24 5 12 18 1;h 4 14 13;l 4 19 11', 'hero-box': 's 0 0 48 34 3;h 4 12 14;l 4 17 12;b 23 6 10 10 1;b 34 6 10 10 1;b 23 18 10 10 1;b 34 18 10 10 1', 'hero-label': 's 0 0 48 34 3;b 4 4 40 26 4;w 8 12 14;w 8 17 10;v 34 17 8', 'hero-stitch': 's 0 0 48 34 3;h 4 12 15;l 4 17 12;d 25 6 18 22;b 28 9 12 16 0',
-  'hero-petals': 's 0 0 48 34 3;h 4 12 15;l 4 17 12;f 34 17 12;c 34 17 7', 'hero-offers': 'b 2 4 44 12 3;s 2 18 21 12 3;s 25 18 21 12 3',
+  'hero-petals': 's 0 0 48 34 3;h 4 12 15;l 4 17 12;f 34 17 12;c 34 17 7', 'hero-none': 'n 3 3 42 17 2;c 14 11 5;h 24 8 15;l 24 13 11;s 3 23 20 9 2;s 25 23 20 9 2', 'hero-offers': 'b 2 4 44 12 3;s 2 18 21 12 3;s 25 18 21 12 3',
   // headers
   'header-centre': 's 0 0 48 34 3;k M4 9h5M4 12h5;h 16 9 16;c 42 10 2', 'header-mast': 's 0 0 48 34 3;h 10 7 28;l 9 15 7;l 20 15 7;l 31 15 7', 'header-bold': 's 0 0 48 34 3;c 7 10 3;h 12 9 14;c 37 10 2;c 43 10 2', 'header-tworow': 's 0 0 48 34 3;c 7 8 3;h 12 7 10;b 27 5 16 6 3;l 5 17 7;l 15 17 7;l 25 17 7', 'header-search': 'b 0 0 48 22 3;w 5 6 14;e 4 11 40 7 3', 'header-split': 'b 0 0 48 34 3;w 16 6 16;w 4 6 5;w 39 6 5',
   // footers
@@ -23,6 +25,7 @@ const SHOW = {
   steps: 'c 8 11 4;c 24 11 4;c 40 11 4;k M13 11h6M29 11h6;l 3 20 11;l 19 20 11;l 35 20 11;l 4 24 8;l 20 24 8;l 36 24 8', questions: 'l 4 7 30;k M41 5.5v5M38.5 8h5;k M4 13h40;l 4 17 26;k M41 15.5v5M38.5 18h5;k M4 23h40;l 4 27 32', reviews: 's 2 5 21 24 2;s 25 5 21 24 2;c 6 10 1.3;c 10 10 1.3;c 14 10 1.3;c 29 10 1.3;c 33 10 1.3;c 37 10 1.3;l 5 16 15;l 5 20 12;l 28 16 15;l 28 20 12', numbers: 'h 4 11 9;h 20 11 9;h 36 11 9;h 4 14 9;h 20 14 9;h 36 14 9;l 4 20 9;l 20 20 9;l 36 20 9',
   tabs: 'b 2 3 11 5 2;n 15 3 11 5 2;n 28 3 11 5 2;b 2 12 9 13 1;b 14 12 9 13 1;b 26 12 9 13 1;b 38 12 9 13 1;l 2 28 7;l 14 28 7;l 26 28 7', seen: 'k M6 10a6 6 0 1 0 2-4.5M8 2.5v3.3h3.3;b 2 18 10 12 1;b 14 18 10 12 1;b 26 18 10 12 1;b 38 18 10 12 1', sale: 'b 2 6 21 22 2;b 25 6 21 22 2;w 6 12 12;w 6 17 8;w 29 12 12;w 29 17 8', clock: 'h 13 5 22;b 5 12 8 12 1;b 15.5 12 8 12 1;b 26 12 8 12 1;b 36.5 12 8 12 1;l 6 27 6;l 17 27 6;l 27 27 6;l 37 27 6', coupon: 'n 3 8 42 18 2;k M31 9v3M31 15v3M31 21v3;h 7 13 16;l 7 19 12;b 34 14 8 6 1',
   enquiry: 'h 3 9 15;l 3 15 14;n 22 5 23 6 1;n 22 13 23 9 1;b 22 24 23 5 1', notice: 'b 0 12 48 10 0;v 9 17 2;w 14 16 22', gap: 'l 4 5 40;k M24 11v12M21.5 13.5L24 11l2.5 2.5M21.5 20.5L24 23l2.5-2.5;l 4 28 40',
+  cols: 's 2 4 14 26 2;s 18 4 28 12 2;s 18 18 13 12 2;s 33 18 13 12 2;h 4 8 9;l 4 13 8;h 21 8 14;l 21 12 18', free: 'd 1 2 46 30;b 5 6 17 20 2;q 24 12 12 14 12;h 27 8 15;c 40 24 4;k M30 26l6 4M30 26v5M30 26h5',
   // edges, patterns, photo shapes
   'edge-': 's 2 4 44 26 0;b 2 4 44 13 0', 'edge-bottom': 's 2 4 44 26 0;p M2 4h44v12a5.5 5.5 0 0 1-11 0 5.5 5.5 0 0 1-11 0 5.5 5.5 0 0 1-11 0 5.5 5.5 0 0 1-11 0z', 'edge-wave': 's 2 4 44 26 0;p M2 4h44v13c-7 0-7 7-14.6 7S24 17 17 17s-7.5 7-15 7z', 'edge-zigzag': 's 2 4 44 26 0;p M2 4h44v12l-5.5 6-5.5-6-5.5 6-5.5-6-5.5 6-5.5-6-5.5 6L2 16z', 'edge-slant': 's 2 4 44 26 0;p M2 4h44v10L2 26z',
   'cut-': 'b 14 4 20 26 1', 'cut-arch': 'p M14 30V14a10 10 0 0 1 20 0v16z', 'cut-round': 'c 24 17 13', 'ratio-1/1': 'b 13 6 22 22 1', 'ratio-4/5': 'b 14 4 20 26 1', 'ratio-3/4': 'b 14.5 3 19 28 1', 'ratio-4/3': 'b 9 7 30 21 1',
@@ -44,3 +47,24 @@ function draw(item, i) {
 export default function Wire({ k, className = '' }) {
   return SHOW[k] ? <svg viewBox="0 0 48 34" fill="currentColor" aria-hidden="true" className={`st-wire ${className}`}>{SHOW[k].split(';').map(draw)}</svg> : null;
 }
+
+/* ── a start, as a small drawing ────────────────────────────────────────── */
+const Bar = ({ x, y, w, h = 2, o = 0.85, r = 0.8 }) => <rect x={x} y={y} width={Math.max(0.5, w)} height={h} rx={r} opacity={o} />;
+function inBox(list, x, y, w, h, mid) {
+  const size = { head: 3, text: 3.4, list: 4.6, photo: h * 0.6, product: h * 0.6, clock: 4, code: 4, btn: 3, icon: 3, stars: 1.6 }; let top = y; const out = [];
+  list.forEach((b, i) => {
+    const high = Math.min(size[b.p] || 2, h - (top - y)); if (high < 1) return; const wide = { head: 0.8, text: 0.9, btn: 0.5, icon: 0.16, stars: 0.5 }[b.p] || (['photo', 'product', 'clock', 'code'].includes(b.p) ? 1 : 0.8); const from = mid ? x + (w * (1 - wide)) / 2 : x;
+    if (b.p === 'text' || b.p === 'list') for (let k = 0; k * 1.8 < high; k += 1) out.push(<Bar key={`${i}${k}`} x={from} y={top + k * 1.8} w={w * wide * (k ? 0.7 : 1)} h={0.9} o={0.5} />); else out.push(<Bar key={i} x={from} y={top} w={w * wide} h={high} o={b.p === 'photo' || b.p === 'product' ? 0.62 : 0.9} r={b.p === 'btn' ? 1.5 : 0.8} />);
+    top += high + 1.4;
+  });
+  return out;
+}
+export function StartWire({ of: o }) {
+  const svg = (inside, h = 32) => <svg viewBox={`0 0 48 ${h}`} fill="currentColor" aria-hidden="true" className="st-wire">{inside}</svg>;
+  if (o.bl) { const wide = o.at === 'corner' || o.at === 'left' ? 22 : 30; const x = o.at === 'left' ? 2 : o.at === 'corner' ? 24 : 9; const beside = ['left', 'right'].includes(o.sp); return svg(<><Bar x={0} y={0} w={48} h={32} o={0.14} r={2} /><Bar x={x} y={3} w={wide} h={26} o={0.26} r={2} />{beside && <Bar x={x} y={3} w={wide * 0.42} h={26} o={0.6} r={2} />}{inBox(o.bl, x + 2 + (beside ? wide * 0.42 : 0), 6, wide * (beside ? 0.58 : 1) - 4, 20, o.al === 'center')}</>); }
+  if (o.th) { const k = 48 / WIDE.d; const h = Math.round(o.h * k); return svg(<><Bar x={0} y={0} w={48} h={h} o={0.14} r={1.5} />{o.th.map((b, i) => { const [x, y, w, t] = b.d.map((n) => n * k); const high = t || { head: 4, text: 2.6, product: 3, clock: 3.4 }[b.p] || 3; return b.k === 'circle' || b.k === 'burst' ? <circle key={i} cx={x + w / 2} cy={y + high / 2} r={w / 2} opacity={b.p === 'shape' ? 0.35 : 0.65} /> : <Bar key={i} x={x} y={y} w={b.p === 'head' ? w * 0.8 : w} h={high} o={b.p === 'photo' ? 0.45 : b.p === 'shape' ? 0.4 : 0.95} r={b.k === 'arch' ? 7 : 0.8} />; })}</>, h); }
+  const rows = o.rows || []; const h = rows.length > 1 ? 15 : 28; return svg(rows.map((r, i) => { const all = r.c.reduce((n, c) => n + c.w, 0); return r.c.map((c, j) => { const w = (46 * c.w) / all - 2; const from = 1 + r.c.slice(0, j).reduce((n, k) => n + (46 * k.w) / all, 0); const box = c.f || c.src; return <g key={`${i}${j}`}><Bar x={from} y={1 + i * 16} w={w} h={h} o={c.src ? 0.5 : box ? 0.28 : 0.12} r={1.5} />{inBox(c.bl, from + (box ? 1.6 : 0), 2.6 + i * 16, w - (box ? 3.2 : 0), h - 3)}</g>; }); }));
+}
+export function LayoutWire({ ws }) { const all = ws.reduce((a, b) => a + b, 0); return <svg viewBox="0 0 48 20" fill="currentColor" aria-hidden="true" className="st-wire">{ws.map((w, i) => { const wide = (48 * w) / all; const from = (48 * ws.slice(0, i).reduce((a, b) => a + b, 0)) / all; return <rect key={i} x={from + 1} y="1" width={wide - 2} height="18" rx="2" opacity=".7" />; })}</svg>; }
+/** A banner, where it stands. */
+export const BarWire = ({ o }) => { const foot = o.at === 'foot', low = o.z === 'l'; const y = foot ? 25 : o.at === 'under' ? 9 : 0; return <svg viewBox="0 0 48 32" fill="currentColor" aria-hidden="true" className="st-wire"><rect width="48" height="32" rx="2" opacity=".14" />{o.at === 'under' && <rect width="48" height="8" rx="1" opacity=".3" />}<rect y={y} width="48" height={low ? 11 : 7} opacity=".62" /><rect x={o.k === 'move' ? 2 : 11} y={y + (low ? 4.5 : 2.6)} width={o.k === 'move' ? 12 : o.go ? 16 : 26} height="1.8" rx=".8" fill="var(--wb)" />{o.k === 'move' && <><rect x="18" y={y + 2.6} width="12" height="1.8" rx=".8" fill="var(--wb)" /><rect x="34" y={y + 2.6} width="12" height="1.8" rx=".8" fill="var(--wb)" /></>}{o.go && <rect x="30" y={y + (low ? 3.6 : 1.8)} width="9" height="3.4" rx="1.6" fill="var(--wb)" />}</svg>; };

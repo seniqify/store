@@ -5,7 +5,7 @@ import { whatsappLink } from '../utils/theme';
 import { hasAnyOptions, resolveSelection } from '../utils/variants';
 import { openOption } from '../utils/stockCount';
 import { inStudio, tryingOn } from '../utils/tryOn.js';
-import { categoryPhotos, contrast, onColor, photoOf, readable, withPhoto } from './looks.mjs';
+import { categoryPhotos, contrast, onColor, photoChoices, photoOf, readable, withPhoto } from './looks.mjs';
 
 /** What the parts of a theme share, without drawing anything. */
 
@@ -39,14 +39,18 @@ export const reaches = (days) => (/^\d/.test(days) ? `It reaches you in ${days}`
 export const TEAM_PHOTOS = '_studio';
 const teamUrl = (file) => supabase.storage.from('product-images').getPublicUrl(`${TEAM_PHOTOS}/${file}`).data.publicUrl;
 /**
- * The photo a design means, for this shop: { src, id?, name? }, or null. 'cover', or
- * 'p3' for the third product with a photo (the last one when there are fewer).
+ * The photo a design means, for this shop: { src, id?, name? }, or null. 'cover', 'p3'
+ * for the third product with a photo (the last one when there are fewer), 'c2' for
+ * the photo of the second category. A shop with services or rooms has other photos
+ * too: of its work, of its rooms.
  */
 export function photoAt(v, s) {
   if (!v || !s) return null;
   if (v.startsWith('f:')) return { src: teamUrl(v.slice(2)) };
-  const all = withPhoto(s.products || s.config?.products); const cover = s.config?.coverImage;
-  if (v === 'cover' && cover) return { src: cover };
+  const cover = s.config?.coverImage; if (v === 'cover' && cover) return { src: cover };
+  if (v.startsWith('c') && v !== 'cover') { const cats = categoryPhotos(s.config, s.products || s.config?.products).filter((c) => c.src); const c = cats[Math.min(cats.length, Number(v.slice(1))) - 1]; if (c) return { src: c.src, name: c.label }; }
+  if (s.photos) { const own = photoChoices(s.config).filter((p) => p.id !== 'cover'); const x = own[Math.min(own.length, Number(v.slice(1)) || 1) - 1]; return x ? { src: x.src, name: x.label } : null; }
+  const all = withPhoto(s.products || s.config?.products);
   const p = all[Math.min(all.length, v === 'cover' ? 1 : Number(v.slice(1))) - 1];
   return p ? { src: photoOf(p), id: p.id, name: p.name } : null;
 }
@@ -81,5 +85,8 @@ export function wayTo(to, s) {
   if (to === 'top') return { tap: () => window.scrollTo({ top: 0, behavior: 'smooth' }), word: 'Back to the top' };
   if (to === 'offers') return { tap: () => { const el = document.querySelector('.lk-sale, [data-sale]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); else s.toProducts?.(); }, word: 'See the offers' };
   if (/^c\d$/.test(to || '')) { const cats = categoryPhotos(config, s.products || config.products); const c = cats[Number(to.slice(1)) - 1]; return c ? { tap: () => s.category?.(c.id), word: c.label } : null; }
-  return { tap: () => s.toProducts?.(), word: 'Shop now' };
+  return { tap: () => s.toProducts?.(), word: s.toWord || 'Shop now' };
 }
+
+/** What the pieces of a header, a footer and a cart are given. */
+export const gear = (props, place) => ({ ...props, in: place, home: props.onAll ? () => window.scrollTo({ top: 0, behavior: 'smooth' }) : undefined, chat: whatsappLink(props.config.whatsappNumber, props.config.businessName, props.config.waMessage) });

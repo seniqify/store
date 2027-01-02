@@ -8,11 +8,13 @@
  */
 import { cleanOwn, OWN, PIECES } from '../looks/design.mjs';
 
-export const AREAS = Object.freeze({ hd: Object.freeze({ key: 'header', name: 'Header' }), ft: Object.freeze({ key: 'footer', name: 'Footer' }), ct: Object.freeze({ key: 'cart', name: 'Cart' }) });
-/** 'hd', 'ft' or 'ct' for a key of a header, a footer or a cart; '' for a section. */
+export const AREAS = Object.freeze({ hd: Object.freeze({ key: 'header', name: 'Header' }), ft: Object.freeze({ key: 'footer', name: 'Footer' }), ct: Object.freeze({ key: 'cart', name: 'Cart' }), pp: Object.freeze({ key: 'product', name: 'Product page' }) });
+/** Made of pieces or the ordinary one; the header and the footer also have ready ones with a name. */
+export const solo = (w) => w === 'ct' || w === 'pp';
+/** 'hd', 'ft', 'ct' or 'pp' for a key of a header, a footer, a cart or the page of a product; '' for a section. */
 export const areaOf = (key) => { const w = String(key).split(':')[0]; return OWN[w] ? w : Object.keys(AREAS).find((a) => AREAS[a].key === w) || ''; };
-export const areaOn = (d, w) => Boolean(d[w]) && (w === 'ct' || d[AREAS[w].key] === 'own');
-export const zoneNames = (w, n = 3) => (w === 'hd' ? ['Left', 'Middle', 'Right'] : w === 'ct' ? ['Top, always seen', 'Middle, it scrolls', 'End, always seen'] : Array.from({ length: n }, (_, i) => `Column ${i + 1}`));
+export const areaOn = (d, w) => Boolean(d[w]) && (solo(w) || d[AREAS[w].key] === 'own');
+export const zoneNames = (w, n = 3) => (w === 'hd' ? ['Left', 'Middle', 'Right'] : w === 'ct' ? ['Top, always seen', 'Middle, it scrolls', 'End, always seen'] : w === 'pp' ? ['Beside the words', 'The words', 'Under both'] : Array.from({ length: n }, (_, i) => `Column ${i + 1}`));
 
 /* ── the pieces, in words ───────────────────────────────────────────────── */
 // [name, what it shows]
@@ -22,12 +24,15 @@ export const PIECE_NAMES = Object.freeze({
   clock: ['Time left of a sale', 'While one runs'], line: ['Line', 'Between two pieces'], space: ['Empty space', 'Between two pieces'], big: ['Giant name', 'As wide as the page'], address: ['Address', 'With the way to it'], hours: ['Opening times', 'All seven days'], money: ['UPI and bank', 'With copy buttons'],
   pays: ['Ways to pay', 'Cash, UPI, cards'], stars: ['Stars', 'From real reviews'], photos: ['Product photos', 'Small squares'], gst: ['GST number', 'When the shop has one'], tagline: ['The shop’s line', 'Under its name'],
   head: ['Title and close', 'Your cart, 2 items'], free: ['Free delivery bar', 'How much is missing'], lines: ['What is in it', 'Photo, number, price'], more: ['You may also like', 'Products to add'], eta: ['When it comes', 'The shop’s own time'], sum: ['The bill', 'Delivery, GST, total'], saved: ['You save', 'Against the MRP'], pay: ['Checkout button', 'To the order'], keep: ['Keep shopping', 'Closes the cart'], upi: ['UPI ID', 'To pay at once'],
+  pics: ['Photos', 'All photos of the product'], title: ['Name', 'With veg or non-veg'], price: ['Price', 'With the MRP'], opts: ['Sizes and choices', 'The customer picks one'], buy: ['Button to buy', 'Puts it in the cart'], kind: ['Category', 'One tap to the others'], rate: ['Stars', 'Of the product, or the shop'], sold: ['How many were sold', 'When there are enough'],
+  about: ['About it', 'The shop’s own text'], attrs: ['Details', 'Cloth, size, weight'], comes: ['When it comes', 'Delivery and payment'], ask: ['Ask on WhatsApp', 'With the name of the product'], share: ['Share', 'Sends the link'], said: ['Reviews', 'Of this product'], like: ['You may also like', 'Others of the same kind'],
 });
 /** What the picker shows for each place, in groups. */
 export const PIECE_GROUPS = Object.freeze({
   hd: [['The shop', ['name', 'tagline', 'open', 'stars']], ['Find and buy', ['menu', 'burger', 'search', 'find', 'cart']], ['Talk', ['wa', 'call']], ['Say something', ['words', 'btn', 'offer', 'clock', 'fact', 'icon', 'photo']], ['Between', ['line', 'space']]],
   ft: [['The shop', ['name', 'tagline', 'address', 'hours', 'stars', 'gst', 'big']], ['Find and buy', ['menu', 'photos', 'btn']], ['Talk', ['wa', 'call', 'open']], ['Pay', ['pays', 'money', 'fact']], ['Say something', ['words', 'icon', 'photo']], ['Between', ['line', 'space']]],
   ct: [['Always there', ['head', 'lines', 'sum', 'pay']], ['Sell more', ['free', 'more', 'saved', 'offer', 'clock']], ['Make it sure', ['eta', 'fact', 'icon', 'wa', 'call', 'upi']], ['Say something', ['words', 'btn', 'photo', 'keep']], ['Between', ['line', 'space']]],
+  pp: [['Always there', ['pics', 'title', 'price', 'opts', 'buy']], ['About the product', ['about', 'attrs', 'kind', 'comes']], ['Make it sure', ['rate', 'sold', 'said', 'fact', 'pays', 'icon', 'ask']], ['Sell more', ['like', 'offer', 'clock']], ['Say something', ['words', 'btn', 'photo', 'wa', 'call', 'share']], ['Between', ['line', 'space']]],
 });
 const reach = (w) => (w === 'hd' ? [['', 'Icon'], ['button', 'Button'], ['words', 'Words']] : [['', 'Words'], ['button', 'Button']]);
 /** The kinds of a piece in this place: [[value, name]], or null. */
@@ -36,15 +41,16 @@ export function kindsOf(w, p) {
   return {
     name: [['', 'Logo and name'], ['mark', 'Logo'], ['words', 'Name']], menu: [['', 'Words'], ['pills', 'Buttons'], ['photos', 'With photos']], search: [['', 'Filled'], ['line', 'Outline'], ['white', 'White']], cart: [['', 'Icon'], ['word', 'Icon and word'], ['pill', 'Button']],
     open: [['', 'Short'], ['more', 'With the time']], fact: [['', 'Delivery'], ['pay', 'Payment'], ['all', 'All']], btn: [['', 'Full'], ['line', 'Outline'], ['word', 'Words']], lines: [['', 'Small photo'], ['big', 'Big photo'], ['names', 'No photo']], sum: [['', 'Every line'], ['short', 'Only the total']], pay: [['', 'Word'], ['total', 'With the total']],
+    pics: [['', 'To swipe'], ['thumbs', 'Small ones under it'], ['side', 'Small ones beside it'], ['grid', 'All at once'], ['one', 'Only the first']], price: [['', 'With what is saved'], ['line', 'In one line'], ['short', 'Without the percent']], opts: [['', 'Buttons'], ['boxes', 'With the price'], ['list', 'A list to open']], buy: [['', 'One button'], ['price', 'With the price on it'], ['two', 'Also “Buy now”']], about: [['', 'Open'], ['fold', 'Opens with a tap']], attrs: [['', 'With ticks'], ['table', 'A table'], ['chips', 'Small boxes']],
   }[p] || null;
 }
 export const SIZE_NAMES = Object.freeze([['s', 'Small'], ['', 'Normal'], ['l', 'Large'], ['xl', 'Huge']]);
 export const INK_NAMES = Object.freeze([['', 'Normal'], ['main', 'Main colour'], ['soft', 'Quiet']]);
 export const SCREEN_NAMES = Object.freeze([['', 'Everywhere'], ['ph', 'Phone'], ['dk', 'Computer']]);
 /** How many a piece shows when nothing is set. */
-export const USUAL = Object.freeze({ hd: { menu: 5 }, ft: { menu: 6, photos: 6 }, ct: { more: 4 } });
+export const USUAL = Object.freeze({ hd: { menu: 5 }, ft: { menu: 6, photos: 6 }, ct: { more: 4 }, pp: { said: 3, like: 6 } });
 /** The words a button of a piece says by itself. */
-export const SAYS = Object.freeze({ head: 'Your cart', pay: 'Checkout', keep: 'Keep shopping', more: 'You may also like', btn: 'See the offers', icon: 'Made by hand', words: 'Free exchange in 7 days' });
+export const SAYS = Object.freeze({ head: 'Your cart', pay: 'Checkout', keep: 'Keep shopping', more: 'You may also like', btn: 'See the offers', icon: 'Made by hand', words: 'Free exchange in 7 days', buy: 'Add to cart', about: 'About this product', attrs: 'Details', ask: 'Ask about it on WhatsApp', said: 'What buyers say', like: 'You may also like' });
 
 /* ── ready starts ───────────────────────────────────────────────────────── */
 const ph = (p, o) => ({ p, on: 'ph', ...o }); const dk = (p, o) => ({ p, on: 'dk', ...o }); const P = (p, o) => ({ p, ...o });
@@ -84,13 +90,19 @@ export const STARTS = Object.freeze({
     ['trust', 'Make it sure', { rows: [{ z: [[P('head')], [P('lines', { k: 'big' }), P('line'), P('fact', { k: 'all' })], [P('eta'), P('sum'), P('pay'), P('wa')]] }] }],
     ['sheet', 'From below', { at: 'bottom', w: 560, ht: 'brand', rows: [{ z: [[P('head')], [P('lines', { k: 'names' })], [P('sum', { k: 'short' }), P('pay', { k: 'total' })]] }] }],
   ],
+  pp: [
+    ['usual', 'Photos, then words', { rows: [{ z: [[P('pics', { k: 'thumbs' })], [P('title'), P('rate'), P('price'), P('opts'), P('buy'), P('comes'), P('about', { k: 'fold' }), P('attrs', { k: 'table' })], [P('said'), P('like')]] }] }],
+    ['big', 'All photos, large', { w: 62, wide: true, rows: [{ z: [[P('pics', { k: 'grid' })], [P('kind'), P('title', { z: 'l' }), P('price', { k: 'line' }), P('about'), P('opts', { k: 'boxes' }), P('buy', { k: 'price' }), P('ask')], [P('attrs', { k: 'chips' }), P('like')]] }] }],
+    ['sure', 'Make it sure', { rows: [{ tone: 'soft', z: [[P('pics', { k: 'side' }), P('said', { n: 4 })], [P('title'), P('sold'), P('price'), P('opts'), P('buy', { k: 'two' }), P('fact', { k: 'all' }), P('line'), P('attrs'), P('about'), P('ask')], [P('like')]] }] }],
+    ['one', 'One below the other', { lay: 'one', bar: 'all', rows: [{ z: [[P('pics')], [P('kind'), P('title', { z: 'xl' }), P('price'), P('opts'), P('buy'), P('about'), P('attrs', { k: 'table' }), P('comes')], [P('said'), P('like')]] }] }],
+  ],
 });
-const wear = (d, w, own) => ({ ...d, ...(w === 'ct' ? {} : { [AREAS[w].key]: 'own' }), [w]: cleanOwn(own, w) });
+const wear = (d, w, own) => ({ ...d, ...(solo(w) ? {} : { [AREAS[w].key]: 'own' }), [w]: cleanOwn(own, w) });
 export const startWith = (d, w, id) => wear(d, w, STARTS[w].find(([k]) => k === id)?.[2] || STARTS[w][0][2]);
 /** What is on the page now, as pieces. */
-export const takeApart = (d, w) => (areaOn(d, w) ? d : w === 'ct' ? startWith(d, 'ct', 'more') : wear(d, w, AS_PIECES[w][d[AREAS[w].key]] || STARTS[w][0][2]));
-/** A ready one again (for the cart: the ordinary cart). The pieces go; undo brings them back. */
-export function readyOne(d, w, name) { const { [w]: gone, ...rest } = d; return w === 'ct' ? rest : { ...rest, [AREAS[w].key]: name }; }
+export const takeApart = (d, w) => (areaOn(d, w) ? d : w === 'ct' ? startWith(d, 'ct', 'more') : w === 'pp' ? startWith(d, 'pp', 'usual') : wear(d, w, AS_PIECES[w][d[AREAS[w].key]] || STARTS[w][0][2]));
+/** A ready one again (for the cart and the product page: the ordinary one). The pieces go; undo brings them back. */
+export function readyOne(d, w, name) { const { [w]: gone, ...rest } = d; return solo(w) ? rest : { ...rest, [AREAS[w].key]: name }; }
 
 /* ── changing them ──────────────────────────────────────────────────────── */
 const at = (key) => { const [w, r, z, i] = String(key).split(':'); return OWN[w] && r !== undefined ? { w, r: Number(r), z: z === undefined ? -1 : Number(z), i: i === undefined ? -1 : Number(i) } : null; };
@@ -100,7 +112,7 @@ const withRows = (d, w, rows) => ({ ...d, [w]: { ...d[w], rows } });
 const inRow = (d, a, f) => withRows(d, a.w, rowsOf(d, a.w).map((r, n) => (n === a.r ? f(r) : r)));
 const inZone = (d, a, f) => inRow(d, a, (r) => ({ ...r, z: r.z.map((z, n) => (n === a.z ? f(z) : z)) }));
 export const isPiece = (key) => (at(key)?.i ?? -1) >= 0;
-export const isRow = (key) => { const a = at(key); return Boolean(a) && a.z < 0 && a.w !== 'ct'; };
+export const isRow = (key) => { const a = at(key); return Boolean(a) && a.z < 0 && !solo(a.w); };
 export const rowAt = (d, key) => { const a = at(key); return (a && rowsOf(d, a.w)[a.r]) || null; };
 export const pieceAt = (d, key) => { const a = at(key); return (a && a.i >= 0 && rowsOf(d, a.w)[a.r]?.z[a.z]?.[a.i]) || null; };
 export const placeOf = at;
@@ -134,7 +146,7 @@ export function stepPiece(d, key, by) {
   return next ? movePiece(d, key, next, by < 0 ? Infinity : 0) : null;
 }
 
-export const canAddRow = (d, w) => w !== 'ct' && rowsOf(d, w).length < OWN[w].rows;
+export const canAddRow = (d, w) => !solo(w) && rowsOf(d, w).length < OWN[w].rows;
 export function addRow(d, w) { if (!canAddRow(d, w)) return { d, key: '' }; const rows = rowsOf(d, w); return { d: withRows(d, w, [...rows, { z: w === 'hd' ? [[], [], []] : [[], []], h: w === 'hd' ? 56 : 40 }]), key: `${w}:${rows.length}` }; }
 /** Why a row cannot go, or '' when it can. */
 export function keepsRow(d, key) {

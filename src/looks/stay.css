@@ -5,7 +5,7 @@
  * ordinary parts of a hotel page (components/stay/guest.css) the theme's shapes.
  * ───────────────────────────────────────────────────────────────────────── */
 .hs[data-look] { background: var(--page); }
-.hs[data-look] :is(h1, h2, h3) { font-weight: var(--hw); letter-spacing: 0; } .hs[data-look] h2 { font-size: calc(clamp(31px, 4.2vw, 54px) * var(--hs)); line-height: 1.08; } .hs[data-look] .hs-two h2 { font-size: calc(clamp(28px, 3.2vw, 42px) * var(--hs)); }
+.hs[data-look] :is(h1, h2, h3) { font-weight: var(--hw); letter-spacing: 0; } .hs[data-look] h2:where(:not(.pg *)) { font-size: calc(clamp(31px, 4.2vw, 54px) * var(--hs)); line-height: 1.08; } .hs[data-look] .hs-two h2 { font-size: calc(clamp(28px, 3.2vw, 42px) * var(--hs)); }
 .sl { container-type: inline-size; position: relative; font-family: var(--text); --gut: clamp(18px, 5cqw, 72px); } .sl *, .sl *::before, .sl *::after { box-sizing: border-box; min-width: 0; }
 .sl h1 { --f: 62; font-size: calc(var(--f) * 1px * var(--hs)); line-height: 1; margin: 0; overflow-wrap: break-word; text-wrap: balance; } .sl h1[data-size="m"] { --f: 44; } .sl h1[data-size="s"] { --f: 33; line-height: 1.06; } .sl p { margin: 0; }
 .sl-top { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 14px var(--gut) 0; color: #fff; } .sl-top > p { flex: 1; display: flex; align-items: center; gap: 10px; font-weight: 600; } .sl-top > p img { width: 42px; height: 42px; border-radius: 8px; object-fit: contain; background: #fff; }

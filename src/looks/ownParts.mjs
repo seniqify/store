@@ -39,5 +39,7 @@ export const shownByTheme = (look, config) => [...(look?.top || []), ...(look?.a
 export function keepOwn(own) {
   const out = {};
   for (const id of OWN_PARTS) if (own?.[id] && typeof own[id] === 'object' && Object.values(own[id]).some((v) => (Array.isArray(v) ? v.length : v))) out[id] = own[id];
+  // The words and photos a theme asks for by itself (design.mjs, asked): { a1: '…' }.
+  const said = Object.entries(own?.asks && typeof own.asks === 'object' ? own.asks : {}).filter(([k, v]) => /^a\d{1,2}$/.test(k) && typeof v === 'string' && v.trim()); if (said.length) out.asks = Object.fromEntries(said);
   return Object.keys(out).length ? out : null;
 }

@@ -72,7 +72,10 @@ function Dates({ s, big }) {
   );
 }
 
+/** Parts of the page that the team left out, because a section of the theme says it. */
+const without = (s, part) => Boolean(s.look.off?.includes(part));
 function How({ s }) {
+  if (without(s, 'how')) return null;
   return (
     <section className="sv-how"><div className="sv-w"><h2>How it works</h2>
       <ol>{s.how.map(([t, d], i) => <li key={t}><i aria-hidden="true">{i + 1}</i><span><b>{t}</b><small>{d}</small></span></li>)}</ol>
@@ -87,7 +90,7 @@ function Rest({ s }) {
       {rules.mode !== 'shop' && rules.areas.length > 0 && <div><h2>{s.quote ? 'Areas we work in' : 'Areas we visit'}</h2><ul className="sv-areas">{rules.areas.map((a) => <li key={a}>{a}</li>)}</ul></div>}
       {rules.mode !== 'visit' && config.address && <div><h2>Where we are</h2><p>{shopPlace(config.address, config.city)}</p></div>}
       <div><h2>Open</h2><p>{hoursText(rules)}</p></div>
-      <div className="sv-faq"><h2>Questions</h2>{s.faq.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
+      {!without(s, 'faq') && <div className="sv-faq"><h2>Questions</h2>{s.faq.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>}
     </div></section>
   );
 }
@@ -108,7 +111,7 @@ function Haazir({ s }) {
           ? <div className="hz-ticket hz-ask"><div><small>{s.fair.length ? 'Is your date free?' : 'Tell us the work, get your price'}</small><Dates s={s} /></div><button type="button" className="sv-go" disabled={!s.services.length} onClick={main(s)}>Get a price<ArrowRight size={20} /></button></div>
           : <button type="button" className="hz-ticket" onClick={main(s)}><span><small>{s.visit ? 'We can come' : 'Next free time'}</small><b>{freeAt(s)}</b></span><i><ArrowRight size={26} /></i></button>}
       </div>
-      <Notes s={s} />
+      <Notes s={s} />{s.mid}
       <section className="sv-list" id="services"><div className="sv-w"><h2>What we do</h2><Cats s={s} />
         <ul className="hz-tiles">
           {s.shown.map((x) => (
@@ -118,8 +121,8 @@ function Haazir({ s }) {
         </ul><Empty s={s} />
       </div></section>
       <How s={s} />
-      {work.length > 0 && <section className="sv-list"><div className="sv-w"><h2>Our work</h2><div className="sv-rail hz-work">{work.map((u) => <img key={u} src={u} alt="Our work" loading="lazy" />)}</div></div></section>}
-      <Rest s={s} />
+      {work.length > 0 && !without(s, 'work') && <section className="sv-list"><div className="sv-w"><h2>Our work</h2><div className="sv-rail hz-work">{work.map((u) => <img key={u} src={u} alt="Our work" loading="lazy" />)}</div></div></section>}
+      {s.end}<Rest s={s} />
     </>
   );
 }
@@ -142,7 +145,7 @@ function Aaina({ s }) {
         </div>
       </header>
       <Notes s={s} />
-      {s.team.length > 1 && <section className="sv-w an-team"><h2>Who you meet</h2><ul>{s.team.slice(0, 8).map((w) => <li key={w.id}><i aria-hidden="true">{face(w.name)}</i>{firstName(w.name)}</li>)}</ul></section>}
+      {s.team.length > 1 && !without(s, 'team') && <section className="sv-w an-team"><h2>Who you meet</h2><ul>{s.team.slice(0, 8).map((w) => <li key={w.id}><i aria-hidden="true">{face(w.name)}</i>{firstName(w.name)}</li>)}</ul></section>}{s.mid}
       <section className="sv-list" id="services"><div className="sv-w">
         <div className="an-card"><h2>Rate card</h2>
           <div className="an-groups">
@@ -158,8 +161,8 @@ function Aaina({ s }) {
           </div><Empty s={s} />
         </div>
       </div></section>
-      {work.length > 0 && <section className="sv-w an-work"><h2>Our work</h2><div data-n={Math.min(work.length, 6)}>{work.slice(0, 6).map((u) => <img key={u} src={u} alt="Our work" loading="lazy" />)}</div></section>}
-      <How s={s} /><Rest s={s} />
+      {work.length > 0 && !without(s, 'work') && <section className="sv-w an-work"><h2>Our work</h2><div data-n={Math.min(work.length, 6)}>{work.slice(0, 6).map((u) => <img key={u} src={u} alt="Our work" loading="lazy" />)}</div></section>}
+      <How s={s} />{s.end}<Rest s={s} />
     </>
   );
 }
@@ -178,7 +181,7 @@ function Mandap({ s }) {
           ? <><div><h2>{s.fair.length ? 'Is your date free?' : 'Tell us the day, get your price'}</h2><Dates s={s} big /></div><button type="button" className="sv-go" disabled={!s.services.length} onClick={main(s)}>Get a price</button></>
           : <><div><h2>Next free time</h2><p className="md-free">{freeAt(s)}</p></div><button type="button" className="sv-go" disabled={!s.services.length} onClick={main(s)}>Book a time</button></>}
       </div></section>
-      <Notes s={s} />
+      <Notes s={s} />{s.mid}
       <section className="sv-list" id="services"><div className="sv-w"><h2>What we do</h2><Cats s={s} />
         <ul className="md-cards" data-n={s.shown.length}>
           {s.shown.map((x) => (
@@ -187,8 +190,8 @@ function Mandap({ s }) {
           ))}
         </ul><Empty s={s} />
       </div></section>
-      {work.length > 0 && <section className="sv-w md-album"><h2>Our work</h2><div>{work.slice(0, 12).map((u) => <img key={u} src={u} alt="Our work" loading="lazy" />)}</div></section>}
-      <How s={s} /><Rest s={s} />
+      {work.length > 0 && !without(s, 'work') && <section className="sv-w md-album"><h2>Our work</h2><div>{work.slice(0, 12).map((u) => <img key={u} src={u} alt="Our work" loading="lazy" />)}</div></section>}
+      <How s={s} />{s.end}<Rest s={s} />
     </>
   );
 }

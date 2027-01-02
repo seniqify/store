@@ -1,10 +1,14 @@
 // The left side of the editor: one panel for each thing in the rail. `d` is the
 // design, `set(next, key)` changes it; changes with the same key are one step of undo.
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, GripVertical, Plus, RotateCcw, Save, Shuffle, Trash2, TriangleAlert } from 'lucide-react';
-import { ADD, ago, BUTTON_NAMES, CARD_NAMES, checks, CHIP_NAMES, COLOURS, HEAD_FONTS, headFont, HEADING_NAMES, canAdd, isPage, move, order, PAIRS, PALETTES, partName, remove, surprise, takes, TEXT_FONTS, withColours, withFonts } from './studioLogic.mjs';
+import { ArrowDown, ArrowUp, CalendarDays, Check, GripVertical, Plus, RotateCcw, Save, Shuffle, Trash2, TriangleAlert } from 'lucide-react';
+import { ADD, ago, BUTTON_NAMES, CARD_NAMES, checks, CHIP_NAMES, COLOURS, HEAD_FONTS, headFont, HEADING_NAMES, canAdd, isPage, mayHave, move, order, PAIRS, PALETTES, partName, remove, surprise, takes, TEXT_FONTS, withColours, withFonts } from './studioLogic.mjs';
 import { areaOf } from './pieces.mjs';
+import { daysText } from './build.mjs';
+import { COL_STARTS, FREE_STARTS, sectionFrom } from './starts.mjs';
+import { useRows } from './made.js';
 import { Colour, Field, Pics, Range, Seg, Toggle, Words } from './bits.jsx';
+import { StartWire } from './wires.jsx';
 import Wire from './wires.jsx';
 
 export const Side = ({ at, title, text, children, idle }) => <section className="st-side" data-at={at} data-idle={idle || undefined} aria-label={title}><header><div><h2>{title}</h2>{text && <p>{text}</p>}</div></header><div className="st-body">{children}</div></section>;
@@ -12,39 +16,46 @@ const Panel = (p) => <Side at="panel" {...p} />;
 
 /* ── the order of the page ─────────────────────────────────────────────── */
 export function PagePanel({ d, set, sel, choose, here, shop }) {
-  const rows = order(d); const [drag, setDrag] = useState(null);                 // { key, to }
+  const rows = order(d);
   const go = (key, to) => { const r = move(d, key, to); set(r.d); choose(r.key); };
   const at = (key) => rows.findIndex((r) => r.key === key);
-  // Dragging by the handle: which row is under the finger.
-  const over = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-row]'); if (el) setDrag((x) => x && { ...x, to: Number(el.dataset.row) }); };
+  const { row, grip } = useRows(go); const whole = !isPage(d) && !d.wid;
   const fixed = (key) => <div className="st-it" data-fixed="" data-on={sel === key || (areaOf(sel) && areaOf(sel) === areaOf(key)) || undefined}><button type="button" aria-pressed={sel === key} onClick={() => choose(key, true)}><Wire k={key === 'hero' ? `hero-${d.hero.t}` : key} />{partName(d, key)}</button></div>;
   return (
-    <Panel title="Page" text="Click a part to change it. Drag to move it.">
+    <Panel title={d.wid ? 'In the widget' : 'Page'} text="Click a part to change it. Drag to move it.">
       <div className="st-list">
-        {fixed('header')}{fixed('hero')}
+        {whole && <>{fixed('header')}{fixed('hero')}</>}{isPage(d) && <div className="st-it" data-fixed=""><span className="st-cut" style={{ padding: '0 8px' }}>The top of the ready page</span></div>}
         {rows.map((r, i) => {
-          const name = partName(d, r.key); const empty = r.o && takes(r.o.t, 'edge') && !r.o.b?.on && here.length > 0 && !here.includes(r.key);
+          const name = partName(d, r.key); const days = daysText(r.o?.b || undefined); const empty = r.o && !days && takes(r.o.t, 'edge') && !r.o.b?.on && here.length > 0 && !here.includes(r.key);
           return (
-            <div key={`${r.key}${r.o?.t || ''}`} className="st-it" data-row={i} data-on={sel === r.key || undefined} data-drag={drag?.key === r.key || undefined} data-over={(drag && drag.to === i && drag.key !== r.key) || undefined}>
-              <span className="st-grip" aria-hidden="true" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag({ key: r.key, to: i }); }} onPointerMove={(e) => drag && over(e)} onPointerUp={() => { if (drag && drag.to !== i) go(drag.key, drag.to); setDrag(null); }} onPointerCancel={() => setDrag(null)}><GripVertical size={17} /></span>
-              <button type="button" aria-pressed={sel === r.key} onClick={() => choose(r.key, true)}><Wire k={r.o?.t || 'products'} /><span>{name}{empty && <small>{shop} has nothing for it</small>}</span></button>
+            <div key={`${r.key}${r.o?.t || ''}`} className="st-it" data-on={sel === r.key || undefined} {...row(r.key, i)}>
+              <span className="st-grip" aria-hidden="true" {...grip(r.key, i)}><GripVertical size={17} /></span>
+              <button type="button" aria-pressed={sel === r.key} onClick={() => choose(r.key, true)}><Wire k={r.o?.t || 'products'} /><span>{name}{empty && <small>{shop} has nothing for it</small>}{days && <small data-s="now"><CalendarDays size={13} /> {days}</small>}</span></button>
               <button type="button" className="st-ib" aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => go(r.key, at(r.key) - 1)}><ArrowUp size={16} /></button>
               <button type="button" className="st-ib" aria-label={`Move ${name} down`} disabled={i === rows.length - 1} onClick={() => go(r.key, at(r.key) + 1)}><ArrowDown size={16} /></button>
               {r.o ? <button type="button" className="st-ib" aria-label={`Take ${name} away`} onClick={() => { set(remove(d, r.key)); choose(''); }}><Trash2 size={16} /></button> : <span style={{ width: 30 }} />}
             </div>
           );
         })}
-        {fixed('footer')}
+        {whole && fixed('footer')}
       </div>
-      <p className="st-note">A section with nothing to show stays hidden on a shop until it has something.</p>
+      {d.wid && !rows.length && <p className="st-note">Nothing in it yet. Press Add, at the left.</p>}
+      <p className="st-note">{isPage(d) ? 'Sections above the list come before it, the others after it. What the ready page shows by itself can be switched off at the right, when nothing is chosen.' : 'A section with nothing to show stays hidden on a shop until it has something.'}</p>
     </Panel>
   );
 }
 
 export function AddPanel({ d, onAdd }) {
+  const [which, setWhich] = useState(''); const full = !canAdd(d, 'cols'); const all = which === 'cols' ? COL_STARTS : FREE_STARTS;
+  const own = (
+    <div className="st-f" role="group" aria-label="Build it yourself"><h3 className="st-h3">Build it yourself</h3>
+      <div className="st-grid" data-n="2">{[['cols', 'Rows and columns'], ['free', 'Free canvas']].map(([t, name]) => <button key={t} type="button" disabled={full} aria-expanded={which === t} aria-pressed={which === t} onClick={() => setWhich(which === t ? '' : t)}><Wire k={t} />{name}</button>)}</div>
+      {which && <div className="st-starts" role="group" aria-label="Start with">{all.map(([id, name, o]) => <button key={id} type="button" onClick={() => onAdd(which, sectionFrom(which, id))}><StartWire of={o} />{name}</button>)}</div>}</div>
+  );
   return (
     <Panel title="Add" text="It comes after the part you chose.">
-      {ADD.map(([group, list]) => (
+      {own}
+      {ADD.map(([group, all]) => [group, all.filter(([t]) => mayHave(d, t) && !['cols', 'free'].includes(t))]).filter(([, list]) => list.length).map(([group, list]) => (
         <div key={group} className="st-f" role="group" aria-label={group}><h3 className="st-h3">{group}</h3>
           <div className="st-grid" data-n="2">{list.map(([t, name, what]) => { const may = canAdd(d, t); return <button key={t} type="button" disabled={!may} title={what} onClick={() => onAdd(t)}><Wire k={t} />{name}{!may && <small style={{ color: 'var(--mu)', fontWeight: 500 }}>On the page</small>}</button>; })}</div></div>
       ))}
@@ -125,14 +136,15 @@ export function CardPanel({ d, set }) {
 
 /* ── for the App store, and what was kept ──────────────────────────────── */
 export function StorePanel({ doc, write }) {
+  const it = doc.d.wid ? ['Size guide', 'Clothes and shoes', 'A small card under the button that helps to choose the size.', ['Fewer wrong sizes come back', 'Your own words in it', 'Only where you want it', ''], 'shirt, shoe, dress'] : ['Chandni', 'Silver and gifts', 'A quiet night sky, with your photos as the only light in it.', ['Your best photo in an arch', 'Round photos for your categories', 'Your shop name large at the end', ''], 'silver, gift, perfume'];
   const gives = [...doc.gives, '', '', '', ''].slice(0, 4);
   return (
     <Panel title="For the store" text="What an owner reads before buying it.">
-      <Words label="Name" value={doc.name} max={40} placeholder="Chandni" onChange={(v) => write({ name: v }, 'name')} />
-      <Words label="For which shops" value={doc.suits} max={60} placeholder="Silver and gifts" onChange={(v) => write({ suits: v }, 'suits')} />
-      <Words label="What it is" hint="in a sentence or two" rows={4} value={doc.about} max={400} placeholder="A quiet night sky, with your photos as the only light in it." onChange={(v) => write({ about: v }, 'about')} />
-      <div className="st-f"><span>What the shop gets <small>two to four things</small></span>{gives.map((g, i) => <input key={i} type="text" aria-label={`What the shop gets, ${i + 1}`} value={g} maxLength={80} placeholder={['Your best photo in an arch', 'Round photos for your categories', 'Your shop name large at the end', ''][i]} onChange={(e) => write({ gives: gives.map((x, n) => (n === i ? e.target.value : x)) }, `gives-${i}`)} />)}</div>
-      <Words label="Show it first to shops with" hint="words in their name or type, with commas" value={doc.match} max={300} placeholder="silver, gift, perfume" onChange={(v) => write({ match: v }, 'match')} />
+      <Words label="Name" value={doc.name} max={40} placeholder={it[0]} onChange={(v) => write({ name: v }, 'name')} />
+      <Words label="For which shops" value={doc.suits} max={60} placeholder={it[1]} onChange={(v) => write({ suits: v }, 'suits')} />
+      <Words label="What it is" hint="in a sentence or two" rows={4} value={doc.about} max={400} placeholder={it[2]} onChange={(v) => write({ about: v }, 'about')} />
+      <div className="st-f"><span>What the shop gets <small>two to four things</small></span>{gives.map((g, i) => <input key={i} type="text" aria-label={`What the shop gets, ${i + 1}`} value={g} maxLength={80} placeholder={it[3][i]} onChange={(e) => write({ gives: gives.map((x, n) => (n === i ? e.target.value : x)) }, `gives-${i}`)} />)}</div>
+      <Words label="Show it first to shops with" hint="words in their name or type, with commas" value={doc.match} max={300} placeholder={it[4]} onChange={(v) => write({ match: v }, 'match')} />
     </Panel>
   );
 }
@@ -156,8 +168,8 @@ export function Checks({ d, set, onAdd }) {
   return (
     <>
       <div className="st-list" style={{ gap: 11 }}>{checks(d).map((x) => <div key={x.text} className="st-chk" data-bad={!x.ok || undefined}>{x.ok ? <Check size={17} /> : <TriangleAlert size={17} />}<span>{x.text}</span>{x.fix && <button type="button" className="st-b" data-k="small" onClick={() => set(x.fix)}>Put it right</button>}</div>)}</div>
-      <button type="button" className="st-b" data-wide="" onClick={() => set(surprise(d))}><Shuffle size={17} />Surprise me</button>
-      <p className="st-note">{isPage(d) ? 'Another set of colours, letters and corners.' : 'Another top, other colours, letters and shapes. Your sections stay.'} Undo brings the old one back.</p>
+      {!d.wid && <><button type="button" className="st-b" data-wide="" onClick={() => set(surprise(d))}><Shuffle size={17} />Surprise me</button>
+      <p className="st-note">{isPage(d) ? 'Another set of colours, letters and corners.' : 'Another top, other colours, letters and shapes. Your sections stay.'} Undo brings the old one back.</p></>}
       {onAdd && <button type="button" className="st-b" data-wide="" onClick={onAdd}><Plus size={17} />Add a section</button>}
     </>
   );

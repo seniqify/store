@@ -176,10 +176,12 @@ export function cleanApp(id, set, config = {}, now = new Date()) {
  * What this shop's page shows: { id: settings } of everything that is on, fits
  * this kind of shop and is complete. `tried`: { id, set } being tried on in Manage.
  */
-export function appsOf(config, { tried = null, now = new Date() } = {}) {
+export function appsOf(config, { tried = null, now = new Date(), own = null } = {}) {
   const sort = shopSort(config); const out = {};
   const on = { ...(config?.apps && typeof config.apps === 'object' ? config.apps : {}), ...(tried ? { [tried.id]: { ...tried.set, on: true } } : {}) };
   for (const [id, set] of Object.entries(on)) {
+    // A widget made in PocketLink Studio brings its design with it (looks/widget.mjs).
+    if (id.startsWith('sw-')) { const ok = own && set?.on === true ? own(set, sort, indiaDay(now)) : null; if (ok) out[id] = ok; continue; }
     if (!Object.hasOwn(APPS, id) || set?.on !== true || !APPS[id].fits.includes(sort)) continue;
     const ok = cleanApp(id, set, config, now);
     if (ok) out[id] = ok;
