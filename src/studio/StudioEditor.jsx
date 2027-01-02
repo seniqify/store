@@ -85,7 +85,7 @@ function Editor({ me, theme: first, path, onReload }) {
     if (!partName(d, key)) return; choose(key); const to = home(key); setPanel((p) => (to !== 'page' ? to : ['page', 'add'].includes(p) && !builtOf(d, key) ? p : 'page'));
   };
   // The cart, a popup or the page of a product is open for as long as something of it is chosen.
-  const openPanel = (k) => { if (k === 'add' && areaOf(sel) === 'pp') { setPanel(k); return; } setPanel(k); const w = areaOf(k); if (w) { if (areaOf(sel) !== w) choose(k, true); } else if (['ct', 'pp'].includes(areaOf(sel)) || (['po', 'ba'].includes(at(sel)?.in) && k !== 'pops')) choose(''); };
+  const openPanel = (k) => { if (k === 'add' && areaOf(sel) === 'pp') { setPanel(k); return; } setPanel(k); const w = areaOf(k); if (w) { if (areaOf(sel) !== w || builtOf(d, sel)) choose(k, true); } else if ((k === 'page' && !root && builtOf(d, sel)) || ['ct', 'pp'].includes(areaOf(sel)) || (['po', 'ba'].includes(at(sel)?.in) && k !== 'pops')) choose(''); };
   const seen = (w, keys, now) => setHere((h) => ({ ...h, [w]: keys, [`${w}-item`]: now || '' }));
   /** To the page of a product, and of this one. */
   const toProduct = (id) => { if (id) setItem(id); setUse(false); openPanel('product'); };
