@@ -15,7 +15,7 @@ import DineOrderModal from '../components/manage/DineOrderModal';
 import IphoneGuide from '../pwa/IphoneGuide';
 import { loadBusiness } from '../utils/BusinessLoader';
 import { pinColors } from '../utils/pinGate';
-import { hashPin } from '../utils/pinHash';
+import { storeLogin, storeLogout, loginWords } from '../utils/storeLogin';
 import { TABLE_LOOK, clock, inr, placeName, tableState } from '../utils/dine';
 import { floorAlerts, floorKeys, ownerOnly, plural, readyTables, takenOver, withOff } from '../utils/dineFlow';
 import { floorApi } from '../utils/dineService';
@@ -75,7 +75,7 @@ export default function WaiterPage() {
       if (mine === turn.current) setBoard(b);
       return true;
     } catch (e) {
-      if (e.code === '42501') { signOut(); return 'Your PIN was changed or switched off. Ask the owner.'; }
+      if (e.code === '42501') { signOut(); return 'Please sign in again. If your PIN does not work, ask the owner.'; }
       return e.code ? e.message : '';
     }
   }, [api, signOut]);
@@ -145,7 +145,9 @@ export default function WaiterPage() {
 
   const signIn = async (pin) => {
     setErr('');
-    const h = await hashPin(pin);
+    const r = await storeLogin(slug, pin, true);
+    if (!r.ok) { setErr(loginWords(r, 'Wrong PIN, or this waiter is switched off.')); return false; }
+    const h = r.token;
     try {
       const b = await floorApi(slug, async () => h).floor();
       write(hashKey(slug), h); setBoard(b); setHash(h); setTab('check');
@@ -159,6 +161,7 @@ export default function WaiterPage() {
     if (!window.confirm('Lock this phone? It stops ringing until somebody signs in again.')) return;
     const sub = await currentSubscription();
     try { await api.push(sub, false); } catch { /* the owner can switch this waiter off too */ }
+    storeLogout(slug, hash);
     signOut();
   };
 

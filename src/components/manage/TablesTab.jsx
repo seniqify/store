@@ -59,6 +59,7 @@ export default function TablesTab({ slug, pin, themeColor, config, wide, onAnswe
 
   useEffect(() => {
     if (view !== 'floor') return undefined;
+    refused.current = false;
     let alive = true;
     const tick = () => { if (alive && !document.hidden) load(); };
     tick();

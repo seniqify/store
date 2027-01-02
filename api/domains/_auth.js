@@ -1,8 +1,8 @@
 // Merchant authentication for custom-domain endpoints: the store PIN.
 //
 // Same mechanism as every other owner-only action (Manage, Meta, Razorpay
-// connect): the browser sends slug + SHA-256 PIN hash, and the throttled
-// verify_store_pin RPC (per-IP and per-store failure limits) decides. The store
+// connect): the browser sends slug + the session token of its sign-in (still
+// called hashedPin), and the verify_store_pin RPC decides. The store
 // is identified by that verified slug alone; a group id or hostname sent by the
 // browser is never trusted to say which store it belongs to.
 //

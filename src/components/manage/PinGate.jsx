@@ -1,9 +1,10 @@
 // The lock screen in front of a shop's dashboard (/:slug/manage).
 //
-// The checks are exactly the ones it always had: verify_store_pin for the PIN
-// (throttled server-side: 10 wrong tries per address per shop in 15 minutes),
-// and the WhatsApp code reset (sendOtp, then resetPin, verified server-side).
-// Only the look changed (founder, 2026-11-13): the shop's own logo, name and
+// The PIN goes to store_login (checked and limited on the server: 5 wrong tries
+// pause the shop and the address for 15 minutes), which answers with a session
+// token; the PIN itself is not kept. A forgotten PIN is reset with a WhatsApp
+// code (sendOtp, then resetPin, verified server-side), which also ends the pause.
+// The look was changed (founder, 2026-11-13): the shop's own logo, name and
 // colour; four PIN boxes that open the dashboard at the 4th digit; a "Show
 // PIN" switch; and a clear way to reset the PIN on WhatsApp. On a computer a
 // dark PocketLink panel sits beside it, in the same look as /plans.
@@ -13,7 +14,8 @@ import {
   ArrowLeft, ArrowRight, Eye, EyeOff, MessageCircle, ShieldCheck, Package, Truck,
   Wallet, ChevronRight, AlertCircle, Check, CheckCircle2, ShoppingBag, Users,
 } from 'lucide-react';
-import { verifyPin, resetPin } from '../../utils/storeService';
+import { resetPin } from '../../utils/storeService';
+import { storeLogin, loginWords } from '../../utils/storeLogin';
 import { sendOtp } from '../../utils/otpService';
 import { pinColors, nextDigits, shopInitial, isImageSrc } from '../../utils/pinGate';
 
@@ -25,6 +27,7 @@ const AURORA = {
 };
 const WHATSAPP_GREEN = '#25d366';
 const WRONG_PIN = 'That PIN didn’t match. Check it and try again, or reset it on WhatsApp.';
+const LOCKED = (words) => `${words} Or reset your PIN on WhatsApp now.`;
 
 // What is behind the lock, for the panel beside it on a computer.
 const INSIDE = [
@@ -131,7 +134,8 @@ function WhatsAppTile({ size = 40 }) {
   );
 }
 
-export default function PinGate({ slug, config, onVerified }) {
+/** onVerified(token, seconds it lasts). `note`: a line above the PIN, when the owner was signed in already. */
+export default function PinGate({ slug, config, onVerified, note = '' }) {
   const name = String(config?.businessName || '').trim() || slug;
   const { accent, button, ring } = pinColors(config?.theme?.primary);
   const inside = config?.businessType === 'service' ? INSIDE_SERVICE : INSIDE;
@@ -160,11 +164,10 @@ export default function PinGate({ slug, config, onVerified }) {
     if (busy.current) return;
     if (value.length !== 4) { setError('Enter your 4-digit PIN'); pinRef.current?.focus(); return; }
     busy.current = true; setChecking(true); setError(''); setWrong(false);
-    let ok;
-    try { ok = await verifyPin(slug, value); } catch { ok = false; }
-    if (ok) { onVerified(value); return; }
+    const r = await storeLogin(slug, value);
+    if (r.ok) { onVerified(r.token, r.seconds); return; }
     busy.current = false; setChecking(false);
-    setWrong(true); setError(WRONG_PIN);
+    setWrong(true); setError(r.reason === 'locked' ? LOCKED(loginWords(r)) : loginWords(r, WRONG_PIN));
   }
 
   function onPinChange(raw) {
@@ -253,7 +256,7 @@ export default function PinGate({ slug, config, onVerified }) {
         <div className="mt-auto flex items-start gap-2.5 px-4 py-3.5 rounded-[14px] bg-white/5 border border-white/10">
           <ShieldCheck size={18} className="text-emerald-300 flex-shrink-0 mt-px" />
           <p className="text-[13px] leading-normal text-[#b6d3c7]">
-            Your PIN is checked on PocketLink’s server, never stored on this device. After 10 wrong tries, PIN entry pauses for 15 minutes.
+            Your PIN is checked on PocketLink’s server, never stored on this device. After 5 wrong tries, PIN entry pauses for 15 minutes.
           </p>
         </div>
       </aside>
@@ -302,7 +305,7 @@ export default function PinGate({ slug, config, onVerified }) {
 
               <h1 className="mt-7 lg:mt-9 text-2xl lg:text-[28px] font-extrabold tracking-tight text-gray-900">Welcome back</h1>
               <p className="mt-1.5 text-[14.5px] lg:text-[15px] text-gray-600">
-                Enter your 4-digit PIN<span className="hidden lg:inline"> to open your dashboard.</span>
+                {note || <>Enter your 4-digit PIN<span className="hidden lg:inline"> to open your dashboard.</span></>}
               </p>
 
               <div className="mt-5 lg:mt-6">
@@ -356,7 +359,7 @@ export default function PinGate({ slug, config, onVerified }) {
               )}
 
               <p className="lg:hidden mt-8 px-2 text-center text-xs leading-relaxed text-gray-500">
-                <ShieldCheck size={14} className="inline -mt-0.5 mr-1" aria-hidden="true" />After 10 wrong tries, PIN entry pauses for 15 minutes
+                <ShieldCheck size={14} className="inline -mt-0.5 mr-1" aria-hidden="true" />After 5 wrong tries, PIN entry pauses for 15 minutes
               </p>
             </form>
           )}

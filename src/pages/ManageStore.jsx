@@ -83,6 +83,7 @@ import { walletLow, clearWalletLow, onWalletLowChange }    from '../utils/courie
 import HeroBanner, { BANNER_STYLES }                      from '../components/store/HeroBanner';
 import NewOrderToast                                       from '../components/manage/NewOrderToast';
 import { fetchOrderFacts, forgetOwnerReads } from '../utils/orderService';
+import { storeLogout } from '../utils/storeLogin';
 import { useNewOrders }                                    from '../hooks/useNewOrders';
 import { useTableAlerts }                                  from '../hooks/useTableAlerts';
 import { alertWords }                                      from '../utils/tableAlerts';
@@ -3316,7 +3317,11 @@ export default function ManageStore() {
   const [loading,     setLoading]     = useState(true);
   const [notFound,    setNotFound]    = useState(false);
   const [pinVerified, setPinVerified] = useState(false);
+  // storePin is the session token of this sign-in, never the PIN (utils/storeLogin.js).
   const [storePin,    setStorePin]    = useState('');
+  const [signedTill,  setSignedTill]  = useState(0);
+  const [signAgain,   setSignAgain]   = useState(false);    // the session ran out with the page open
+  const signedAgain = useRef(false);
   const [config,      setConfig]      = useState(null);
   // ?tab=orders opens a section straight away: the order alerts and the app
   // icon's shortcuts link here (app install + order alerts, 20 December 2026).
@@ -3516,7 +3521,8 @@ export default function ManageStore() {
   // (so a cost can never be saved as empty because it was not there yet), 8
   // seconds at most; an answer after that is not used.
   useEffect(() => {
-    if (!pinVerified || !storePin) return undefined;
+    // Signed in again on the same open page: what the owner typed since stays.
+    if (!pinVerified || !storePin || signedAgain.current) return undefined;
     let waiting = true;
     const done = (c) => {
       if (!waiting) return;
@@ -3529,6 +3535,20 @@ export default function ManageStore() {
     fetchPrivate(businessSlug, storePin).then(done);
     return () => { waiting = false; clearTimeout(late); };
   }, [pinVerified, businessSlug, storePin]);
+
+  // The session ends a minute early here, so nothing is refused halfway. The
+  // PIN is asked on top of the page: what the owner was typing is still there.
+  useEffect(() => {
+    if (!pinVerified || !signedTill) return undefined;
+    const look = () => { if (Date.now() > signedTill) setSignAgain(true); };
+    const id = setInterval(look, 20000);
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', look); };
+  }, [pinVerified, signedTill]);
+  const signedIn = (token, seconds) => {
+    signedAgain.current = pinVerified;
+    setStorePin(token); setSignedTill(Date.now() + (seconds - 60) * 1000); setSignAgain(false); setPinVerified(true);
+  };
 
   // A photo still inside the shop's own data goes to storage (utils/inlinePhotos.js).
   const photosTried = useRef(false);
@@ -3708,7 +3728,7 @@ export default function ManageStore() {
 
   // ── PIN Gate ───────────────────────────────────────────────────────────────
   if (!pinVerified) {
-    return <PinGate slug={businessSlug} config={config} onVerified={(pin) => { setStorePin(pin); setPinVerified(true); }} />;
+    return <PinGate slug={businessSlug} config={config} onVerified={signedIn} />;
   }
 
   // ── Management Dashboard ──────────────────────────────────────────────────
@@ -3855,7 +3875,7 @@ export default function ManageStore() {
   // A trial shop's plan card leads to the plans page (to subscribe before it ends).
   const openPlan  = () => (rawPlan === 'free' || planLapsed || planEnded || onTrial ? goPlans() : goTab('settings'));
   // Locking also drops the orders and totals the tabs shared in memory.
-  const lock      = () => { forgetOwnerReads(); setPinVerified(false); setStorePin(''); goTab('start'); };
+  const lock      = () => { forgetOwnerReads(); setPinVerified(false); setStorePin(''); storeLogout(businessSlug, storePin); goTab('start'); };
   async function shareStore() {
     if (navigator.share) {
       try { await navigator.share({ title: config.businessName, text: `Order from ${config.businessName}`, url: viewHref }); } catch { /* dismissed */ }
@@ -3897,6 +3917,11 @@ export default function ManageStore() {
 
   return (
     <div className="min-h-screen bg-[#f5f6f5] lg:pl-64">
+      {signAgain && (
+        <div role="dialog" aria-modal="true" aria-label="Type your PIN again" className="fixed inset-0 z-[300] overflow-y-auto bg-white">
+          <PinGate slug={businessSlug} config={config} onVerified={signedIn} note="Please type your PIN again. Your page is as you left it." />
+        </div>
+      )}
 
       {/* ── Top bars: computer (search, bell, share, view) and phone ────────── */}
       <DesktopTopBar title={tabLabel} subtitle={sectionSubtitle(current, { isService, isRestaurant, ownWhatsApp, booking, quoting, hotel })}

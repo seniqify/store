@@ -15,7 +15,8 @@ import { pinColors } from '../utils/pinGate';
 import { playOrderChime, playTableBell, soundReady } from '../utils/notifySound';
 import { clock } from '../utils/dine';
 import { KITCHEN_NEXT, kitchenCards, printedKeys, slipsToPrint } from '../utils/dineFlow';
-import { kitchenHash, dineKitchen, dineLineSet, dineKitchenLine, dineCantMake, dineStopSeen, dineOffSet } from '../utils/dineService';
+import { dineKitchen, dineLineSet, dineKitchenLine, dineCantMake, dineStopSeen, dineOffSet } from '../utils/dineService';
+import { storeLogin, storeLogout, loginWords } from '../utils/storeLogin';
 
 const hashKey = (slug) => `pl_kitchen_${slug}`;
 const partKey = (slug) => `pl_kitchen_part_${slug}`;
@@ -175,7 +176,9 @@ export default function KitchenPage() {
     e.preventDefault();
     if (!/^\d{4}$/.test(pin)) { setErr('Type the 4-digit PIN.'); return; }
     setBusy(true); setErr('');
-    const h = await kitchenHash(pin);
+    const r = await storeLogin(slug, pin, true);
+    if (!r.ok) { setBusy(false); setErr(loginWords(r, 'That PIN did not match. Use the kitchen PIN from Manage › Tables › Settings.')); return; }
+    const h = r.token;
     const ok = await load(h);
     setBusy(false);
     if (ok === true) { write(hashKey(slug), h); setHash(h); setPin(''); playOrderChime(); }
@@ -220,7 +223,7 @@ export default function KitchenPage() {
   };
   const backOnMenu = async (id) => { setBusyOff(id); await save(() => dineOffSet(slug, hash, id, false), 'The menu'); setBusyOff(''); };
 
-  const lock = () => { write(hashKey(slug), null); setHash(null); setData(null); };
+  const lock = () => { storeLogout(slug, hash); write(hashKey(slug), null); setHash(null); setData(null); };
   const toggleSound = () => { const v = !sound; setSound(v); write(SOUND_KEY, v ? '1' : '0'); if (v) playOrderChime(); };
 
   if (config === false) {

@@ -93,7 +93,6 @@ export function floorApi(slug, key) {
 }
 
 // ── Kitchen (hash of the kitchen PIN, or of the owner PIN) ───────────────────
-export const kitchenHash       = (pin) => hashPin(pin);
 export const dineKitchen       = (slug, hash) => call('dine_kitchen', { p_slug: slug, p_hashed_pin: hash });
 export const dineLineSet       = (slug, hash, roundId, lid, status) => call('dine_line_set', { p_slug: slug, p_hashed_pin: hash, p_round_id: roundId, p_lid: lid, p_status: status });
 /** The kitchen can't make it: 'kitchen' this order only, 'soldout' off the menu until tomorrow. */
