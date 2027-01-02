@@ -121,11 +121,14 @@ function productMatched(q, config) {
 }
 
 // Best-effort: record a search for the AI Insights dashboard. Never throws.
+// With the server's key: a browser may not write into a shop's list
+// (shop-isolation-forward.sql).
 async function logSearch(row) {
   try {
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || ANON;
     await fetch(`${SB}/rest/v1/ai_searches`, {
       method: 'POST',
-      headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify(row),
     });
   } catch { /* logging must never affect the customer's answer */ }

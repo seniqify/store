@@ -66,7 +66,7 @@ export default function OverviewTab({ slug, pin, config = {}, themeColor = '#0d9
       fetchOrderFacts(slug, pin),
       fetchReviews(slug),
       isService ? null : fetchAbandonedCarts(slug, pin),
-      fetchViewStats(slug).catch(() => null),
+      fetchViewStats(slug, pin).catch(() => null),
       isService ? null : getOrderMessageUsage(slug, pin).catch(() => null),
       fetchProductSales(slug).catch(() => null),
     ]);

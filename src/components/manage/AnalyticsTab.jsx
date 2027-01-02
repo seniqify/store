@@ -49,7 +49,7 @@ export default function AnalyticsTab({ slug, pin, themeColor = '#0d9488', enable
   const load = useCallback(async () => {
     if (!enabled) return;
     const [f, o, v] = await Promise.all([
-      fetchOrderFacts(slug, pin), fetchOrders(slug, pin, { history: 'all' }), fetchViewStats(slug),
+      fetchOrderFacts(slug, pin), fetchOrders(slug, pin, { history: 'all' }), fetchViewStats(slug, pin),
     ]);
     setFactsResult(f);
     setOrders(o);

@@ -14,15 +14,15 @@ import { publicStoreUrl } from '../../utils/storeUrls';
 
 const MILESTONE = 50;   // celebrate + ask for a referral once a page crosses this
 
-export default function ReachCard({ slug, themeColor = '#0d9488', businessName = '', upgrade = false, phone = '', domain = null }) {
+export default function ReachCard({ slug, pin, themeColor = '#0d9488', businessName = '', upgrade = false, phone = '', domain = null }) {
   const [stats,  setStats]  = useState(null);   // null = loading
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    fetchViewStats(slug).then((s) => { if (alive) setStats(s ?? { today: 0, week: 0, lastWeek: 0, total: 0 }); });
+    fetchViewStats(slug, pin).then((s) => { if (alive) setStats(s ?? { today: 0, week: 0, lastWeek: 0, total: 0 }); });
     return () => { alive = false; };
-  }, [slug]);
+  }, [slug, pin]);
 
   const storeUrl  = publicStoreUrl(slug, {}, domain, window.location.origin);   // their own domain once it is live
   const shareText = `🛍️ Order from ${businessName || 'my shop'} on WhatsApp — browse & order here:\n${storeUrl}`;

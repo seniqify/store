@@ -1,0 +1,45 @@
+set client_min_messages=warning;
+create role anon; create role authenticated; create role service_role bypassrls;
+create schema extensions; create extension pgcrypto schema extensions;
+grant usage on schema public, extensions to anon, authenticated, service_role;
+-- Supabase's defaults: everything new in public is open to the browser roles unless revoked
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+create schema auth; grant usage on schema auth to anon, authenticated, service_role;
+create table auth.users(id uuid primary key default gen_random_uuid(), email text, phone text, created_at timestamptz default now(), last_sign_in_at timestamptz, raw_user_meta_data jsonb, raw_app_meta_data jsonb, encrypted_password text, updated_at timestamptz default now(), banned_until timestamptz);
+create table auth.sessions(id uuid default gen_random_uuid(), user_id uuid, created_at timestamptz default now(), updated_at timestamptz default now(), not_after timestamptz); create table auth.refresh_tokens(id bigserial, user_id text, revoked boolean);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
+create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true),''), current_user::text) $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),'')::jsonb,'{}') $$;
+create schema storage; grant usage on schema storage to anon, authenticated, service_role;
+create table storage.buckets(id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[], created_at timestamptz default now(), updated_at timestamptz default now());
+create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, owner_id text, metadata jsonb, created_at timestamptz default now(), updated_at timestamptz default now());
+alter table storage.objects enable row level security; alter table storage.buckets enable row level security;
+grant all on storage.objects, storage.buckets to anon, authenticated, service_role;
+create function storage.foldername(n text) returns text[] language sql immutable as $$ select (string_to_array(n,'/'))[1:array_length(string_to_array(n,'/'),1)-1] $$;
+create function storage.filename(n text) returns text language sql immutable as $$ select (string_to_array(n,'/'))[array_length(string_to_array(n,'/'),1)] $$;
+insert into storage.buckets(id,name,public) values ('product-images','product-images',true);
+create policy "Public can update images" on storage.objects for update to anon, authenticated using (bucket_id='product-images');
+create schema cron; create table cron.job(jobid bigserial, jobname text, schedule text, command text, active boolean default true, nodename text, database text, username text);
+create table cron.job_run_details(jobid bigint, runid bigserial, status text, return_message text, start_time timestamptz, end_time timestamptz);
+create function cron.schedule(a text,b text,c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values(a,b,c) returning jobid $$;
+create function cron.unschedule(a text) returns boolean language sql as $$ delete from cron.job where jobname=a returning true $$; create function cron.unschedule(a bigint) returns boolean language sql as $$ delete from cron.job where jobid=a returning true $$;
+create schema net; create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000) returns bigint language sql as $$ select 1::bigint $$;
+create function net.http_get(url text, params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000) returns bigint language sql as $$ select 1::bigint $$;
+create table net._http_response(id bigint, status_code int, content text, created timestamptz, error_msg text, timed_out boolean);
+create schema vault; create table vault.decrypted_secrets(name text, decrypted_secret text);
+create publication supabase_realtime;
+-- made in the dashboard, rebuilt from the code
+create table public.orders(id uuid primary key default gen_random_uuid(), store_slug text not null, customer_name text, customer_phone text, destination text, pincode text, payment_method text, notes text, items jsonb, item_count int, subtotal numeric, tax numeric, shipping numeric, packaging numeric default 0, cod_fee numeric default 0, total numeric, status text default 'new', payment_ref text, payment_provider text, courier text, awb text, shipment_id text, shipment_status text, tracking_url text, label_url text, shipping_cost numeric, booked_at timestamptz, created_at timestamptz default now());
+alter table public.orders enable row level security;
+create policy "orders_anon_insert" on public.orders for insert to anon with check (true);
+create table public.pending_signups(phone text primary key, plan text, plan_expires_at timestamptz, subscription_id text, created_at timestamptz default now());
+alter table public.pending_signups enable row level security;
+
+create table public.store_payment_accounts(store_slug text primary key, provider text, mode text, key_id text, key_secret text, webhook_secret text, account_id text, oauth_access_token text, oauth_refresh_token text, token_expires_at timestamptz, status text, connected_at timestamptz, updated_at timestamptz default now());
+create table public.store_shipping_accounts(store_slug text, provider text, mode text, api_token text, pickup_location text, status text, meta jsonb, connected_at timestamptz, updated_at timestamptz default now(), primary key(store_slug, provider));
+alter table public.store_payment_accounts enable row level security; alter table public.store_shipping_accounts enable row level security;
+create function public.decrement_stock_on_order() returns trigger language plpgsql security definer as $$ begin return NEW; end $$;
+create trigger trg_decrement_stock after insert on public.orders for each row execute function public.decrement_stock_on_order();
+create table public.mobile_products(id uuid primary key default gen_random_uuid(), name text); alter table public.mobile_products enable row level security;
