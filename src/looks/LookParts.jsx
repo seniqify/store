@@ -16,12 +16,14 @@ import { useFit } from './useFit.js';
 import { OwnFooter, OwnHeader } from './Pieces.jsx';
 import { isNow } from './live.js';
 import { Bars } from './Blocks.jsx';
+import { Bento, isTop, Shelf, Top, Tray, Zari } from './Tops.jsx';
 import { bigLines, biggestSaving, budgets, categoryPhotos, heroPhoto, heroPhotos, heroWords, photoOf, shopFacts, underHeader, withPhoto } from './looks.mjs';
 import './looks.css';
 import './more.css';
 import './own.css';
 import './build.css';
 import './pieces.css';
+import './premium.css';
 
 /**
  * The parts of a shop page that wears a theme from the App store: header, top,
@@ -170,6 +172,7 @@ function Hero({ s }) {
   const pics = heroPhotos(config, look, s.products, h.t === 'box' ? 5 : 3);
   const shot = (p, className) => <button key={p.src} type="button" tabIndex={-1} className={className} onClick={p.id !== undefined && p.id !== null && s.open ? () => s.open(p.id) : undefined} aria-hidden="true"><Pic photo={p} name="" /></button>;
   const say = <div className="lk-words"><Title words={words} />{words.sub && <p className="lk-lead">{words.sub}</p>}{go}</div>;
+  if (isTop(h.t)) return <Top s={s} h={h} photo={photo} say={say} />;
   if (h.t === 'petals') {
     return (
       <Sec {...at(h)} deco={h.deco === 'toran' ? '' : h.deco} side={h.side} className="lk-top lk-mela">
@@ -420,14 +423,14 @@ function Band({ s, o }) {
 }
 
 const Say = ({ s, o }) => <Sec {...at(o)} className="lk-say"><p className="lk-h1" data-size="m">{o.title || s.config.tagline || s.config.businessName}</p></Sec>;
-const Line = ({ o }) => <div className="lk-hr" data-k={o.k} data-tone={o.tone} data-on={o.b?.on} data-st={useContext(Mark)} aria-hidden="true" />;
+const Line = ({ o }) => <div className="lk-hr" data-k={o.k} data-tone={o.tone} data-on={o.b?.on} data-st={useContext(Mark)} aria-hidden="true">{o.k === 'zari' && <Zari />}</div>;
 
 /* ── what comes before and after the product list ───────────────────────── */
 
 const withFacts = (s) => ({ ...s, facts: shopFacts(s.config, { payOnline: onlineOnly(s.config.payments) }) });
 
 // "Most loved" and the product that stands alone never show the same one twice.
-const star = (s) => s.mostLoved.find((p) => photoOf(p));
+const star = (s) => { const all = s.mostLoved.filter((p) => photoOf(p)); const top = s.look.premium && heroPhoto(s.config, s.look, s.products)?.src; return all.find((p) => photoOf(p) !== top) || all[0]; };
 
 // A theme's page is a list of these (top, after, short in looks.mjs): a name, or what
 // Studio set for it: { t, title, n, tone, edge, deco } (src/looks/design.mjs). The ones not here are in MoreParts.jsx.
@@ -438,6 +441,7 @@ const PARTS = {
   star: (s, o) => <One s={s} o={o} p={s.lone} tone={s.look.dark ? 'soft' : 'dark'} />, saving: (s, o) => s.save && <One s={s} o={o} p={s.save.p} off={s.save.off} tone="soft" title={o.title || 'Biggest saving today'} />,
   wall: (s, o) => <Wall s={s} o={o} />, strip: (s, o) => <Strip s={s} o={o} />, pages: (s, o) => <Pages s={s} o={o} />, ticker: (s, o) => <Ticker s={s} o={o} />, facts: (s, o) => <Facts s={s} o={o} />, budget: (s, o) => <Budget s={s} o={o} />, top5: (s, o) => <Top5 s={s} o={o} />,
   ask: (s, o) => <AskBand s={s} o={o} />, visit: (s, o) => <Visit s={s} o={o} />,
+  tray: (s, o) => <Tray s={s} o={o} />, shelf: (s, o) => <Shelf s={s} o={o} />, bento: (s, o) => <Bento s={s} o={o} />,
   deals: (s, o) => <Deals s={s} o={o} />, rows: (s, o) => <Rows s={s} o={o} />, pair: (s, o) => <Pair s={s} o={o} />, band: (s, o) => <Band s={s} o={o} />, say: (s, o) => <Say s={s} o={o} />, line: (s, o) => <Line o={o} />,
 };
 const part = (x) => (typeof x === 'string' ? { t: x } : x);

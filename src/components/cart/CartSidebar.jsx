@@ -76,10 +76,10 @@ export default function CartSidebar({
         className={[
           'fixed top-0 right-0 z-[60]',
           'h-[100dvh] w-full sm:w-[26rem]',
-          'bg-white shadow-2xl sm:rounded-l-3xl',
+          'bg-white sm:rounded-l-3xl',
           'flex flex-col overflow-hidden',
           'transition-transform duration-300 ease-in-out',
-          isOpen ? 'translate-x-0' : 'translate-x-full',
+          isOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full',   // closed, its shadow would still fall on the page
         ].join(' ')}
       >
 

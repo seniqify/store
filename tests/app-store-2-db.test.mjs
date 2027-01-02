@@ -15,8 +15,8 @@ const ids = (s) => s.items.map((i) => i.id);
 const SHEET = `https://script.google.com/macros/s/${'A1b2'.repeat(8)}/exec`;
 const buy = (o) => db.query('insert into public.orders (store_slug, customer_name, payment_method, paid, advance_due, advance_paid, total, status, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, now() - $9::interval) returning id', [o.slug || 'jeweller', o.name || 'A', o.method || 'cod', o.paid || false, o.due ?? null, o.adv ?? null, o.total ?? 500, o.status || 'new', o.age || '0 minutes']).then((r) => r.rows[0].id);
 
-test('every line of both verify files passes', async () => {
-  for (const [f, n] of [['app-store-2-verify.sql', 9], ['app-store-verify.sql', 9]]) {
+test('every line of the verify files passes', async () => {
+  for (const [f, n] of [['app-store-2-verify.sql', 9], ['app-store-verify.sql', 9], ['app-store-3-verify.sql', 3]]) {
     const rows = (await db.exec(read(f))).at(-1).rows; assert.equal(rows.length, n);
     for (const r of rows) assert.equal(r.result, 'PASS', `${f} ${r.id} ${r.what}`);
   }
@@ -127,7 +127,7 @@ test('payments nobody came back for: asked often while fresh, then less, for sev
 test('Admin sees what each thing is and how many shops use it', async () => {
   await db.exec("set test.admin = 'yes'"); await shop('app_store_app', { p_item: 'story', p_set: { text: 'Hello' } });
   const a = await call('authenticated', 'admin_app_store', {}); const g = (id) => a.items.find((i) => i.id === id); await db.exec('reset test.admin');
-  assert.equal(a.items.length, 37); assert.deepEqual([g('story').kind, g('story').worn, g('story').sold], ['widget', 1, 1]); assert.deepEqual([g('mela').worn, g('haveli').worn, g('orders-zapier').worn], [1, 1, 0]);
+  assert.equal(a.items.length, 48); assert.deepEqual([g('story').kind, g('story').worn, g('story').sold], ['widget', 1, 1]); assert.deepEqual([g('mela').worn, g('haveli').worn, g('orders-zapier').worn], [1, 1, 0]);
 });
 
 test('a shop deleted for good takes its addresses with it', async () => {

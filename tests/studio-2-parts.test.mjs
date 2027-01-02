@@ -81,7 +81,7 @@ test('each new section can be added, is clean as it comes, and has a drawing and
 
 test('a theme made from a service or hotel page gets no pieces; the ready themes are as they were', () => {
   const s = { ...empty(), base: 'salon', header: 'own', hd: P.STARTS.hd[0][2], ct: P.STARTS.ct[0][2] }; const c = D.cleanDesign(s); assert.equal(c.hd, undefined); assert.equal(c.ct, undefined); assert.notEqual(c.header, 'own');
-  for (const k of Object.values(LOOKS).filter((x) => x.fits.includes('product'))) { const d = designOf(k); for (const w of ['hd', 'ft', 'ct', 'lb']) assert.equal(d[w], undefined, k.id); assert.ok([...d.top, ...d.after].every((o) => !o.b), k.id); }
+  for (const k of Object.values(LOOKS).filter((x) => x.fits.includes('product') && !x.premium)) { const d = designOf(k); for (const w of ['hd', 'ft', 'ct', 'lb']) assert.equal(d[w], undefined, k.id); assert.ok([...d.top, ...d.after].every((o) => !o.b), k.id); }
 });
 
 test('what an owner fills in: checked before it is drawn, kept for later, and never shown twice', () => {

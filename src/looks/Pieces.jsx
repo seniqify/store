@@ -110,21 +110,21 @@ const scene = (config, look, onCategory, onAll) => ({ config, look, products: co
 /* ── header ─────────────────────────────────────────────────────────────── */
 
 export function OwnHeader(props) {
-  const { config, look, still = false, onCategory, onAll } = props; const { hd } = look; const ref = useRef(null); const [solid, setSolid] = useState(false); const under = hd.over ? underHeader(look, isNow) : null; const over = Boolean(under); const stay = hd.st || '';
+  const { config, look, still = false, onCategory, onAll } = props; const { hd } = look; const ref = useRef(null); const [solid, setSolid] = useState(false); const under = hd.over ? underHeader(look, isNow) : null; const over = Boolean(under); const stay = hd.st || ''; const fl = Boolean(hd.fl);
   const last = hd.rows.length - 1;
   // How high it is now: what it covers of a photo, what scrolls away, where a jump to the products stops.
   useLayoutEffect(() => {
     // On a shop the colours hang on <html>, which gets its name only after this runs.
     const el = ref.current; const page = el.closest('div[data-look]') || document.documentElement;
-    const measure = () => { const all = el.offsetHeight; const keep = el.lastElementChild?.offsetHeight || 0; el.style.setProperty('--up', `${stay === 'last' ? all - keep : 0}px`); el.style.setProperty('--tall', `${all}px`); page.style.setProperty('--lk-over', over ? `${all}px` : '0px'); if (!still) page.style.setProperty('--lk-head', `${stay === 'no' ? 0 : stay === 'last' ? keep : all}px`); };
+    const measure = () => { const all = el.offsetHeight; const keep = el.lastElementChild?.offsetHeight || 0; el.style.setProperty('--up', `${stay === 'last' ? all - keep : 0}px`); el.style.setProperty('--tall', `${all}px`); page.style.setProperty('--lk-over', over ? `${all}px` : '0px'); page.style.setProperty('--lk-fl', fl && !over ? `${all}px` : '0px'); if (!still) page.style.setProperty('--lk-head', `${stay === 'no' ? 0 : stay === 'last' ? keep : all}px`); };
     measure(); const ro = new ResizeObserver(measure); ro.observe(el); for (const x of el.children) ro.observe(x);
-    return () => { ro.disconnect(); page.style.removeProperty('--lk-over'); if (!still) page.style.removeProperty('--lk-head'); };
-  }, [stay, over, still, last]);
+    return () => { ro.disconnect(); page.style.removeProperty('--lk-over'); page.style.removeProperty('--lk-fl'); if (!still) page.style.removeProperty('--lk-head'); };
+  }, [stay, over, still, last, fl]);
   useEffect(() => { if (still || !over) return undefined; const f = () => setSolid(window.scrollY > 60); f(); window.addEventListener('scroll', f, { passive: true }); return () => window.removeEventListener('scroll', f); }, [still, over]);
   const g = gear(props, 'h');
   return (
     <Here.Provider value={scene(config, look, onCategory, onAll)}>
-      <header ref={ref} className="lkh lkh-own" data-over={under?.on} data-flat={under?.flat ? '' : undefined} data-solid={(over && solid) || undefined} data-still={still || undefined} data-stay={stay || undefined} data-st={spot('header')}>
+      <header ref={ref} className="lkh lkh-own" data-over={under?.on} data-flat={under?.flat ? '' : undefined} data-solid={(over && solid) || undefined} data-still={still || undefined} data-stay={stay || undefined} data-fl={fl || undefined} data-st={spot('header')}>
         {hd.rows.map((r, i) => {
           const wide = r.z.findIndex((z) => z.some((x) => x.p === 'search')); const mid = r.z[1].length > 0; const all = r.z.flat();
           return (

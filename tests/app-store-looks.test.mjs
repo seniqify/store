@@ -11,17 +11,18 @@ import { navGroups, searchSuggestions, sectionSubtitle } from '../src/utils/dash
 import { appStoreOpen, openFor, OPEN_FOR, OWN_DEMOS, TEST_SHOPS } from '../src/utils/testFirst.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const SQL = read('supabase/app-store-forward.sql'), SQL2 = read('supabase/app-store-2-forward.sql');
+const SQL = read('supabase/app-store-forward.sql'), SQL2 = read('supabase/app-store-2-forward.sql'), SQL3 = read('supabase/app-store-3-forward.sql');
 // A shop of the kind a theme is made for.
 const KIND = { product: { businessType: 'product' }, service: { businessType: 'service', booking: { mode: 'shop' } }, hotel: { businessType: 'restaurant', stay: { on: true, types: [{ id: 'a', name: 'Room', price: 1000, base: 2, rooms: ['101'] }] } } };
+const THEME_ROW = /\('(\w+)',\s*'theme',\s*'([^']+)',\s*(\d+),\s*\d+, '\{\w+\}'\)/g;
 const shopFor = (id) => (Object.hasOwn(LOOKS, id) ? KIND[LOOKS[id].fits[0]] : KIND.product);
 const wear = (id, more = {}, theme = {}) => lookOf({ ...shopFor(id), theme: { ...theme, look: { id, ...more } } });
 const p = (id, price, o = {}) => ({ id, name: `Thing ${id}`, price, image: `/${id}.jpg`, ...o });
 
 test('the price list and the themes are the same ones, and a price is written only in the database', () => {
   const cut = (s) => s.slice(s.indexOf('insert into public.store_items'), s.indexOf('on conflict (id) do nothing'));
-  const rows = [...cut(SQL).matchAll(/\('(\w+)',\s*'([^']+)',\s*(\d+), \d+\)/g), ...cut(SQL2).matchAll(/\('(\w+)',\s*'theme',\s*'([^']+)',\s*(\d+),\s*\d+, '\{\w+\}'\)/g)];
-  assert.equal(rows.length, 19);
+  const rows = [...cut(SQL).matchAll(/\('(\w+)',\s*'([^']+)',\s*(\d+), \d+\)/g), ...cut(SQL2).matchAll(THEME_ROW), ...cut(SQL3).matchAll(THEME_ROW)];
+  assert.equal(rows.length, 25);
   assert.deepEqual(rows.map((r) => [r[1], r[2]]), Object.values(LOOKS).map((k) => [k.id, k.name]));
   assert.ok(rows.every((r) => Number(r[3]) >= 100), 'nothing is free');
   for (const f of ['src/looks/looks.mjs', 'src/apps/apps.mjs', 'src/components/manage/AppStoreTab.jsx', 'src/components/manage/appstore/AppPage.jsx', 'src/components/manage/appstore/guide.js']) assert.doesNotMatch(read(f), /price_paise|₹\s?\d{2}/, `${f}: the dashboard shows the price the database sends`);
@@ -95,11 +96,12 @@ test('budget tiles, the biggest saving and category photos come from real produc
 });
 
 test('the store shows a shop the themes made for its kind of products first, and all of them', () => {
-  const first = (c) => forShop(c)[0];
+  const first = (c) => forShop(c).find((k) => !k.premium); const best = (c) => forShop(c).find((k) => k.premium);
   assert.equal(first({ category: 'Kirana store' }).id, 'bazaar'); assert.equal(first({ category: 'Footwear' }).id, 'sprint');
   assert.equal(first({ businessName: 'City Electronics' }).id, 'circuit'); assert.equal(first({ category: 'Textiles', categories: [{ label: 'Bedsheets' }] }).id, 'mul');
   assert.equal(first({ category: 'Khadi and handloom' }).id, 'handloom'); assert.equal(first({ ...KIND.hotel, tagline: 'Resort by the beach' }).id, 'samudra'); assert.equal(first({ ...KIND.service, category: 'Beauty parlour' }).id, 'aaina');
-  for (const [kind, n] of [['product', 12], ['service', 3], ['hotel', 4]]) { const all = forShop(KIND[kind]); assert.equal(all.length, n); assert.ok(all.every((k) => k.fits[0] === kind && k.suited === false), 'nothing said, nothing is called a match'); }
+  for (const [kind, n] of [['product', 18], ['service', 3], ['hotel', 4]]) { const all = forShop(KIND[kind]); assert.equal(all.length, n); assert.ok(all.every((k) => k.fits[0] === kind && k.suited === false), 'nothing said, nothing is called a match'); }
+  for (const [c, id] of [[{ category: 'Imitation jewellery' }, 'dibbi'], [{ category: 'Sarees' }, 'pallu'], [{ category: 'Perfume and attar' }, 'attar'], [{ category: 'Mobile and electronics' }, 'kaanch'], [{ category: 'Home decor' }, 'jaali'], [{ category: 'Footwear' }, 'ramp']]) assert.equal(best(c).id, id, `${c.category}: the premium one that suits it`);
   assert.deepEqual(forShop({ businessType: 'restaurant' }), []);
 });
 

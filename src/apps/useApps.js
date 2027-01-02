@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inStudio, STUDIO_APP, TRY_APP, tryingOn } from '../utils/tryOn.js';
+import { isPage } from './pageOn.js';
 
 // The widgets and connectors are files of their own. A shop that has none of them
 // never loads anything of this.
-const has = (config) => Boolean(config && (TRY_APP || STUDIO_APP || Object.values(config.apps || {}).some((a) => a?.on === true)));
+const has = (config) => Boolean(config && ((TRY_APP && !isPage(TRY_APP.id)) || STUDIO_APP || Object.entries(config.apps || {}).some(([id, a]) => a?.on === true && !isPage(id))));
 /** One that was made in PocketLink Studio: it is drawn with the parts of a theme, a file of its own. */
 const hasOwn = (config) => Boolean(STUDIO_APP || TRY_APP?.id.startsWith('sw-') || Object.entries(config?.apps || {}).some(([id, a]) => id.startsWith('sw-') && a?.on === true));
 const live = {};

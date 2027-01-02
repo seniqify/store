@@ -2,7 +2,7 @@
 // made of, row by row. A piece is clicked to change it, dragged to another place, or
 // moved with the buttons in its settings at the right.
 import { useEffect, useRef, useState } from 'react';
-import { AlignJustify, AlignLeft, CalendarClock, CircleHelp, Flame, FolderOpen, GripVertical, ListChecks, MessageSquareQuote, Ruler, Share2, ShoppingCart, Table2, Tag, AlignVerticalSpaceAround, ArrowDown, ArrowLeft, ArrowUp, BadgePercent, Banknote, Building2, Clock, CreditCard, Eraser, FileDigit, Gift, Grid3x3, Images, Landmark, ListOrdered, MapPin, Maximize2, Menu, MessageCircle, MousePointerClick, PanelTop, PartyPopper, Phone, Plus, ReceiptText, Rows3, Search, ShoppingBag, Smile, Sparkles, Star, Store, Text, Timer, Trash2, Truck, Type, Undo2, Wrench, Minus, Image as Photo } from 'lucide-react';
+import { AlignJustify, AlignLeft, CalendarClock, CircleHelp, Flame, FolderOpen, GalleryVertical, GripVertical, ListChecks, MessageSquareQuote, Ruler, Share2, ShoppingCart, Table2, Tag, AlignVerticalSpaceAround, ArrowDown, ArrowLeft, ArrowUp, BadgePercent, Banknote, Building2, Clock, CreditCard, Eraser, FileDigit, Gift, Grid3x3, Images, Landmark, ListOrdered, MapPin, Maximize2, Menu, MessageCircle, MousePointerClick, PanelTop, PartyPopper, Phone, Plus, ReceiptText, Rows3, Search, ShoppingBag, Smile, Sparkles, Star, Store, Text, Timer, Trash2, Truck, Type, Undo2, Wrench, Minus, Image as Photo } from 'lucide-react';
 
 import { OWN } from '../looks/design.mjs';
 import { underHeader } from '../looks/looks.mjs';
@@ -16,7 +16,7 @@ import { useRows } from './made.js';
 import Wire from './wires.jsx';
 
 const ICONS = { name: Store, words: Text, menu: AlignLeft, burger: Menu, search: Search, find: Search, cart: ShoppingBag, wa: MessageCircle, call: Phone, open: Clock, offer: PartyPopper, fact: Truck, btn: MousePointerClick, photo: Photo, icon: Sparkles, clock: Timer, line: Minus, space: AlignVerticalSpaceAround, big: Maximize2, address: MapPin, hours: Clock, money: Landmark, pays: CreditCard, stars: Star, photos: Grid3x3, gst: FileDigit, tagline: Type, head: PanelTop, free: Gift, lines: ListOrdered, more: Images, eta: Truck, sum: ReceiptText, saved: BadgePercent, pay: Banknote, keep: Undo2, upi: Building2,
-  pics: Images, title: Type, price: Tag, opts: Ruler, buy: ShoppingCart, kind: FolderOpen, rate: Star, sold: Flame, about: AlignJustify, attrs: Table2, comes: CalendarClock, ask: CircleHelp, share: Share2, said: MessageSquareQuote, like: ListChecks };
+  pics: Images, shots: GalleryVertical, title: Type, price: Tag, opts: Ruler, buy: ShoppingCart, kind: FolderOpen, rate: Star, sold: Flame, about: AlignJustify, attrs: Table2, comes: CalendarClock, ask: CircleHelp, share: Share2, said: MessageSquareQuote, like: ListChecks };
 export const PieceIcon = ({ p, size = 15 }) => { const I = ICONS[p] || Smile; return <I size={size} aria-hidden="true" />; };
 
 const TEXT = { hd: 'The bar at the top, on every page of the shop.', ft: 'The end of every page.', ct: 'Opens when a customer taps the cart.', pp: 'Opens when a customer taps a product.' };
@@ -114,6 +114,7 @@ function HeadSet({ d, set }) {
     <>
       <Field label="While the page moves"><Seg label="While the page moves" all={[['', 'All of it stays'], ...(hd.rows.length > 1 ? [['last', 'The last row stays']] : []), ['no', 'It goes away']]} value={hd.st || ''} onChange={(v) => set(setOwn(d, 'hd', { st: v }))} /></Field>
       <Toggle label="Lie over the top of the page" hint={photo ? 'Rows without a colour are see-through' : 'Works over a photo from edge to edge, and over a canvas that opens the page'} on={Boolean(hd.over)} onChange={(v) => set(setOwn(d, 'hd', { over: v }))} />
+      <Toggle label="Float over the page" hint="A bar with space round it, in the corners of the buttons" on={Boolean(hd.fl)} onChange={(v) => set(setOwn(d, 'hd', { fl: v }))} />
     </>
   );
 }
@@ -131,12 +132,14 @@ function PageSet({ d, set }) {
   const { pp } = d; const put = (patch, key) => set(setOwn(d, 'pp', patch), key && `pp-${key}`);
   return (
     <>
-      <Field label="On a computer"><Seg label="On a computer" all={[['', 'Photos left'], ['flip', 'Photos right'], ['one', 'Below each other']]} value={pp.lay || ''} onChange={(v) => put({ lay: v })} /></Field>
+      <Field label="On a computer"><Seg label="On a computer" all={[['', 'Photos left'], ['flip', 'Photos right'], ['one', 'Below each other'], ['rise', 'To the edges']]} value={pp.lay || ''} onChange={(v) => put({ lay: v })} /></Field>
+      {pp.lay === 'rise' && <p className="st-note">The photo fills its side. On a phone the words come up over it when the customer scrolls.</p>}
       {pp.lay !== 'one' && <Range label="How wide the side with photos is" min={35} max={65} value={pp.w ?? 52} show={(v) => `${v}%`} onChange={(v) => put({ w: v }, 'w')} />}
       <Range label="Space between the pieces" min={8} max={60} value={pp.g ?? 18} onChange={(v) => put({ g: v }, 'g')} />
       <Field label="Price and button at the foot of the screen"><Seg label="Price and button at the foot of the screen" all={[['', 'On a phone'], ['all', 'Always'], ['no', 'Never']]} value={pp.bar || ''} onChange={(v) => put({ bar: v })} /></Field>
       <Field label="The line at the top"><Seg label="The line at the top" all={[['', 'Shop’s name'], ['item', 'Product’s name'], ['none', 'Only buttons']]} value={pp.tb || ''} onChange={(v) => put({ tb: v })} /></Field>
       {pp.lay !== 'one' && <Toggle label="The photos stay while the words move" hint="On a computer" on={!pp.move} onChange={(v) => put({ move: !v })} />}
+      <Toggle label="Soft light from the photo" hint="The page takes a little of its colour" on={Boolean(pp.amb)} onChange={(v) => put({ amb: v })} />
       <Toggle label="Use the whole width of a wide screen" on={Boolean(pp.wide)} onChange={(v) => put({ wide: v })} />
     </>
   );

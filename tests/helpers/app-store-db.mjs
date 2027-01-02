@@ -36,7 +36,7 @@ create function public.admin_log(p_action text, p_kind text, p_target text, p_be
   await db.exec(read('app-store-forward.sql')); await db.exec(read('app-store-forward.sql'));
 }
 
-/** Part 2 on top: orders, a net.http_post that is written down, shops of every kind. */
+/** Part 2 on top, and the price list of part 3: orders, a net.http_post that is written down, shops of every kind. */
 export async function setUp2() {
   await setUp();
   await db.exec(`create table public.orders (id uuid primary key default gen_random_uuid(), store_slug text, customer_name text, customer_phone text, destination text, pincode text,
@@ -48,7 +48,7 @@ create function cron.unschedule(j bigint) returns boolean language sql as $$ del
 create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job (jobname, schedule, command) values (n, s, c) returning jobid $$;`);
   for (const f of ['stay_num', 'stay_date', 'stay_rules']) await db.exec(fnOf('hotel-rooms-forward.sql', f));
   for (const [s, c] of Object.entries(KINDS)) await db.query('insert into public.stores (slug, config, pin) values ($1, $2, $3)', [s, JSON.stringify({ ...SHOP, businessName: s, ...c }), PIN]);
-  await db.exec(read('app-store-2-forward.sql')); await db.exec(read('app-store-2-forward.sql'));
+  await db.exec(read('app-store-2-forward.sql')); await db.exec(read('app-store-2-forward.sql')); await db.exec(read('app-store-3-forward.sql')); await db.exec(read('app-store-3-forward.sql'));
 }
 export const KINDS = { rooms: { businessType: 'restaurant', stay: { on: true, kind: 'resort', types: [{ id: 'a', name: 'Room', price: 2000, rooms: ['1', '2'] }] } }, parlour: { businessType: 'service', booking: { mode: 'shop' } }, askonly: { businessType: 'service' } };
 /** Gives a shop something, as a payment would. */

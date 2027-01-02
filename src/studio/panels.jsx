@@ -132,6 +132,7 @@ export function CardPanel({ d, set, onOpen }) {
       <Field label="Letters of the name"><Seg label="Letters of the name" all={[['', 'Like headings'], ['text', 'Like text']]} value={d.names} onChange={(v) => set({ ...d, names: v })} /></Field>
       <Field label="In one row on a computer"><Seg label="In one row on a computer" all={[[3, '3'], [4, '4'], [5, '5']]} value={d.cols} onChange={(v) => set({ ...d, cols: v })} /></Field>
       <Field label="Space between them"><Seg label="Space between them" all={[['close', 'Little'], ['', 'Normal'], ['airy', 'A lot']]} value={d.gap} onChange={(v) => set({ ...d, gap: v })} /></Field>
+      <Toggle label="Photos fill their frame" hint="Off: the whole photo is seen, with space round it" on={Boolean(d.fill)} onChange={(v) => set({ ...d, fill: v })} />
       <Toggle label="Show the unit" hint="1 kg, 500 ml, 1 pair" on={d.unit} onChange={(v) => set({ ...d, unit: v })} />
       <p className="st-note">A tap on a product opens its own page.</p><button type="button" className="st-b" onClick={onOpen}><Package size={16} />Change the product page</button>
     </Panel>

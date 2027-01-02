@@ -20,12 +20,8 @@ function Shop({ config, look }) {
   return <><LookHeader config={config} look={look} still onSearch={none} onCart={none} onCategory={none} /><LookTop s={s} short /></>;
 }
 
-/**
- * The shop's own page in a theme, drawn small. `width` is the screen it is drawn for
- * (390 a phone, 1280 a computer); it is then scaled to the space there is. Drawn when
- * it comes near the screen.
- */
-export default function ThemePreview({ config, look, width = 390, height = 640, className = '' }) {
+/** Anything of a theme, drawn for a screen of `width` and made small. */
+export function Small({ look, width, height, className = '', children }) {
   const box = useRef(null);
   const [scale, setScale] = useState(0);
   const [near, setNear] = useState(false);
@@ -37,15 +33,24 @@ export default function ThemePreview({ config, look, width = 390, height = 640, 
     size.observe(el); seen.observe(el);
     return () => { size.disconnect(); seen.disconnect(); };
   }, [width]);
-  const own = useMemo(() => dressed(config, look), [config, look]);
-  const Page = lookFile(look) === 'product' ? Shop : Other;
   return (
     <div ref={box} inert aria-hidden="true" className={`relative overflow-hidden ${className}`} style={{ aspectRatio: `${width} / ${height}`, background: look.bg }}>
       {near && scale > 0 && (
-        <div {...lookAttrs(look)} data-pv={width < 760 ? 'ph' : 'dk'} className="absolute left-0 top-0 origin-top-left" style={{ ...lookVars(look), width, transform: `scale(${scale})`, background: look.bg, color: look.ink }}>
-          <Page config={own} look={look} />
+        <div {...lookAttrs(look)} data-pv={width < 760 ? 'ph' : 'dk'} className="absolute left-0 top-0 origin-top-left" style={{ ...lookVars(look), '--scr': `${height / 100}px`, width, minHeight: height, transform: `scale(${scale})`, background: look.bg, color: look.ink }}>
+          {children}
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * The shop's own page in a theme, drawn small. `width` is the screen it is drawn for
+ * (390 a phone, 1280 a computer); it is then scaled to the space there is. Drawn when
+ * it comes near the screen.
+ */
+export default function ThemePreview({ config, look, width = 390, height = 640, className = '' }) {
+  const own = useMemo(() => dressed(config, look), [config, look]);
+  const Page = lookFile(look) === 'product' ? Shop : Other;
+  return <Small look={look} width={width} height={height} className={className}><Page config={own} look={look} /></Small>;
 }

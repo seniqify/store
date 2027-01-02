@@ -17,6 +17,7 @@ import { shopSort } from '../utils/shopSort.js';
 import { isCouponLive } from '../utils/offers.js';
 import { shopCoupons } from '../../shared/plan-stage.mjs';
 import { codTurnedOff } from '../utils/codChoice.js';
+import { PAGES } from '../looks/pages.mjs';
 
 const EVERY = ['product', 'restaurant', 'hotel', 'service', 'service-plain'];
 const W = (id, name, fits, line, about, gives) => Object.freeze({ id, kind: 'widget', name, fits: Object.freeze(fits), line, about, gives: Object.freeze(gives) });
@@ -78,6 +79,7 @@ export const APPS = Object.freeze(Object.fromEntries([
   C('orders-zapier', 'Orders to Zapier, Make or Pabbly', ['product', 'restaurant'], 'Start anything when an order comes',
     'Sends every new order to Zapier, Make, Pabbly Connect, n8n or Integrately. From there it can go to your accounts, your courier sheet, Telegram or anywhere else.',
     ['Every order with all its details', 'Works with the five well-known tools', 'Tries again by itself if the tool is slow']),
+  ...PAGES.map((p) => Object.freeze({ id: p.id, kind: 'widget', page: true, name: p.name, fits: Object.freeze(['product']), line: p.line, about: p.about, gives: p.gives })),
 ].map((a) => [a.id, a])));
 
 /* ── small cleaners ─────────────────────────────────────────────────────── */
@@ -104,6 +106,7 @@ const findCoupon = (config, code, now) => liveCoupons(config, now).find((c) => S
 
 /* ── each one's settings, checked. null = not complete, so it is not shown ─ */
 const CLEAN = {
+  ...Object.fromEntries(PAGES.map((p) => [p.id, (s) => ({ at: Number(s.at) || 0 })])),
   saved: () => ({}),
   'offer-card': (s, c, now) => {
     const code = text(s.code, 24).toUpperCase(); const coupon = code ? findCoupon(c, code, now) : null;
@@ -189,7 +192,7 @@ export function appsOf(config, { tried = null, now = new Date(), own = null } = 
   return out;
 }
 export const isWidget = (id) => APPS[id]?.kind === 'widget';
-/** Widgets and connectors for this shop, in the store's order. */
+/** Widgets and connectors for this shop, in the store's order. A design for the page of a product is a widget with `page`. */
 export const appsFor = (config, kind) => { const sort = shopSort(config); return Object.values(APPS).filter((a) => a.kind === kind && a.fits.includes(sort)); };
 /** Do these settings work, whatever the day is? For the owner's form. */
 export function readyApp(id, set, config = {}) {

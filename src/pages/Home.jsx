@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { Fragment, useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ShoppingCart, MessageCircle, Check, Star, Share2, ChevronDown, ArrowLeft, X, Search } from 'lucide-react';
 import ProductGrid from '../components/product/ProductGrid';
@@ -38,6 +38,7 @@ import { isSoldOut, lineLimit, openOption } from '../utils/stockCount';
 import { lowest } from '../looks/looks.mjs';
 import { inStudio } from '../utils/tryOn.js';
 import { useShopApps } from '../apps/context.js';
+import { useOwnPage } from '../looks/useOwnPage.js';
 
 /**
  * Home — the main storefront page.
@@ -206,7 +207,9 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
   const [sample, setSample] = useState(false);
   const detailProduct = productId && !sample ? saleProducts.find((p) => String(p.id) === String(productId))
     : inStudio && sample ? saleProducts.find((p) => String(p.id) === sample) || saleProducts.find((p) => p.image && !isSoldOut(p) && p.variants?.options?.length > 1) || saleProducts.find((p) => p.image) || null : null;
-  const ownPage = detailProduct && look?.pp && dress.parts.OwnProduct;   // the page a theme brings for a product
+  // The page of a product: one the shop bought on its own, else the one its theme brings, else the ordinary one (below).
+  const bought = useOwnPage(config, look); const pageLook = bought?.look || look; const pageParts = bought?.parts || (pageLook?.pp ? dress.parts : null);
+  const OwnProduct = detailProduct && pageParts?.OwnProduct; const PageBox = bought?.Wrap || Fragment;
 
   // AI "Ask" / product search — kept inline on desktop, but on mobile it opens
   // from the bottom-nav "Ask" tab so the hero space goes back to the products.
@@ -285,7 +288,7 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     scrollToProducts();
   };
 
-  const openProduct = (id) => { setSample(false); navigate(shopPath(config, { productId: id }), keep); };
+  const openProduct = (id) => { setSample(false); const go = () => navigate(shopPath(config, { productId: id }), keep); if (pageParts?.glide && !inStudio) pageParts.glide(go); else go(); };
 
   // What this customer looked at, for a theme that shows it again. It stays on their phone.
   const seenId = look && detailProduct ? detailProduct.id : null; const noteSeen = dress?.parts.noteSeen;
@@ -456,8 +459,8 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
     />
   );
   const saleBanner = liveOffers.length > 0 ? <StoreSaleBanner offers={liveOffers} primary={primary} primaryDark={primaryDark} /> : null;
-  const forLook = look ? {
-    config, look, products: saleProducts, mostLoved, salesMap, cart, waLink, active: activeCategory, max: under,
+  const forLook = look || pageParts ? {
+    config, look: look || pageLook, products: saleProducts, mostLoved, salesMap, cart, waLink, active: activeCategory, max: under,
     add: handleAddToCart, inc: moreOf, dec: decreaseQty, setQty: setLineQty, open: openProduct, category: selectCategory, toProducts: scrollToProducts,
     under: (n) => { setUnder(n); if (n) { if (activeCategory !== 'all') selectCategory('all'); else scrollToProducts(); } },
   } : null;
@@ -849,14 +852,16 @@ export default function Home({ externalCartOpen, onExternalCartClose, onCartCoun
 
       {/* ── Product page (full-screen, shares this store's cart) ─────────────
           Driven by /{slug}/p/{id}; renders over the grid so the cart persists. */}
-      {ownPage ? (
-        <dress.parts.OwnProduct
+      {OwnProduct ? (
+        <PageBox {...(bought && !look ? { look: pageLook } : {})}><OwnProduct
           key={detailProduct.id}
-          product={detailProduct} look={look} s={forLook} config={config} rating={heroRating} itemCount={itemCount}
+          product={detailProduct} look={pageLook} s={{ ...forLook, look: pageLook }} config={config} rating={heroRating} itemCount={itemCount}
           onClose={() => away.current()}
           onAddToCart={handleAddToCart}
           onViewCart={() => { away.current(); setCartOpen(true); }}
-        />
+        /></PageBox>
+      ) : bought?.waiting && detailProduct ? (
+        <div className="fixed inset-0 z-[60]" style={{ background: theme?.mode === 'dark' ? '#121614' : '#ffffff' }} />
       ) : detailProduct && (
         <ProductDetail
           product={detailProduct}

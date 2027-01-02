@@ -9,6 +9,7 @@ import AppPage, { StateText } from './appstore/AppPage';
 import AppPicture, { AppSign } from './appstore/AppPicture';
 import EditLook from './appstore/EditLook';
 import MadePicture, { MadeSign } from './appstore/MadePicture';
+import PagePreview from './appstore/PagePreview';
 import Sheet from './appstore/Sheet';
 import ThemePreview from './appstore/ThemePreview';
 import TryOn from './appstore/TryOn';
@@ -27,12 +28,15 @@ import { card, dayOf, lineBtn, mainBtn, rupees, TONE } from './appstore/kit';
  */
 // What the owner chose for a theme; the rest of a saved look is the database's.
 const said = ({ id, title, photo, color, own }) => ({ id, ...(title ? { title } : {}), ...(photo ? { photo } : {}), ...(color ? { color } : {}), ...(own ? { own } : {}) });
+// On a phone the row of sections is wider than the screen: the chosen one is always in it.
+const inSight = (el) => { const row = el?.parentElement; if (row) row.scrollLeft = el.offsetLeft - row.offsetLeft - (row.clientWidth - el.offsetWidth) / 2; };
+const putOnNow = () => ({ at: Date.now() });
 const ID_ONLY = new Set(['google-analytics', 'google-ads', 'clarity', 'google-search']);
 
 export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488', viewHref, wide = false, onLook, onApps, onOffers }) {
   const btn = pinColors(themeColor).button;
   const [store, setStore] = useState(null);               // null = loading; else what fetchAppStore gave
-  const [view, setView] = useState({ name: '' });          // themes | widgets | connectors | mine | item | edit | app
+  const [view, setView] = useState({ name: '' });          // themes | pages | widgets | connectors | mine | item | edit | app
   const [sheet, setSheet] = useState(null);                // { kind: 'pay' | 'yours' | 'done', id, before }
   const [trying, setTrying] = useState(null);              // { look | app, offer }: being tried on; offer = with the button to take it
   const [drafts, setDrafts] = useState({});                // what was written for a widget and not saved yet
@@ -77,6 +81,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   const made = useMemo(() => Object.fromEntries((store?.items || []).map(madeApp).filter(Boolean).map((a) => [a.id, a])), [store]);
   const appOf = (id) => APPS[id] || made[id]; const help = (id) => helpOf(appOf(id)); const stateFor = (id) => help(id).state(savedOf(id), config);
   const nameOf = (id) => all[id]?.name || appOf(id)?.name || id;
+  const fullName = (id) => (all[id] ? `${nameOf(id)} theme` : appOf(id)?.page ? `${nameOf(id)} product page` : nameOf(id));
   const designed = (look) => { const k = look && sold.get(look.id)?.theme; return k ? { ...look, d: k.d, name: k.name } : look; };
   const themes = useMemo(() => forShop(config, studio).filter((t) => sold.has(t.id)), [config, studio, sold]);
   const forSale = themes.filter(onSale);
@@ -106,6 +111,8 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
 
   /* ── widgets and connectors ── */
   const widgets = useMemo(() => [...appsFor(config, 'widget').filter((a) => sold.has(a.id)), ...Object.values(made).filter((a) => madeFits(a, config))], [config, sold, made]);
+  // The page of a product in another design is a widget too, with a place of its own in the store.
+  const pages = widgets.filter((a) => a.page); const small = widgets.filter((a) => !a.page);
   const connectors = useMemo(() => appsFor(config, 'connector').filter((a) => sold.has(a.id)), [config, sold]);
   const myApps = [...widgets, ...connectors].filter((a) => has(a.id));
   const savedOf = (id) => store.apps[id];
@@ -123,14 +130,16 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
     setBusy(true); setNotice(null);
     const app = appOf(id); const widget = app.kind === 'widget'; const keep = (s) => (app.d ? keepMade(app, s) : ID_ONLY.has(id) ? cleanApp(id, s, config) : s);
     try {
-      const apps = await setApp(slug, pin, id, set ? keep(set) : set);
+      let apps = await setApp(slug, pin, id, set ? keep(app.page ? putOnNow() : set) : set);
+      // One page for the products at a time. If this step fails, the one put on last still wins (apps/pageOn.js).
+      if (app.page && set) for (const other of pages) if (other.id !== id && apps[other.id]?.on) apps = await setApp(slug, pin, other.id, null).catch(() => apps);
       const s = id.startsWith('orders-') ? await fetchAppStore(slug, pin) : null;
       setStore((was) => (s?.ok ? s : { ...was, apps })); tell.current.onApps?.(apps);
       setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id)));
       setSheet(null);
       const state = helpOf(app).state(apps[id], config);
-      setNotice(set ? { tone: 'ok', see: widget && state.key === 'on', text: !widget ? `${nameOf(id)} is working now.` : state.key === 'later' ? `Saved. It ${state.text.replace(/^C/, 'c')}, by itself.` : 'Done. Your customers see it within two minutes.' }
-        : { tone: 'ok', text: widget ? `${nameOf(id)} is off your page. It stays yours.` : `${nameOf(id)} has stopped. It stays yours.` });
+      setNotice(set ? { tone: 'ok', see: widget && state.key === 'on', text: app.page ? 'Done. Your products open on this page within two minutes.' : !widget ? `${nameOf(id)} is working now.` : state.key === 'later' ? `Saved. It ${state.text.replace(/^C/, 'c')}, by itself.` : 'Done. Your customers see it within two minutes.' }
+        : { tone: 'ok', text: app.page ? `Your products do not use ${nameOf(id)} now. It stays yours.` : widget ? `${nameOf(id)} is off your page. It stays yours.` : `${nameOf(id)} has stopped. It stays yours.` });
       requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start', behavior: 'instant' }));
     } catch (e) {
       setSheet(null); setNotice({ tone: 'err', text: e?.message || 'Could not save this right now. Please try again.' });
@@ -154,7 +163,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
   async function pay(id) {
     setBusy(true); setNotice(null);
     try {
-      const r = await buyItem({ slug, pin, item: id, name: all[id] ? `${nameOf(id)} theme` : nameOf(id), phone: config.whatsappNumber, themeColor });
+      const r = await buyItem({ slug, pin, item: id, name: fullName(id), phone: config.whatsappNumber, themeColor });
       if (!r.paid) return;
       const s = await fetchAppStore(slug, pin);
       if (s.ok) setStore(s);
@@ -209,8 +218,10 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
     </div>
   );
 
-  const best = forSale.find((t) => !has(t.id) && !wearing(t.id));
-  const sections = [...(themes.length || wears ? [['themes', 'Themes']] : []), ...(widgets.length ? [['widgets', 'Widgets']] : []), ...(connectors.length ? [['connectors', 'Connectors']] : []),
+  const notYet = (t) => !has(t.id) && !wearing(t.id); const best = forSale.find((t) => t.premium && notYet(t)) || forSale.find(notYet);
+  const premium = forSale.filter((t) => t.premium); const more = forSale.filter((t) => !t.premium);
+  const pageNow = pages.find((a) => has(a.id) && savedOf(a.id)?.on);
+  const sections = [...(themes.length || wears ? [['themes', 'Themes']] : []), ...(pages.length ? [['pages', 'Product pages']] : []), ...(small.length ? [['widgets', 'Widgets']] : []), ...(connectors.length ? [['connectors', 'Connectors']] : []),
     ['mine', mine.length + myApps.length ? `My things (${mine.length + myApps.length})` : 'My things']];
 
   const body = {
@@ -226,24 +237,56 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
             <div className="hidden sm:block w-[250px] lg:w-[290px] mr-8 pt-8 -mb-px"><ThemePreview config={config} look={plain(best.id)} height={470} className="rounded-t-[22px]" /></div>
           </section>
         )}
-        <section>
-          {head('Themes for your page', 'Shown with your own photos. Pay once, keep it.')}
+        {premium.length > 0 && (
+          <section>
+            {head('Premium themes', 'The top, the product page, the cart and the footer are all drawn for the theme. Pay once, keep it.')}
+            <div className="grid sm:grid-cols-2 gap-4 sm:gap-6">
+              {premium.map((t) => (
+                <div key={t.id} className={`${cardBox} flex flex-col`}>
+                  <div className="relative overflow-hidden px-4 pt-4 sm:px-6 sm:pt-6 border-b border-gray-100" style={{ background: `color-mix(in srgb, ${t.br} 16%, #ffffff)` }}>
+                    <ThemePreview config={config} look={plain(t.id)} width={1280} height={800} className="w-[90%] rounded-t-xl shadow-[0_10px_30px_rgba(6,19,16,.16)]" />
+                    <ThemePreview config={config} look={plain(t.id)} width={390} height={720} className="!absolute right-4 sm:right-6 bottom-0 w-[25%] rounded-t-[14px] shadow-[0_10px_30px_rgba(6,19,16,.28)] ring-[3px] ring-white" />
+                  </div>
+                  <div className="p-4 sm:p-5 flex items-start gap-4 flex-1">
+                    <div className="min-w-0 flex-1">{Open({ name: t.name, to: 'item', id: t.id, children: <span className="text-[18px]">{t.name}</span> })}<p className="text-[13.5px] text-gray-500 leading-snug mt-0.5">{t.line}</p></div>
+                    <p className="shrink-0 pt-0.5">{tag(t.id)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        {more.length > 0 && <section>
+          {head(premium.length ? 'More themes' : 'Themes for your page', 'Shown with your own photos. Pay once, keep it.')}
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-            {forSale.map((t) => (
+            {more.map((t) => (
               <div key={t.id} className={`${cardBox} flex flex-col`}>
                 <ThemePreview config={config} look={plain(t.id)} width={390} height={500} className="w-full border-b border-gray-100" />
                 <div className="p-3 sm:p-4 flex flex-col gap-1 flex-1">{Open({ name: t.name, to: 'item', id: t.id })}<p className="text-[13px] text-gray-500 leading-snug">{t.suits}</p><p className="mt-auto pt-1.5">{tag(t.id)}</p></div>
               </div>
             ))}
           </div>
-        </section>
+        </section>}
       </div>
+    ),
+    pages: () => (
+      <section>
+        {head('The page your products open on', wears ? `Shown with your own product, in ${wears.name}. Each one works with every theme.` : 'Shown with your own product, in your colours. Each one works with every theme.')}
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+          {pages.map((a) => (
+            <div key={a.id} className={`${cardBox} flex flex-col`}>
+              <PagePreview id={a.id} config={config} worn={wears} height={690} className="w-full border-b border-gray-100" />
+              <div className="p-3 sm:p-4 flex flex-col gap-1 flex-1">{Open({ name: a.name, to: 'app', id: a.id })}<p className="text-[13px] text-gray-500 leading-snug">{a.line}</p><p className="mt-auto pt-1.5">{appTag(a.id)}</p></div>
+            </div>
+          ))}
+        </div>
+      </section>
     ),
     widgets: () => (
       <section>
         {head('Small things for your page', 'Each one works with every theme. Pay once, keep it.')}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-          {widgets.map((a) => (
+          {small.map((a) => (
             <div key={a.id} className={`${cardBox} flex flex-col`}>
               {a.d ? <MadePicture app={a} own={savedOf(a.id)?.own} config={config} look={wears} className="aspect-[16/10] border-b border-gray-100" /> : <AppPicture id={a.id} config={config} color={themeColor} className="aspect-[16/10] border-b border-gray-100" />}
               <div className="p-3.5 sm:p-4 flex flex-col gap-1 flex-1">{Open({ name: a.name, to: 'app', id: a.id })}<p className="text-[13.5px] text-gray-500 leading-snug">{a.line}</p><p className="mt-auto pt-1.5">{appTag(a.id)}</p></div>
@@ -267,8 +310,8 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       const app = appOf(view.id); const d = draftOf(view.id);
       return (
         <div className="space-y-5">
-          {has(view.id) ? back('mine', 'My things') : back(`${app.kind}s`, app.kind === 'widget' ? 'All widgets' : 'All connectors')}
-          <AppPage key={view.id} app={app} item={sold.get(view.id)} saved={savedOf(view.id)} out={store.out[view.id]} draft={d} touched={Boolean(drafts[view.id])} onDraft={(x) => setDraft(view.id, x)} config={config} look={wears} slug={slug} color={themeColor} btn={btn} busy={busy}
+          {has(view.id) ? back('mine', 'My things') : back(app.page ? 'pages' : `${app.kind}s`, app.page ? 'All product pages' : app.kind === 'widget' ? 'All widgets' : 'All connectors')}
+          <AppPage key={view.id} app={app} item={sold.get(view.id)} saved={savedOf(view.id)} out={store.out[view.id]} draft={d} touched={Boolean(drafts[view.id])} onDraft={(x) => setDraft(view.id, x)} config={config} look={wears} slug={slug} color={themeColor} btn={btn} wide={wide} busy={busy}
             onTry={() => tryApp(view.id, true)} onBuy={() => setSheet({ kind: 'pay', id: view.id })} onPut={() => work(view.id, d)} onOff={() => work(view.id, null)} onTest={test} onOffers={onOffers} />
         </div>
       );
@@ -280,7 +323,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
         <div className="space-y-5">
           {back('themes', 'All themes')}
           <div className="grid lg:grid-cols-[1fr_340px] gap-5 lg:gap-8 items-start">
-            <div className={`${card} p-2 sm:p-4 bg-gray-100`}>
+            <div className={`${card} p-2 sm:p-4 !bg-gray-100`}>
               {wide ? (
                 <div className="relative pb-10">
                   <ThemePreview config={config} look={look} width={1280} height={900} className="rounded-xl shadow-sm w-[90%]" />
@@ -351,12 +394,12 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
           )}
           {myApps.length > 0 && (
             <section className={`${card} p-4 sm:p-5`}>
-              <h2 className="text-[16px] font-extrabold text-gray-900">Widgets and connectors I bought</h2>
+              <h2 className="text-[16px] font-extrabold text-gray-900">{myApps.some((a) => a.page) ? 'Product pages, widgets and connectors I bought' : 'Widgets and connectors I bought'}</h2>
               <ul className="mt-2 divide-y divide-gray-100">
                 {myApps.map((a) => (
                   <li key={a.id} className="py-3 flex items-center gap-3">{a.d ? <MadeSign app={a} /> : <AppSign id={a.id} />}
                     <span className="min-w-0 flex-1"><b className="block text-[15px] font-bold text-gray-900">{a.name}</b><StateText state={stateFor(a.id)} className="text-[13px]" /></span>
-                    <button type="button" onClick={() => go('app', a.id)} className={lineBtn} aria-label={`Open ${a.name}`}>{savedOf(a.id) ? 'Change' : 'Set up'}</button>
+                    <button type="button" onClick={() => go('app', a.id)} className={lineBtn} aria-label={`Open ${a.name}`}>{a.page ? 'Open' : savedOf(a.id) ? 'Change' : 'Set up'}</button>
                   </li>
                 ))}
               </ul>
@@ -378,9 +421,9 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
     ) : null),
   };
   const first = sections[0][0];
-  const lost = !view.name || (['themes', 'widgets', 'connectors', 'mine'].includes(view.name) ? !sections.some(([k]) => k === view.name) : view.name === 'edit' ? !wears || testing : !sold.has(view.id) || (view.name === 'app' ? ![...widgets, ...connectors].some(mineOrSold) : false));
+  const lost = !view.name || (['themes', 'pages', 'widgets', 'connectors', 'mine'].includes(view.name) ? !sections.some(([k]) => k === view.name) : view.name === 'edit' ? !wears || testing : !sold.has(view.id) || (view.name === 'app' ? ![...widgets, ...connectors].some(mineOrSold) : false));
   const now = lost ? first : view.name;
-  const named = sheet && nameOf(sheet.id); const isApp = Boolean(sheet && appOf(sheet.id)); const isWidget = isApp && appOf(sheet.id).kind === 'widget';
+  const named = sheet && nameOf(sheet.id); const isApp = Boolean(sheet && appOf(sheet.id)); const isWidget = isApp && appOf(sheet.id).kind === 'widget'; const isOwnPage = isApp && Boolean(appOf(sheet.id).page);
   // What was tried on can go live at once; a connector still needs its number.
   const canGo = isWidget && help(sheet.id).ready(draftOf(sheet.id), config);
   const tried = trying?.look && designed(trying.look);
@@ -391,7 +434,7 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       {sections.some(([k]) => k === now) && (
         <div className="flex sm:inline-flex p-1 rounded-xl bg-gray-100 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="App store">
           {sections.map(([k, label]) => (
-            <button key={k} type="button" aria-pressed={now === k} onClick={() => go(k)} className={`flex-1 sm:flex-none whitespace-nowrap min-h-10 px-2.5 sm:px-4 rounded-lg text-[13px] sm:text-[14px] font-bold ${now === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}>{label}</button>
+            <button key={k} type="button" aria-pressed={now === k} ref={now === k ? inSight : undefined} onClick={() => go(k)} className={`flex-1 sm:flex-none whitespace-nowrap min-h-10 px-2.5 sm:px-4 rounded-lg text-[13px] sm:text-[14px] font-bold ${now === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}>{label}</button>
           ))}
         </div>
       )}
@@ -410,8 +453,8 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       )}
       {sheet?.kind === 'pay' && (
         <Sheet title={`Buy ${named}`} busy={busy} onClose={closeSheet}>
-          <p className="flex items-baseline justify-between gap-3 text-[16px] text-gray-900"><span>{isApp ? named : `${named} theme`}</span><b className="text-[22px] font-extrabold tabular-nums">{rupees(sold.get(sheet.id).price)}</b></p>
-          <p className="text-[14px] text-gray-600 leading-relaxed">GST is inside this price. You pay once. It stays yours{isApp ? '.' : ', also if you change your theme.'}</p>
+          <p className="flex items-baseline justify-between gap-3 text-[16px] text-gray-900"><span>{fullName(sheet.id)}</span><b className="text-[22px] font-extrabold tabular-nums">{rupees(sold.get(sheet.id).price)}</b></p>
+          <p className="text-[14px] text-gray-600 leading-relaxed">GST is inside this price. You pay once. It stays yours{isApp && !isOwnPage ? '.' : ', also if you change your theme.'}</p>
           <button type="button" disabled={busy} onClick={() => pay(sheet.id)} className={`${mainBtn} w-full min-h-12`} style={{ backgroundColor: btn }}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Lock size={16} />}Pay {rupees(sold.get(sheet.id).price)}</button>
           <p className="text-[13px] text-gray-500 text-center">UPI or card, through Razorpay</p>
         </Sheet>
@@ -425,14 +468,14 @@ export default function AppStoreTab({ slug, pin, config, themeColor = '#0d9488',
       )}
       {sheet?.kind === 'yours' && isApp && (
         <Sheet title={`${named} is yours`} busy={busy} onClose={closeSheet}>
-          <p className="text-[15px] text-gray-700 leading-relaxed">Your payment came through. {canGo ? 'Do you want your customers to see it now?' : 'One more step: fill in a few things, then it can start.'}</p>
-          {canGo && <button type="button" disabled={busy} onClick={() => work(sheet.id, draftOf(sheet.id))} className={`${mainBtn} w-full min-h-12`} style={{ backgroundColor: btn }}>{busy && <Loader2 size={17} className="animate-spin" />}Put it on my page</button>}
-          <button type="button" disabled={busy} onClick={() => { setSheet(null); go('app', sheet.id); }} className={canGo ? `${lineBtn} w-full` : `${mainBtn} w-full min-h-12`} style={canGo ? undefined : { backgroundColor: btn }}>{canGo ? 'Check the words first' : 'Set it up'}</button>
+          <p className="text-[15px] text-gray-700 leading-relaxed">Your payment came through. {isOwnPage ? 'Do you want your products to open on it now?' : canGo ? 'Do you want your customers to see it now?' : 'One more step: fill in a few things, then it can start.'}</p>
+          {canGo && <button type="button" disabled={busy} onClick={() => work(sheet.id, draftOf(sheet.id))} className={`${mainBtn} w-full min-h-12`} style={{ backgroundColor: btn }}>{busy && <Loader2 size={17} className="animate-spin" />}{isOwnPage ? 'Use it for my products' : 'Put it on my page'}</button>}
+          <button type="button" disabled={busy} onClick={() => { setSheet(null); go('app', sheet.id); }} className={canGo ? `${lineBtn} w-full` : `${mainBtn} w-full min-h-12`} style={canGo ? undefined : { backgroundColor: btn }}>{isOwnPage ? 'Later' : canGo ? 'Check the words first' : 'Set it up'}</button>
         </Sheet>
       )}
       {sheet?.kind === 'done' && (
         <Sheet title={`${named} is on your page`} busy={busy} onClose={closeSheet}>
-          <p className="text-[15px] text-gray-700 leading-relaxed">Your customers see it within two minutes.</p>
+          <p className="text-[15px] text-gray-700 leading-relaxed">Your customers see it within two minutes.{pageNow && looks[sheet.id]?.pp ? ` Your products still open on ${pageNow.name}, in the colours of ${named}. To see the product page of ${named}, stop using ${pageNow.name} in My things.` : ''}</p>
           <button type="button" disabled={busy} onClick={() => { setSheet(null); go('edit'); }} className={`${mainBtn} w-full min-h-12`} style={{ backgroundColor: btn }}><Pencil size={16} />Change words and photo</button>
           <a href={viewHref} target="_blank" rel="noopener noreferrer" className={`${lineBtn} w-full`}><ExternalLink size={16} />See my page</a>
           <button type="button" disabled={busy} onClick={() => undo(sheet.before)} className="w-full min-h-11 inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-gray-600 hover:text-gray-900"><Undo2 size={16} />Undo, bring the old look back</button>

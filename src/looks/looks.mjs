@@ -14,6 +14,7 @@
 import { shopSort } from '../utils/shopSort.js';
 import { filled } from './widget.mjs';
 import { cleanDesign, isStudioId } from './design.mjs';
+import { PREMIUM } from './premium.mjs';
 
 // fh / fb: heading and text font. hs: heading size. r / rb: corners of photos and
 // buttons. ratio: the shape of a product photo. align: text under it. fits: the
@@ -21,10 +22,10 @@ import { cleanDesign, isStudioId } from './design.mjs';
 // top / after / short: the sections before the product list, after it, and in a
 // small preview (src/looks/LookParts.jsx, PARTS). hero, card, heads, btn, chips, gap,
 // names, list: the words of src/looks/design.mjs, where PocketLink Studio has them too.
-const T = (id, name, suits, line, about, gives, o) => Object.freeze({ id, plan: id, name, suits, line, about, gives: Object.freeze(gives), fits: Object.freeze(['product']), hero: Object.freeze({ t: 'square' }), card: 'plain', ...o });
-const SERVICE = Object.freeze(['service']); const HOTEL = Object.freeze(['hotel']);
+const T = (id, name, suits, line, about, gives, o) => Object.freeze({ id, plan: id, name, suits, line, about, gives: Object.freeze(gives), fits: PRODUCT, hero: Object.freeze({ t: 'square' }), card: 'plain', ...o });
+const PRODUCT = Object.freeze(['product']); const SERVICE = Object.freeze(['service']); const HOTEL = Object.freeze(['hotel']);
 
-export const LOOKS = Object.freeze({
+const READY = {
   paithani: T('paithani', 'Paithani', 'Sarees and jewellery', 'Zari gold and scallop edges',
     'Your best piece stands in a temple arch on deep magenta, with gold used the way a Paithani border uses it.',
     ['Your best photo in an arch', 'Round photos for your categories', 'A photo wall of your products', 'Your shop name large at the end'],
@@ -124,7 +125,7 @@ export const LOOKS = Object.freeze({
     ['Your name like an old travel poster', 'Waves between the parts of the page', 'Coral buttons on sea blue', 'Your pool and activities in front'],
     { fits: HOTEL, own: true, br: '#0a6c8a', brd: '#07526a', ac: '#ff6f52', bg: '#ffffff', sf: '#e8f4f7', ink: '#08323f', fh: 'Josefin Sans', fb: 'Nunito Sans', hs: 1.08, hw: 700, hc: 'none', r: 20, rb: 99, ratio: '4/3', align: 'left',
       font: 'Josefin+Sans:wght@500;600;700&family=Nunito+Sans:wght@400;600;700', match: /beach|sea|lake|pool|water|konkan|goa|coast|river|backwater|resort/i }),
-});
+};
 
 /* ── colour ─────────────────────────────────────────────────────────────── */
 const rgb = (h) => {
@@ -155,6 +156,14 @@ export function underHeader(d, now = () => true) {
   const c = d.c || d; const behind = o.b?.col || { brand: c.br, accent: c.ac, soft: c.sf, dark: '#101413' }[o.tone] || c.bg; return { on: onColor(behind) === '#ffffff' ? 'dark' : 'light', flat: true };
 }
 
+/* ── all of them ────────────────────────────────────────────────────────── */
+/** A premium theme (premium.mjs) in the same words. `design`: what PocketLink Studio starts from. */
+function premium([id, name, suits, line, about, gives, match, d]) {
+  const k = cleanDesign(d);
+  return Object.freeze({ name, suits, line, about, gives: Object.freeze(gives), match, ...k.c, brd: mix(k.c.br, '#000000', 0.2), fh: k.fh, fb: k.fb, font: k.font, hs: k.hs, hw: k.hw, hc: k.hc, r: k.r, rb: k.rb, dark: k.dark, own: true, made: true, premium: true, design: k, ...drawnBy(id, k) });
+}
+export const LOOKS = Object.freeze({ ...READY, ...Object.fromEntries(PREMIUM.map((x) => [x[0], premium(x)])) });
+
 /* ── who can wear one, and what they wear ───────────────────────────────── */
 /** Can this shop wear this theme? Each is made for one kind of page (the database says the same). */
 export const canWear = (config, id) => Object.hasOwn(LOOKS, id) && LOOKS[id].fits.includes(shopSort(config));
@@ -171,9 +180,13 @@ export function studioLook(id, d, listing = {}, own = null) {
   const same = { ...k.c, brd: mix(k.c.br, '#000000', 0.2), fh: k.fh, fb: k.fb, font: k.font, hs: k.hs, hw: k.hw, hc: k.hc, r: k.r, rb: k.rb, own: !k.shop, made: true, dark: k.dark };
   const more = { ...(k.po ? { po: k.po } : {}), ...(k.ba ? { ba: k.ba } : {}) };
   if (page) return { ...page, ...NOT_SAID, name: page.name, ...listing, ...same, id, plan: page.id, dark: undefined, top: k.top, after: k.after, off: k.off || [], ...more };
+  return { ...NOT_SAID, name: 'Studio theme', ...listing, ...same, ...drawnBy(id, k), ...more };
+}
+/** What a design of a shop that sells products says about its page, in the words of the themes above. */
+function drawnBy(id, k) {
   const t = (o) => o.t; const wide = k.hero.t === 'case' || k.hero.t === 'banner';
-  return { ...NOT_SAID, name: 'Studio theme', ...listing, ...same, id, plan: id, fits: LOOKS.mul.fits, wide, ratio: k.ratio, align: k.align, unit: k.unit, header: k.header, footer: k.footer, foot: k.foot, ann: k.ann, hero: k.hero,
-    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, lb: k.lb, hd: k.hd, ft: k.ft, ct: k.ct, pp: k.pp, un: k.un, ...more, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
+  return { id, plan: id, fits: PRODUCT, wide, ratio: k.ratio, align: k.align, unit: k.unit, header: k.header, footer: k.footer, foot: k.foot, ann: k.ann, hero: k.hero,
+    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, fill: k.fill, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, lb: k.lb, hd: k.hd, ft: k.ft, ct: k.ct, pp: k.pp, un: k.un, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
 }
 /** The Studio themes among what the database says is in the App store (theme: what Studio wrote about it). */
 export const storeLooks = (items) => (items || []).filter((i) => i?.theme).map((i) => {
@@ -181,7 +194,7 @@ export const storeLooks = (items) => (items || []).filter((i) => i?.theme).map((
   return studioLook(i.id, d, { name: clean(name || i.name, 60), suits: clean(suits, 80), line: clean(line, 120), about: clean(about, 400), gives: (Array.isArray(gives) ? gives : []).map((g) => clean(g, 80)).filter(Boolean).slice(0, 6), match: say.length ? new RegExp(say.join('|'), 'i') : /(?!)/, v: Number(i.theme.v) || 1 });
 }).filter(Boolean);
 /** An existing theme as the start of a new one. */
-export const designOf = (k) => cleanDesign({ base: k.fits[0] === 'product' ? '' : k.plan, c: { br: k.br, ac: k.ac, bg: k.bg, sf: k.sf, ink: k.ink }, dark: k.dark === true, shop: !k.own, fh: k.fh, fb: k.fb, font: k.font, hs: k.hs, hw: k.hw, hc: k.hc, r: k.r, rb: k.rb,
+export const designOf = (k) => k.design || cleanDesign({ base: k.fits[0] === 'product' ? '' : k.plan, c: { br: k.br, ac: k.ac, bg: k.bg, sf: k.sf, ink: k.ink }, dark: k.dark === true, shop: !k.own, fh: k.fh, fb: k.fb, font: k.font, hs: k.hs, hw: k.hw, hc: k.hc, r: k.r, rb: k.rb,
   header: k.header, ann: k.ann, hero: k.hero, top: k.id === 'barfi' ? k.top.map((t) => (t === 'budget' ? { t, pill: true } : t)) : k.top, after: k.after, list: k.list, card: k.card, ratio: k.ratio, cut: k.cut, align: k.align, names: k.names, cols: k.cols, gap: k.gap, unit: k.unit === true, heads: k.heads, btn: k.btn, chips: k.chips, footer: k.footer, foot: k.foot });
 
 const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -216,12 +229,12 @@ export const lookVars = (k) => ({
   '--lk-br': k.br, '--lk-brd': k.brd, '--lk-on': k.on, '--lk-ac': k.ac, '--lk-onac': k.onac, '--lk-bg': k.bg, '--lk-sf': k.sf, '--lk-ink': k.ink,
   '--lk-fh': `'${k.fh}','Mukta',system-ui,sans-serif`, '--lk-fb': `'${k.fb}','Mukta',system-ui,sans-serif`, '--lk-hs': String(k.hs), '--lk-hw': String(k.hw), '--lk-hc': k.hc,
   '--lk-r': `${k.r}px`, '--lk-rb': `${k.rb}px`, '--lk-ratio': k.ratio, '--color-brand': k.br, '--color-brand-dark': k.brd, '--color-accent': k.ac,
-  ...(k.brt ? { '--lk-brt': k.brt } : {}),
+  ...(k.brt ? { '--lk-brt': k.brt } : {}), ...(k.dark ? { '--lk-amb': '.26' } : {}),   // on a dark page a white photo would throw too much light
 });
 
 /** What looks.css, more.css and own.css read on the page (or on a preview's box): which card, heading, button... */
 export const lookAttrs = (k) => ({ 'data-look': k.plan, 'data-made': k.made && k.plan === k.id ? '' : undefined, 'data-card': k.card, 'data-align': k.align === 'center' ? 'center' : undefined, 'data-heads': k.heads || undefined, 'data-btn': k.btn || undefined, 'data-chips': k.chips || undefined,
-  'data-gap': k.gap || undefined, 'data-names': k.names || undefined, 'data-cut': k.cut || undefined, 'data-cols': k.cols && k.cols !== 4 ? String(k.cols) : undefined, 'data-ann': k.ann || undefined, 'data-unlit': k.made && k.plan === k.id && !k.dark ? '' : undefined });
+  'data-gap': k.gap || undefined, 'data-names': k.names || undefined, 'data-cut': k.cut || undefined, 'data-cols': k.cols && k.cols !== 4 ? String(k.cols) : undefined, 'data-ann': k.ann || undefined, 'data-fill': k.fill ? '' : undefined, 'data-unlit': k.made && k.plan === k.id && !k.dark ? '' : undefined });
 
 export const fontUrl = (k) => `https://fonts.googleapis.com/css2?family=${k.font}&display=swap`;
 
