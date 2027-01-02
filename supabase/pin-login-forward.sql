@@ -8,6 +8,9 @@
 --   store_login(shop, PIN)  the only check of a PIN. bcrypt, a salt per shop.
 --                           5 wrong tries lock that shop and that address for 15
 --                           minutes. Every wrong try is kept in pin_attempts.
+--                           An address that signed in to the shop in the last 30
+--                           days is only locked by its own wrong tries, so a
+--                           stranger can not keep the owner or the waiters out.
 --                           The answer is a random session token.
 --   verify_store_pin        same name and arguments, but it checks that token.
 --                           Every shop function and edge function already asks
@@ -79,11 +82,13 @@ alter table public.store_auth_settings enable row level security;
 revoke all on public.store_auth_settings from public, anon, authenticated;
 
 -- 'blocked' = a try while locked. It is kept, but does not make the lock longer.
+-- otp_send and otp_verify are the WhatsApp code limit's (otp_guard): they stay.
 -- cleared   = the PIN was changed since; kept for the record, no longer counted.
 alter table public.pin_attempts add column if not exists cleared boolean not null default false;
 alter table public.pin_attempts drop constraint if exists pin_attempts_kind_known;
-alter table public.pin_attempts add constraint pin_attempts_kind_known check (kind in ('pin', 'otp', 'blocked'));
+alter table public.pin_attempts add constraint pin_attempts_kind_known check (kind in ('pin', 'otp', 'otp_send', 'otp_verify', 'blocked'));
 create index if not exists pin_attempts_ip_time_idx on public.pin_attempts (ip, attempted_at desc) where kind = 'pin' and not success;
+create index if not exists pin_attempts_known_idx on public.pin_attempts (slug, ip, attempted_at desc) where kind = 'pin' and success;
 
 -- ---------------------------------------------------------------------------
 -- 2. Small parts
@@ -121,9 +126,23 @@ as $fn$
               else p_stored = p_hash end, false);
 $fn$;
 
+-- Did somebody sign in to this shop from this address in the last 30 days?
+create or replace function public.store_pin_known(p_slug text, p_ip text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+  select exists (select 1 from public.pin_attempts a
+                  where a.slug = p_slug and a.ip = p_ip and a.kind = 'pin' and a.success
+                    and a.attempted_at > now() - interval '30 days');
+$fn$;
+
 -- Locked until when, for this shop and this address; null = not locked. Five
--- wrong tries within 15 minutes lock for 15 minutes from the fifth.
-create or replace function public.store_pin_locked(p_slug text, p_ip text)
+-- wrong tries within 15 minutes lock for 15 minutes from the fifth. A known
+-- address counts only its own tries. p_every_shop: its tries at other shops too.
+create or replace function public.store_pin_locked(p_slug text, p_ip text, p_every_shop boolean default true)
 returns timestamptz
 language sql
 stable
@@ -132,12 +151,12 @@ set search_path = public, pg_temp
 as $fn$
   select max(z.t[1] + interval '15 minutes')
     from (select array(select a.attempted_at from public.pin_attempts a
-                        where a.slug = p_slug and a.kind = 'pin' and not a.success and not a.cleared
+                        where a.slug = p_slug and not public.store_pin_known(p_slug, p_ip) and a.kind = 'pin' and not a.success and not a.cleared
                           and a.attempted_at > now() - interval '30 minutes'
                         order by a.attempted_at desc limit 5) as t
           union all
           select array(select a.attempted_at from public.pin_attempts a
-                        where a.ip = p_ip and a.kind = 'pin' and not a.success and not a.cleared
+                        where a.ip = p_ip and (p_every_shop or a.slug = p_slug) and a.kind = 'pin' and not a.success and not a.cleared
                           and a.attempted_at > now() - interval '30 minutes'
                         order by a.attempted_at desc limit 5)) z
    where cardinality(z.t) = 5
@@ -275,7 +294,7 @@ begin
       return jsonb_build_object('ok', false, 'reason', 'locked', 'wait', greatest(1, ceil(extract(epoch from v_until - now())))::integer);
     end if;
     return jsonb_build_object('ok', false, 'reason', 'wrong', 'left', greatest(1, 5 - (
-      select greatest(count(*) filter (where a.slug = v_slug), count(*) filter (where a.ip = v_ip))
+      select greatest(count(*) filter (where a.slug = v_slug and not public.store_pin_known(v_slug, v_ip)), count(*) filter (where a.ip = v_ip))
         from public.pin_attempts a
        where (a.slug = v_slug or a.ip = v_ip) and a.kind = 'pin' and not a.success and not a.cleared
          and a.attempted_at > now() - interval '15 minutes'))::integer);
@@ -330,13 +349,14 @@ begin
   v_ip := public.request_ip();
   v_k := pg_catalog.hashtext('login:slug:' || p_slug);
   select s.pin into v_pin from public.stores s where s.slug = p_slug;
-  -- bcrypt is slow on purpose and an old page asks every few seconds, so a right
+  -- bcrypt is slow on purpose and an old page asks every few seconds, so an
   -- answer is remembered for an hour. pin-login-close.sql removes these.
   v_key := 'old:' || encode(sha256(convert_to(p_slug || ':' || p_hashed_pin, 'UTF8')), 'hex');
   v_ok := exists (select 1 from public.store_sessions x where x.token_hash = v_key and x.pin_mark = md5(v_pin) and x.expires_at > now());
   if not v_ok then
     v_ok := public.store_pin_is(v_pin, p_hashed_pin);
-    if v_ok and v_pin like '$2a$%' then
+    -- Manage opens with many requests at once: one writes it, the others go on.
+    if v_ok and pg_catalog.pg_try_advisory_xact_lock(c_lock_ns, pg_catalog.hashtext(v_key)) then
       insert into public.store_sessions (token_hash, store_slug, role, pin_mark, ip, expires_at)
       values (v_key, p_slug, 'owner', md5(v_pin), v_ip, now() + interval '1 hour')
       on conflict (token_hash) do update set pin_mark = excluded.pin_mark, expires_at = excluded.expires_at;
@@ -346,14 +366,23 @@ begin
   -- at a time, so tries sent together can not pass the limit together.
   if v_ok then perform pg_catalog.pg_advisory_xact_lock_shared(c_lock_ns, v_k);
   else perform pg_catalog.pg_advisory_xact_lock(c_lock_ns, v_k); end if;
+  -- A page left open when the PIN was changed asks with the same old key again and
+  -- again. That is one wrong try, not many: it must not keep the shop locked.
+  if not v_ok and exists (select 1 from public.store_sessions x where x.token_hash = v_key and x.expires_at > now()) then
+    update public.store_sessions set expires_at = now() + interval '1 hour' where token_hash = v_key and expires_at < now() + interval '30 minutes';
+    return false;
+  end if;
   -- Vercel and the edge functions ask for many shops from a few addresses, so
-  -- here only the shop is locked.
-  if public.store_pin_locked(p_slug, null) is not null then
+  -- here the tries at other shops do not count.
+  if public.store_pin_locked(p_slug, v_ip, false) is not null then
     insert into public.pin_attempts (slug, ip, success, kind) values (p_slug, v_ip, false, 'blocked');
     return false;
   end if;
   if not v_ok then
     insert into public.pin_attempts (slug, ip, success, kind) values (p_slug, v_ip, false, 'pin');
+    insert into public.store_sessions (token_hash, store_slug, role, pin_mark, ip, expires_at)
+    values (v_key, p_slug, 'owner', 'wrong', v_ip, now() + interval '1 hour')
+    on conflict (token_hash) do update set pin_mark = 'wrong', expires_at = excluded.expires_at;
   end if;
   return v_ok;
 end;
@@ -389,7 +418,7 @@ begin
     if not coalesce((select s.accept_old_hash from public.store_auth_settings s), false) then
       return null;
     end if;
-    if public.store_pin_locked(p_slug, null) is not null then
+    if public.store_pin_locked(p_slug, public.request_ip(), false) is not null then
       raise exception 'Too many wrong PINs. Please wait 15 minutes.' using errcode = 'P0001';
     end if;
     select x.id, x.name, x.seen_at, x.role into w
@@ -411,7 +440,8 @@ end;
 $fn$;
 
 -- "Is this new staff PIN the owner's own PIN?" is asked in three functions by
--- comparing with stores.pin. Only that comparison changes in them.
+-- comparing with stores.pin. Only that comparison changes in them. And the
+-- WhatsApp code limit tidied pin_attempts after 2 days; sign-ins stay 30 days.
 do $patch$
 declare
   r record;
@@ -421,6 +451,12 @@ begin
              from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname in ('dine_staff_save', 'stay_staff', 'dine_settings_save') loop
     v_new := regexp_replace(r.def, '\ms\.pin = (p_pin_hash|v_pin|v ->> ''kitchenPinHash'')\)', 'public.store_pin_is(s.pin, \1))', 'g');
+    if v_new <> r.def then execute v_new; end if;
+  end loop;
+  for r in select p.oid, p.proname, pg_get_functiondef(p.oid) as def
+             from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.proname = 'otp_guard' loop
+    v_new := regexp_replace(r.def, '(delete from public\.pin_attempts where attempted_at < now\(\) - interval ''2 days'');', '\1 and kind <> ''pin'';', 'g');
     if v_new <> r.def then execute v_new; end if;
   end loop;
   -- Nothing else may compare the PIN by itself: it would never match again, or be a way around the lock.
@@ -437,7 +473,8 @@ $patch$;
 -- ---------------------------------------------------------------------------
 revoke all on function public.request_ip()                          from public, anon, authenticated;
 revoke all on function public.store_pin_is(text, text)              from public, anon, authenticated;
-revoke all on function public.store_pin_locked(text, text)          from public, anon, authenticated;
+revoke all on function public.store_pin_known(text, text)           from public, anon, authenticated;
+revoke all on function public.store_pin_locked(text, text, boolean) from public, anon, authenticated;
 revoke all on function public.store_session(text, text)             from public, anon, authenticated;
 revoke all on function public.stores_pin_guard()                    from public, anon, authenticated;
 revoke all on function public.stay_who(text, text, boolean)         from public, anon, authenticated;

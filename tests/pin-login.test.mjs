@@ -24,6 +24,8 @@ test.before(async () => {
   await db.exec('alter table public.stores add column updated_at timestamptz; grant usage on schema extensions to anon;');
   await db.exec(fnOf('manage-queue-forward.sql', 'verify_store_pin'));
   await db.exec(fnOf('security-phase-3a-forward.sql', 'reset_store_pin'));
+  await db.exec("alter table public.pin_attempts add column subject text; insert into public.pin_attempts (slug, ip, success, kind, subject) values ('', '203.0.113.77', true, 'otp_send', 'x')");   // as live: a code was sent just now
+  await db.exec(fnOf('security-phase-1-forward.sql', 'otp_guard'));
   await db.exec("create or replace function public.otp_consume(p_phone text, p_code text) returns boolean language sql as $$ select p_code = '123456' $$;");
   await db.exec(`create function public.admin_require(t text) returns void language plpgsql as $$ begin end $$;
     create function public.admin_log(a text, b text, c text, d jsonb, e jsonb, f text) returns void language plpgsql as $$ begin end $$;`);
@@ -79,6 +81,20 @@ test('5 wrong tries lock the shop for 15 minutes, from every address', async () 
   assert.equal(await tries("kind = 'blocked'"), 2, 'tries while locked are kept too');
   await later('14 minutes'); assert.equal((await login('1234')).reason, 'locked');
   await later('61 seconds'); assert.equal((await login('1234')).ok, true, 'tries while locked did not make it longer');
+});
+
+test('a stranger can not keep the owner out: an address that signed in before is locked only by itself', async () => {
+  await token(); await token('1234', 'dhaba');
+  await from('198.51.100.9'); assert.equal((await miss(5)).reason, 'locked');
+  await from('198.51.100.10'); assert.equal((await login('1234')).reason, 'locked', 'an address nobody signed in from');
+  await from(IP); assert.equal((await login('1234')).ok, true, 'the shop’s own address');
+  assert.deepEqual(await login('0001'), { ok: false, reason: 'wrong', left: 4 }, 'and its tries are counted from its own');
+  for (const p of WRONG.slice(1, 4)) await login(p);
+  assert.equal((await login('0005')).reason, 'locked'); assert.equal((await login('1234')).reason, 'locked', 'no free guesses from there');
+  await from('198.51.100.9'); assert.equal((await login('1234', 'dhaba')).reason, 'locked', 'known at no shop');
+  await from(IP); await db.exec("delete from public.pin_attempts where not success; update public.pin_attempts set attempted_at = now() - interval '31 days'");
+  await from('198.51.100.9'); await miss(5); await from(IP); assert.equal((await login('1234')).reason, 'locked', 'forgotten after 30 days');
+  assert.match((await one("select prosrc from pg_proc where proname = 'otp_guard'")).prosrc, /interval '2 days' and kind <> 'pin';/, 'the WhatsApp code limit leaves the sign-ins alone');
 });
 
 test('5 wrong tries lock the address for every shop, but not the shops for others', async () => {
@@ -137,6 +153,12 @@ test('the WhatsApp reset and the Admin reset: bcrypt, new PIN works, the lock en
   assert.match(await pinOf(), /^\$2a\$10\$/); assert.equal((await login('2468')).ok, true);
 });
 
+test('WhatsApp codes for sign-up and PIN reset are still sent and counted', async () => {
+  const ask = async (action) => (await one("select public.otp_guard($1, 'a-phone', '203.0.113.50') ok", [action])).ok;
+  assert.equal(await ask('send'), true); assert.equal(await tries("kind = 'otp_send'"), 1);
+  await ask('verify'); assert.equal(await tries("kind = 'otp_verify'"), 1);
+});
+
 test('sign-up: a new shop is bcrypt from the first second; no PIN, no shop', async () => {
   await db.query("insert into public.stores (slug, config, pin) values ('fresh', '{}', $1)", [hash('1357')]);
   assert.match(await pinOf('fresh'), /^\$2a\$10\$/); assert.equal((await login('1357', 'fresh')).ok, true);
@@ -191,6 +213,23 @@ test('until it is closed the old hash works under the same limit; closing moves 
   await db.exec(read('pin-login-ROLLBACK.sql')); assert.equal(await gate(hash('1234'), 'dhaba'), true, 'the old app works again');
 });
 
+test('a page left open when the PIN was changed is one wrong try, not one every 15 seconds', async () => {
+  await oldHash(true); const key = hash('1234');
+  for (const before of [true, false]) {                       // seen here with the right PIN before, or not
+    await db.exec('delete from public.pin_attempts; delete from public.store_sessions');
+    await db.query("update public.stores set pin = $1 where slug = 'panch'", [key]); if (before) assert.equal(await gate(key), true);
+    await db.query("update public.stores set pin = $1 where slug = 'panch'", [hash('5678')]);
+    for (let i = 0; i < 20; i += 1) assert.equal(await gate(key), false);
+    assert.ok(await tries('true') <= 1, 'at most one'); assert.equal((await login('5678')).ok, true, 'the new PIN still opens the shop');
+  }
+  await db.query("update public.stores set pin = $1 where slug = 'panch'", [key]); assert.equal(await gate(key), true, 'changed back: right again');
+  await db.exec("delete from public.pin_attempts; delete from public.store_sessions");
+  for (const p of WRONG) await gate(hash(p)); assert.equal(await tries('not success'), 5, 'five different PINs are five tries');
+  assert.equal(await gate(key), false); assert.equal((await login('1234')).reason, 'locked');
+  const open = async () => (await db.query(read('pin-login-verify.sql'))).rows.find((r) => r.id === 'I3').result;
+  await db.exec('delete from public.pin_attempts; delete from public.store_sessions'); assert.equal(await open(), '0'); await gate(key); assert.equal(await open(), '1');
+});
+
 test('no PIN looks like a token, and the browser reads none of it', async () => {
   for (let i = 0; i < 10000; i += 1) assert.notEqual(hash(String(i).padStart(4, '0')).slice(0, 6), '5e5510');
   await db.exec('set role anon');
@@ -199,5 +238,5 @@ test('no PIN looks like a token, and the browser reads none of it', async () => 
   }
   await db.exec('reset role');
   const v = (await db.query(read('pin-login-verify.sql'))).rows;
-  assert.equal(v.length, 9); assert.deepEqual(v.filter((r) => r.result === 'FAIL'), []);
+  assert.equal(v.length, 12); assert.deepEqual(v.filter((r) => r.result === 'FAIL'), []);
 });
