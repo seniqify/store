@@ -24,6 +24,7 @@ import { Btn, Face, Field, Problem, Sheet, Step, TimePicker } from '../component
 import { cx } from '../components/booking/ui';
 import { useShopApps } from '../apps/context.js';
 import { tellOthers } from '../utils/metaPixel';
+import PageSlot from '../looks/PageSlot.jsx';
 
 // This customer's own details and last booking here, kept on their phone.
 const memory = (slug) => `pl_booking_${slug}`;
@@ -170,10 +171,14 @@ export default function BookingTemplate({ onCartCountChange, dress = null }) {
     request: request && { text: REQUEST[request.st], open: () => open(`/quote/${request.token}`) },
     mine: mine && { text: mine.b.toPay && mine.b.st === 'done' ? 'please pay' : (STATUS[mine.b.st]?.label || '').toLowerCase(), open: () => openBooking(mine.token) },
   };
+  // What a theme's team added to the page, and the widgets that stand before the list.
+  const more = page && { steps: page.how.map(([t, s]) => ({ t, s })), stepsTitle: 'How it works', faq: faq.map(([q, a]) => ({ q, a })), category: (id) => { setCat(id); page.toList(); }, toProducts: quote ? () => ask(null) : page.toList, toWord: quote ? 'Get a price' : 'See our services' };
+  const slot = (part) => <PageSlot part={part} dress={dress} apps={apps} config={config} more={more} />;
+  if (page) Object.assign(page, { mid: slot('mid'), end: slot('end') });
 
   return (
     <div className="w-full bg-white" style={vars}>
-      <PromoBanner maxWidth="max-w-5xl" />
+      {slot('first')}<PromoBanner maxWidth="max-w-5xl" />
       {dress ? <dress.parts.ServicePage s={page} /> : <>
 
       {/* ── The top: photo, name, rating ── */}
@@ -248,6 +253,7 @@ export default function BookingTemplate({ onCartCountChange, dress = null }) {
           </button>
         ) : null}
 
+        {slot('mid')}
         {/* ── Services ── */}
         <div ref={list} className="scroll-mt-4 pt-6">
           <h2 className="text-[20px] font-extrabold text-gray-900">What we do</h2>
@@ -323,7 +329,7 @@ export default function BookingTemplate({ onCartCountChange, dress = null }) {
       {chosen.length ? (
         <>
           <div className="h-[92px]" />
-          <div className="fixed inset-x-0 bottom-0 z-40 bg-white border-t border-gray-200 shadow-[0_-10px_30px_rgba(0,0,0,.08)]" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+          <div data-book-bar="" className="fixed inset-x-0 bottom-0 z-40 bg-white border-t border-gray-200 shadow-[0_-10px_30px_rgba(0,0,0,.08)]" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
             <div className="max-w-5xl mx-auto p-3.5 px-5 flex items-center gap-3">
               <div className="flex-1"><p className="text-[18px] font-extrabold leading-tight text-gray-900">{plus ? 'From ' : ''}{formatINR(total)}</p><p className="text-[13.5px] text-gray-600">{chosen.length === 1 ? '1 service' : `${chosen.length} services`}, {durText(mins)}</p></div>
               <Btn size="lg" onClick={() => go('when')}>Choose a time</Btn>
@@ -383,6 +389,7 @@ export default function BookingTemplate({ onCartCountChange, dress = null }) {
           services={services.filter((s) => asksPrice(s, rules.mode))} guests={rules.event && config.booking?.guests !== false}
           onSent={(token, ok) => { keep(slug, { name: form.name.trim(), phone: form.phone, addr: form.addr.trim(), ask: token }); open(`/quote/${token}${ok ? '' : '?photos=0'}`); }} />
       ) : null}
+      {slot('over')}
       {asking ? <AskSheet service={asking} services={services} config={config} vars={vars} form={form} input={input} onClose={() => setAsking(null)} /> : null}
     </div>
   );

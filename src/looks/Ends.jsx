@@ -4,7 +4,8 @@ import { reviewStats } from '../utils/reviewService';
 import { isValidUpiVpa } from '../utils/upiLink';
 import { showBrandBadge, effectivePlan } from '../utils/planLimits';
 import { managePath, pocketlinkPath } from '../utils/storeUrls';
-import { useReviews } from './live.js';
+import { DAY_FULL, DAY_ORDER, formatTime, normaliseHours } from '../utils/storeHours';
+import { hoursOf, useReviews } from './live.js';
 import { useFit } from './useFit.js';
 
 /** What every footer of a theme has, a ready one and one made of pieces. */
@@ -18,6 +19,13 @@ function CopyLine({ label, value }) {
 export function Money({ config: { upi, bank } }) {
   const pay = [...(isValidUpiVpa(upi) ? [['UPI ID', upi]] : []), ...(bank?.accountNumber ? [['Name', bank.accountName], ['Account', bank.accountNumber], ['IFSC', bank.ifsc], ['Bank', bank.bankName]].filter(([, v]) => v) : [])];
   return pay.length > 0 ? <div className="lkf-pay"><h3>Payment details</h3><ul>{pay.map(([l, v]) => <CopyLine key={l} label={l} value={String(v)} />)}</ul></div> : null;
+}
+
+/** The opening times of the whole week; `hole`: what stands there for a shop that gave none. */
+export function Hours({ config, hole = null }) {
+  const [today] = useState(() => new Date(Date.now() + 198e5).getUTCDay()); const h = normaliseHours(hoursOf(config)); if (!h.enabled) return hole;
+  const say = (d) => (d.closed ? 'Closed' : `${formatTime(d.open)} to ${formatTime(d.close)}`);
+  return <div className="lkp-hours"><h3>Opening times</h3><ul>{DAY_ORDER.map((d) => <li key={d} data-now={d === today || undefined}><span>{DAY_FULL[d]}</span><b>{say(h.days[d])}</b></li>)}</ul></div>;
 }
 
 export function Rating({ slug }) {

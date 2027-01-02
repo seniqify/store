@@ -196,7 +196,7 @@ function BusinessShell({ slug } = {}) {
 
   // A theme from the App store: its colours in the settings, its parts once loaded.
   const { look, parts, waiting, config: shop } = useLook(config);
-  const apps = useApps(shop);   // its widgets and connectors, or null
+  const apps = useApps(shop, look);   // its widgets and connectors, or null
   const [askOpen, setAskOpen] = useState(false);
   const navigate = useNavigate();
   const toCategory = (id) => {
@@ -292,6 +292,7 @@ function BusinessShell({ slug } = {}) {
         {/* A shop that takes bookings brings its own top: photo, name, chat, call.
             A hotel's rooms page brings its reviews and its end as well. */}
         {apps?.set.festive && <apps.parts.Festive o={apps.set.festive} />}
+        {apps?.parts.OwnBars && <apps.parts.OwnBars />}
         {full
           ? <parts.LookHeader config={shop} look={look} cartCount={cartCount} onCart={() => setCartOpen(true)} onSearch={() => setAskOpen(true)} onCategory={toCategory} onAll={() => toCategory('all')} />
           : !bookingMode(config) && !hotel && <><Header cartCount={cartCount} onCartOpen={() => setCartOpen(true)} /><StoreStatus /></>}

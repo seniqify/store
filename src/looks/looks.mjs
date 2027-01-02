@@ -12,6 +12,7 @@
  * Pure: no React, no network. Prices are in the database, never here.
  */
 import { shopSort } from '../utils/shopSort.js';
+import { filled } from './widget.mjs';
 import { cleanDesign, isStudioId } from './design.mjs';
 
 // fh / fb: heading and text font. hs: heading size. r / rb: corners of photos and
@@ -140,6 +141,20 @@ export const onColor = (h) => (contrast(h, '#ffffff') >= 3.4 ? '#ffffff' : '#161
 /** The colour itself where it can be read as letters on `bg`, else mixed with the text colour until it can. */
 export const readable = (h, bg, ink) => { for (let t = 0; t < 1; t += 0.12) { const c = mix(h, ink, t); if (contrast(c, bg) >= 3.6) return c; } return ink; };
 
+/**
+ * May the header lie over the top of the page, and on what: { on: 'dark' | 'light', flat }
+ * or null. On a photo from edge to edge; when the page opens with a section of its own,
+ * also on a canvas: there flat says that it is only a colour. `d`: a look or a design.
+ */
+export function underHeader(d, now = () => true) {
+  const h = d.hero; const shade = (b) => (b?.light ? 'light' : 'dark');
+  if (['case', 'pages'].includes(h.t) || h.b?.bg) return { on: shade(h.b) }; if (h.t !== 'none') return null;
+  const o = (d.top || []).find((x) => now(x.b)); if (!o || o.b?.on) return null;
+  if (o.b?.bg) return { on: shade(o.b) }; if (['photo', 'slider'].includes(o.t)) return o.b?.w === 'full' && !o.b.pt ? { on: 'dark' } : null; if (o.t !== 'free') return null;
+  if (o.th.some((x) => x.p === 'photo' && x.d[0] <= 0 && x.d[1] <= 0 && x.d[0] + x.d[2] >= 1200 && o.b?.w === 'full')) return { on: 'dark' };
+  const c = d.c || d; const behind = o.b?.col || { brand: c.br, accent: c.ac, soft: c.sf, dark: '#101413' }[o.tone] || c.bg; return { on: onColor(behind) === '#ffffff' ? 'dark' : 'light', flat: true };
+}
+
 /* ── who can wear one, and what they wear ───────────────────────────────── */
 /** Can this shop wear this theme? Each is made for one kind of page (the database says the same). */
 export const canWear = (config, id) => Object.hasOwn(LOOKS, id) && LOOKS[id].fits.includes(shopSort(config));
@@ -148,16 +163,17 @@ const NOT_SAID = Object.freeze({ suits: '', line: '', about: '', gives: Object.f
 /**
  * A theme made in PocketLink Studio, in the same words as the ones above, or null.
  * `d`: its design (design.mjs). One for services or rooms is an existing page in other
- * colours and letters: `plan` says which.
+ * colours and letters: `plan` says which. `own`: the owner's words for what it asks.
  */
-export function studioLook(id, d, listing = {}) {
-  const k = isStudioId(id) ? cleanDesign(d) : null; if (!k) return null;
+export function studioLook(id, d, listing = {}, own = null) {
+  let k = isStudioId(id) ? cleanDesign(d) : null; if (!k) return null; if (own && typeof own === 'object') k = filled(k, own);
   const page = k.base && Object.hasOwn(LOOKS, k.base) && LOOKS[k.base].fits[0] !== 'product' ? LOOKS[k.base] : null;
   const same = { ...k.c, brd: mix(k.c.br, '#000000', 0.2), fh: k.fh, fb: k.fb, font: k.font, hs: k.hs, hw: k.hw, hc: k.hc, r: k.r, rb: k.rb, own: !k.shop, made: true, dark: k.dark };
-  if (page) return { ...page, ...NOT_SAID, name: page.name, ...listing, ...same, id, plan: page.id, dark: undefined };
+  const more = { ...(k.po ? { po: k.po } : {}), ...(k.ba ? { ba: k.ba } : {}) };
+  if (page) return { ...page, ...NOT_SAID, name: page.name, ...listing, ...same, id, plan: page.id, dark: undefined, top: k.top, after: k.after, off: k.off || [], ...more };
   const t = (o) => o.t; const wide = k.hero.t === 'case' || k.hero.t === 'banner';
   return { ...NOT_SAID, name: 'Studio theme', ...listing, ...same, id, plan: id, fits: LOOKS.mul.fits, wide, ratio: k.ratio, align: k.align, unit: k.unit, header: k.header, footer: k.footer, foot: k.foot, ann: k.ann, hero: k.hero,
-    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, lb: k.lb, hd: k.hd, ft: k.ft, ct: k.ct, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
+    card: k.card, cut: k.cut, names: k.names, cols: k.cols, gap: k.gap, heads: k.heads, btn: k.btn, chips: k.chips, list: k.list, top: k.top, after: k.after, lb: k.lb, hd: k.hd, ft: k.ft, ct: k.ct, pp: k.pp, ...more, short: k.top.filter((o) => t(o) !== 'ticker').slice(0, 2) };
 }
 /** The Studio themes among what the database says is in the App store (theme: what Studio wrote about it). */
 export const storeLooks = (items) => (items || []).filter((i) => i?.theme).map((i) => {
@@ -176,7 +192,7 @@ const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().s
  */
 export function lookOf(config, tryLook = null) {
   const worn = tryLook ?? config?.theme?.look;
-  const made = worn?.d ? studioLook(worn.id, worn.d, worn.name ? { name: clean(worn.name, 60) } : {}) : null;
+  const made = worn?.d ? studioLook(worn.id, worn.d, worn.name ? { name: clean(worn.name, 60) } : {}, worn.own?.asks) : null;
   const def = made ? (made.fits.includes(shopSort(config)) ? made : null) : worn && canWear(config, worn.id) ? LOOKS[worn.id] : null;
   if (!def) return null;
   const look = { ...def, title: clean(worn.title, 80), photo: clean(worn.photo, 80), color: worn.color === 'shop' && !def.own ? 'shop' : 'theme', ...(made && worn.own && typeof worn.own === 'object' ? { mine: worn.own } : {}) };

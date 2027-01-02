@@ -23,7 +23,7 @@ test('every ready header and footer can be taken apart, and every start is a des
 });
 
 test('every piece has a name, a place in the picker, and is drawn by the page', () => {
-  const drawn = read('src/looks/Pieces.jsx'), icons = read('src/studio/Board.jsx');
+  const drawn = read('src/looks/Pieces.jsx') + read('src/looks/OwnProduct.jsx'), icons = read('src/studio/Board.jsx');
   assert.deepEqual(Object.keys(P.PIECE_NAMES).sort(), Object.keys(D.PIECES).sort());
   for (const [w, o] of Object.entries(D.OWN)) assert.deepEqual(P.PIECE_GROUPS[w].flatMap(([, l]) => l).sort(), Object.keys(D.PIECES).filter((p) => D.PIECES[p].in.includes(o.in)).sort(), w);
   for (const [p, x] of Object.entries(D.PIECES)) {

@@ -20,6 +20,7 @@ import { roomPageWords, serviceRules } from '../utils/resort';
 import { BillLines, Counter, DatePick, GuestSheet, Option, Photos, Picks, RoomKey } from '../components/stay/GuestParts';
 import { keepStay, rememberStay, useStayFonts } from '../components/stay/guestKit';
 import { useShopApps } from '../apps/context.js';
+import PageSlot from '../looks/PageSlot.jsx';
 import { tellOthers } from '../utils/metaPixel';
 import '../components/stay/guest.css';
 
@@ -154,12 +155,14 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
 
   // A theme from the App store draws the first screen and may bring one of these two before the rooms.
   const first = dress?.parts.firstPart(dress.look);
-  const actsPart = acts.length ? (
+  const shows = (part) => !dress?.look.off?.includes(part);   // what a theme's team left out, because a section of its own says it
+  const slot = (part) => <PageSlot part={part} dress={dress} apps={apps} config={config} more={dress && { toProducts: toRooms, open: toRooms, category: toRooms, faq: stayFaq(config, rules) }} />;
+  const actsPart = acts.length && shows('acts') ? (
     <section className="hs-band hs-wrap"><h2>Things to do</h2>
       <div className="hs-acts">{acts.map((x) => <article key={x.id} className={x.photo ? '' : 'bare'}>{x.photo ? <div className="img"><img src={x.photo} alt="" loading="lazy" /></div> : null}<h3>{x.t}</h3><p>{x.price ? `${formatINR(x.price)} a person` : 'Free for our guests'}{x.times.length ? `, ${x.times.slice(0, 4).map(tmText).join(', ')}` : ''}</p></article>)}</div>
     </section>
   ) : null;
-  const farPart = extra.far.length > 1 ? (
+  const farPart = extra.far.length > 1 && shows('far') ? (
     <section className="hs-band hs-wrap hs-far"><h2>How far is it?</h2>
       <ol>{extra.far.map((x) => <li key={x.t} style={{ '--at': Math.round(Math.sqrt(x.km / farMax) * 100) }}><b className="whitespace-nowrap">{kmText(x.km)}</b>{x.t}</li>)}</ol>
     </section>
@@ -167,6 +170,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
 
   return (
     <div className="hs" data-look={dress?.look.plan} style={vars}>
+      {slot('first')}
       {/* ── First screen ── */}
       {dress ? <dress.parts.StayHero s={{ config, look: dress.look, today, from, to, guests, setGuests, openDates, toRooms, stats, wa, tel, mine: mine && myBooking }} /> : <section className={`hs-hero ${coverImage ? 'photo' : 'hs-dots'}`}>
         {coverImage ? <div className="pic"><img src={coverImage} alt="" fetchPriority="high" /></div> : <div className={`hs-wall${long}`} aria-hidden="true">{rooms.slice(0, 3).map((r) => <RoomKey key={r} room={r} />)}</div>}
@@ -190,6 +194,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
         </div>
       </section>}
       {first === 'acts' ? actsPart : first === 'far' ? farPart : null}
+      {slot('mid')}
 
       {/* ── Rooms ── */}
       <section className="hs-wrap hs-rooms" ref={list}>
@@ -234,7 +239,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
       </section>
 
       {/* ── Spa, things to do, housekeeping of a lodge ── */}
-      {spa.length ? (
+      {spa.length && shows('spa') ? (
         <section className="hs-spa">
           <div className="img"><img src={spa.find((x) => x.photo)?.photo || '/site/stay/spa.webp'} alt="" loading="lazy" /></div>
           <div className="txt">
@@ -244,7 +249,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
         </section>
       ) : null}
       {first === 'acts' ? null : actsPart}
-      {lodge && has.house.length ? (
+      {lodge && has.house.length && shows('house') ? (
         <section className="hs-house">
           <div className="img"><img src="/site/stay/towels.webp" alt="" loading="lazy" /></div>
           <div className="txt">
@@ -255,7 +260,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
       ) : null}
 
       {/* ── Food, distances, facts ── */}
-      {food.length ? (
+      {food.length && shows('food') ? (
         <section className={`hs-food${foodPhoto ? ' two' : ''}`}>
           {foodPhoto ? <div className="img"><img src={foodPhoto} alt="" loading="lazy" /></div> : null}
           <div className="txt">
@@ -267,18 +272,19 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
         </section>
       ) : null}
       {first === 'far' ? null : farPart}
-      {extra.facts.length ? (
+      {extra.facts.length && shows('facts') ? (
         <section className="hs-band hs-wrap hs-have"><h2>{lodge ? 'In the lodge' : 'In the hotel'}</h2>
           <dl>{extra.facts.map((x) => <div key={x.t}><dt>{x.t}</dt><dd>{x.d}</dd></div>)}</dl>
         </section>
       ) : null}
-      {said.length ? (
+      {said.length && shows('said') ? (
         <section className="hs-band hs-wrap hs-say" id="said"><h2>What guests say</h2>
           <ul>{said.slice(0, allSaid ? 60 : 3).map((r) => <li key={r.id}><p>{r.comment}</p><footer>{r.customer_name}, {many(r.rating, 'star')}</footer>{r.reply ? <p className="reply">{r.reply}</p> : null}</li>)}</ul>
           {said.length > 3 && !allSaid ? <button type="button" className="hs-link" style={{ marginTop: 28 }} onClick={() => setAllSaid(true)}>Show all {said.length} reviews</button> : null}
         </section>
       ) : <span id="said" />}
 
+      {slot('end')}
       {apps && <apps.parts.Sections />}
 
       <section className="hs-band hs-wrap hs-two">
@@ -289,7 +295,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
             <li><div><b>Take your key</b><p>Your room page opens on your phone, for {roomPageWords(has, config).replace('your bill', 'the bill')}.</p></div></li>
           </ol>
         </div>
-        <div><h2>Questions</h2>{stayFaq(config, rules).map((x) => <details key={x.q}><summary>{x.q}<Plus size={22} /></summary><p>{x.a}</p></details>)}</div>
+        {shows('faq') ? <div><h2>Questions</h2>{stayFaq(config, rules).map((x) => <details key={x.q}><summary>{x.q}<Plus size={22} /></summary><p>{x.a}</p></details>)}</div> : null}
       </section>
 
       <footer className="hs-end hs-wrap">
@@ -311,6 +317,7 @@ export default function HotelTemplate({ onCartCountChange, dress = null }) {
         <button type="button" className="hs-btn" disabled={cap < guests} onClick={() => { setError(''); put('add'); }}>Book</button>
       </div>
       {news ? <div className="hs-toast" role="status">{news}</div> : null}
+      {slot('over')}
 
       {sheet === 'dates' ? (
         <GuestSheet label="Choose your days" vars={vars} onClose={back} foot={<button type="button" className="hs-btn" disabled={!half?.to} onClick={doneDates}>{half?.to ? `Show rooms for ${many(nightsBetween(half.from, half.to), 'night')}` : 'Tap the last day'}</button>}>

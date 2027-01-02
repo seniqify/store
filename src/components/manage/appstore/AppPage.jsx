@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Check, CheckCircle2, Clock3, Copy, ExternalLink, Loader2, Play, Send } from 'lucide-react';
-import { readyApp } from '../../../apps/apps.mjs';
-import { needs, stateOf, tryOf } from '../../../apps/start.mjs';
+import { helpOf, keepMade } from '../../../apps/made.mjs';
+import { asked } from '../../../looks/design.mjs';
 import { SHEET_SCRIPT, urlOk } from '../../../../shared/orders-out.mjs';
 import { feedProducts } from '../../../../shared/product-feed.mjs';
-import AppForm from './AppForm';
+import { shopSort } from '../../../utils/shopSort.js';
+import AppForm, { Choose, Part } from './AppForm';
 import AppPicture, { AppSign } from './AppPicture';
+import Asked, { Days } from './Asked';
+import MadePicture from './MadePicture';
 import { GUIDE } from './guide';
 import { card, lineBtn, mainBtn, rupees } from './kit';
 
@@ -64,14 +67,28 @@ function Lists({ slug, config }) {
   );
 }
 
+const PUT = ' [&>*]:sm:scale-[1.3]';
 const STATE = { on: 'text-emerald-700', later: 'text-amber-700', over: 'text-amber-700', fix: 'text-rose-700', off: 'text-gray-500' };
 export const StateText = ({ state, className = '' }) => <span className={`inline-flex items-center gap-1.5 font-bold ${STATE[state.key]} ${className}`}>{state.key === 'on' ? <CheckCircle2 size={16} /> : state.key === 'off' ? null : <Clock3 size={16} />}{state.text}</span>;
 
-export default function AppPage({ app, item, saved, out, draft, touched, onDraft, config, slug, color, btn, busy, onTry, onBuy, onPut, onOff, onTest, onOffers }) {
+// One the team made in Studio asks what it was told to ask, and where and when it shows.
+const HERE = { product: 'products', service: 'services', 'service-plain': 'services', hotel: 'rooms' };
+function MadeForm({ app, set, put, slug, config, color }) {
+  const all = asked(app.d); const what = HERE[shopSort(config)] || 'menu';
+  return (
+    <>
+      {all.length > 0 && <Part><Asked all={all} own={set.own || {}} onChange={(own) => put({ own })} slug={slug} config={config} color={color} /></Part>}
+      {app.d.wid === 'page' && <Part><Choose label="Where it stands" value={set.where || ''} onChange={(where) => put({ where })} options={[['', `After your ${what}`], ['top', `Before your ${what}`]]} /></Part>}
+      {app.d.days && <Days set={set} put={put} color={color} />}
+    </>
+  );
+}
+
+export default function AppPage({ app, item, saved, out, draft, touched, onDraft, config, look, slug, color, btn, busy, onTry, onBuy, onPut, onOff, onTest, onOffers }) {
   const { id } = app; const widget = app.kind === 'widget'; const mine = Boolean(item.bought);
   const put = (change) => onDraft({ ...draft, ...change });
-  const form = <AppForm id={id} set={draft} put={put} slug={slug} config={config} color={color} onOffers={onOffers} />;
-  const canTry = widget && Boolean(tryOf(id, draft, config));
+  const made = Boolean(app.d); const help = helpOf(app); const form = made ? <MadeForm app={app} set={draft} put={put} slug={slug} config={config} color={color} /> : <AppForm id={id} set={draft} put={put} slug={slug} config={config} color={color} onOffers={onOffers} />;
+  const canTry = widget && Boolean(help.tryOn(draft, config)); const picture = (className) => (made ? <MadePicture app={app} own={draft.own} config={config} look={look} className={className.replace(PUT, '')} /> : <AppPicture id={id} config={config} color={color} className={className} />);
   const gives = <ul className="mt-2 space-y-1.5">{app.gives.map((g) => <li key={g} className="flex gap-2 text-[14px] text-gray-700"><Check size={17} className="mt-0.5 shrink-0" style={{ color: btn }} />{g}</li>)}</ul>;
   const spin = busy && <Loader2 size={16} className="animate-spin" />;
 
@@ -79,8 +96,8 @@ export default function AppPage({ app, item, saved, out, draft, touched, onDraft
     return (
       <div className="grid lg:grid-cols-[1fr_340px] gap-5 lg:gap-8 items-start">
         <div className="space-y-5 max-lg:order-2">
-          {widget ? <AppPicture id={id} config={config} color={color} className="rounded-2xl border border-gray-200 aspect-[4/3] sm:aspect-[16/10] [&>*]:sm:scale-[1.3]" /> : <Guide id={id} />}
-          {widget && (!canTry || touched) && <><p className="text-[15px] font-bold text-gray-900">{canTry ? 'Good. Now try it on your page.' : needs(id)}</p>{form}</>}
+          {widget ? picture(`rounded-2xl border border-gray-200 aspect-[4/3] sm:aspect-[16/10]${PUT}`) : <Guide id={id} />}
+          {widget && (!canTry || touched) && <><p className="text-[15px] font-bold text-gray-900">{canTry ? 'Good. Now try it on your page.' : help.needs()}</p>{form}</>}
         </div>
         <div>
           {!widget && <div className="mb-4"><AppSign id={id} big /></div>}
@@ -98,23 +115,26 @@ export default function AppPage({ app, item, saved, out, draft, touched, onDraft
     );
   }
 
-  const state = stateOf(id, saved, config); const on = saved?.on === true; const sends = id === 'orders-sheet' || id === 'orders-zapier';
-  const ready = sends ? urlOk(id, draft.url) : readyApp(id, draft, config);
-  const before = JSON.stringify({ ...saved, on: undefined, ...(sends ? { url: out?.url } : {}) }); const changed = JSON.stringify({ ...draft, on: undefined }) !== before;
-  const plain = id === 'saved' || id === 'product-feed';   // nothing to fill in
+  const state = help.state(saved, config); const on = saved?.on === true; const sends = id === 'orders-sheet' || id === 'orders-zapier';
+  const ready = sends ? urlOk(id, draft.url) : help.ready(draft, config);
+  const pack = (x) => JSON.stringify(made ? keepMade(app, x) : { ...x, on: undefined }); const changed = pack(draft) !== pack({ ...saved, ...(sends ? { url: out?.url } : {}) });
+  const plain = id === 'saved' || id === 'product-feed' || (made && !asked(app.d).length && !app.d.days && app.d.wid !== 'page');   // nothing to fill in
+  const newer = made && Boolean(saved?.v) && saved.v < app.v;
   return (
     <div className="grid lg:grid-cols-[1fr_320px] gap-5 items-start">
       <div className="space-y-4 min-w-0">
         {sends && on && <Sending id={id} out={out} onTest={onTest} />}
         {id === 'product-feed' && on && <Lists slug={slug} config={config} />}
         {form}
+        {plain && made && <section className={`${card} p-4 sm:p-5`}><p className="text-[15px] text-gray-700 leading-relaxed">There is nothing to fill in. It is ready as it is.</p></section>}
         {id === 'saved' && <section className={`${card} p-4 sm:p-5`}><p className="text-[15px] text-gray-700 leading-relaxed">There is nothing to fill in. The hearts are on every product as soon as you put it on your page.</p></section>}
         {!widget && <Guide id={id} />}
       </div>
       <div className={`${card} p-4 sm:p-5 lg:sticky lg:top-24 max-lg:order-first`}>
-        {widget ? <AppPicture id={id} config={config} color={color} className="hidden lg:flex aspect-[4/3] rounded-xl mb-4" /> : <div className="mb-3 hidden lg:block"><AppSign id={id} big /></div>}
+        {widget ? picture('hidden lg:flex aspect-[4/3] rounded-xl mb-4') : <div className="mb-3 hidden lg:block"><AppSign id={id} big /></div>}
         <h2 className="text-[20px] font-extrabold text-gray-900">{app.name}</h2>
         <p className="mt-0.5 text-[14px]"><StateText state={state} /></p>
+        {newer && <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5"><p className="text-[14px] font-bold text-gray-900">There is a newer version</p><p className="text-[13px] text-gray-600 mt-0.5">It is yours already. Your words and photos stay. The picture here shows the newer one.</p>{on && !changed && <button type="button" disabled={busy} onClick={onPut} className={`${lineBtn} mt-2.5`}>{spin}Put the newer one on</button>}</div>}
         <div className="mt-4 grid gap-2.5">
           {(!on || !plain) && <button type="button" disabled={busy || !ready || (on && !changed)} onClick={onPut} className={`${mainBtn} w-full`} style={{ backgroundColor: btn }}>{spin}{on ? 'Save the change' : widget ? 'Put it on my page' : 'Put it to work'}</button>}
           {widget && <button type="button" disabled={!canTry} onClick={onTry} className={`${lineBtn} w-full`}><Play size={16} />See it on my page</button>}

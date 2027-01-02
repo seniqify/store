@@ -6,18 +6,17 @@ import { calcCartTotals, formatINR } from '../utils/currency';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { nudgeText } from '../utils/cartWords';
 import { isSoldOut } from '../utils/stockCount';
-import { DAY_FULL, DAY_ORDER, formatTime, getStoreStatus, normaliseHours } from '../utils/storeHours';
+import { getStoreStatus } from '../utils/storeHours';
 import { onlineOnly } from '../utils/codChoice';
 import { onlinePayOffered } from '../utils/domainPayments';
 import { hostMode } from '../utils/hostMode';
-import { whatsappLink } from '../utils/theme';
 import { isValidUpiVpa } from '../utils/upiLink';
 import { inStudio } from '../utils/tryOn.js';
-import { categoryPhotos, photoOf, shopFacts, withPhoto } from './looks.mjs';
-import { BigName, EndLines, Money, Rating } from './Ends.jsx';
+import { categoryPhotos, photoOf, shopFacts, underHeader, withPhoto } from './looks.mjs';
+import { BigName, EndLines, Hours, Money, Rating } from './Ends.jsx';
 import { Go, Icon } from './Sec.jsx';
-import { colours, Here, ICON, mapLink, photoAt, reaches, sampleCart, shown, spot, withOptions } from './kit.js';
-import { left, salesNow, useNow } from './live.js';
+import { colours, gear, Here, ICON, mapLink, photoAt, reaches, sampleCart, shown, spot, withOptions } from './kit.js';
+import { isNow, left, salesNow, useNow } from './live.js';
 
 /**
  * A header, a footer and a cart made of small pieces in PocketLink Studio
@@ -28,7 +27,7 @@ import { left, salesNow, useNow } from './live.js';
 
 /* ── one piece ──────────────────────────────────────────────────────────── */
 
-const Hole = ({ children }) => (inStudio ? <span className="lkp-hole">{children}</span> : null);
+export const Hole = ({ children }) => (inStudio ? <span className="lkp-hole">{children}</span> : null);
 const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
 const oneLine = (f) => (f.sub && f.icon === 'truck' ? `${f.title} ${lower(f.sub)}` : f.title);
 
@@ -76,11 +75,6 @@ function Fact({ x, g }) {
   const all = shopFacts(g.config, { payOnline: onlineOnly(g.config.payments) }); const some = x.k === 'all' ? all : x.k === 'pay' ? all.filter((f) => f.icon === 'cash' || f.icon === 'card').slice(0, 1) : all.slice(0, 1);
   return some.length ? <span className="lkp-facts">{some.map((f) => { const I = ICON[f.icon]; return <span key={f.title}>{f.emoji ? <i aria-hidden="true">{f.emoji}</i> : <I size={18} strokeWidth={1.8} />}{oneLine(f)}</span>; })}</span> : <Hole>Payment</Hole>;
 }
-function Hours({ g }) {
-  const [today] = useState(() => new Date(Date.now() + 198e5).getUTCDay()); const h = normaliseHours(g.config.hours); if (!h.enabled) return <Hole>Opening times</Hole>;
-  const say = (d) => (d.closed ? 'Closed' : `${formatTime(d.open)} to ${formatTime(d.close)}`);
-  return <div className="lkp-hours"><h3>Opening times</h3><ul>{DAY_ORDER.map((d) => <li key={d} data-now={d === today || undefined}><span>{DAY_FULL[d]}</span><b>{say(h.days[d])}</b></li>)}</ul></div>;
-}
 function Pays({ g }) {
   const { payments, upi, delivery } = g.config; const online = onlinePayOffered(payments, hostMode()); const list = [!onlineOnly(payments) && (delivery?.mode === 'pickup' ? 'Pay at the shop' : 'Cash on delivery'), (online || isValidUpiVpa(upi)) && 'UPI', online && 'Cards', online && 'Net banking'].filter(Boolean);
   return <ul className="lkp-pays" aria-label="Ways to pay">{list.map((t) => <li key={t}>{t}</li>)}</ul>;
@@ -105,22 +99,18 @@ const DRAW = {
   btn: (x) => <Go to={x.to} sure className={Reply[x.k || '']}>{x.t}</Go>, photo: (x) => <Picture x={x} />, icon: (x) => <span className="lkp-ic"><Icon k={x.i || 'star'} size={20} strokeWidth={1.8} />{x.t}</span>,
   line: () => <hr aria-hidden="true" />, space: () => <span className="lkp-space" aria-hidden="true" />,
   big: (x, g) => <BigName most={1.6} name={g.config.businessName} made />, address: (x, g) => (g.config.address ? <p className="lkp-at"><MapPin size={17} /><span>{g.config.address}<a href={mapLink(g.config)} target="_blank" rel="noopener noreferrer"><Navigation size={14} />Show the way</a></span></p> : <Hole>Address</Hole>),
-  hours: (x, g) => <Hours g={g} />, money: (x, g) => <Money config={g.config} />, pays: (x, g) => <Pays g={g} />, stars: (x, g) => <Rating slug={g.config.slug} />, photos: (x, g) => <Photos x={x} g={g} />, gst: (x, g) => (g.config.gst ? <p className="lkf-gst">GST {g.config.gst}</p> : <Hole>GST number</Hole>),
+  hours: (x, g) => <Hours config={g.config} hole={<Hole>Opening times</Hole>} />, money: (x, g) => <Money config={g.config} />, pays: (x, g) => <Pays g={g} />, stars: (x, g) => <Rating slug={g.config.slug} />, photos: (x, g) => <Photos x={x} g={g} />, gst: (x, g) => (g.config.gst ? <p className="lkf-gst">GST {g.config.gst}</p> : <Hole>GST number</Hole>),
 };
 const Piece = ({ x, g, at }) => <div className="lkp" data-p={x.p} data-k={x.k} data-z={x.z} data-c={x.c} data-on={x.on} data-st={spot(at)}>{(g.draw?.[x.p] || DRAW[x.p])(x, g)}</div>;
 /** A place with nothing for a phone (or a computer) in it takes no room there. */
 const only = (list) => { const on = list[0]?.on; return on && list.every((x) => x.on === on) ? on : undefined; };
-const Zone = ({ list, g, at, ...rest }) => <div className="lkp-z" data-on={only(list)} {...rest}>{list.map((x, i) => <Piece key={`${x.p}${i}`} x={x} g={g} at={`${at}:${i}`} />)}</div>;
+export const Zone = ({ list, g, at, ...rest }) => <div className="lkp-z" data-on={only(list)} {...rest}>{list.map((x, i) => <Piece key={`${x.p}${i}`} x={x} g={g} at={`${at}:${i}`} />)}</div>;
 const scene = (config, look, onCategory, onAll) => ({ config, look, products: config.products || [], category: onCategory, toProducts: onAll });
-const gear = (props, place) => ({ ...props, in: place, home: props.onAll ? () => window.scrollTo({ top: 0, behavior: 'smooth' }) : undefined, chat: whatsappLink(props.config.whatsappNumber, props.config.businessName, props.config.waMessage) });
 
 /* ── header ─────────────────────────────────────────────────────────────── */
 
-/** May the header lie over the top of the page? Only on a photo from edge to edge. */
-const onPhoto = (look) => ['case', 'pages'].includes(look.hero.t) || Boolean(look.hero.b?.bg);
-
 export function OwnHeader(props) {
-  const { config, look, still = false, onCategory, onAll } = props; const { hd } = look; const ref = useRef(null); const [solid, setSolid] = useState(false); const over = Boolean(hd.over) && onPhoto(look); const stay = hd.st || '';
+  const { config, look, still = false, onCategory, onAll } = props; const { hd } = look; const ref = useRef(null); const [solid, setSolid] = useState(false); const under = hd.over ? underHeader(look, isNow) : null; const over = Boolean(under); const stay = hd.st || '';
   const last = hd.rows.length - 1;
   // How high it is now: what it covers of a photo, what scrolls away, where a jump to the products stops.
   useLayoutEffect(() => {
@@ -134,7 +124,7 @@ export function OwnHeader(props) {
   const g = gear(props, 'h');
   return (
     <Here.Provider value={scene(config, look, onCategory, onAll)}>
-      <header ref={ref} className="lkh lkh-own" data-over={over ? (look.hero.b?.light ? 'light' : 'dark') : undefined} data-solid={(over && solid) || undefined} data-still={still || undefined} data-stay={stay || undefined} data-st={spot('header')}>
+      <header ref={ref} className="lkh lkh-own" data-over={under?.on} data-flat={under?.flat ? '' : undefined} data-solid={(over && solid) || undefined} data-still={still || undefined} data-stay={stay || undefined} data-st={spot('header')}>
         {hd.rows.map((r, i) => {
           const wide = r.z.findIndex((z) => z.some((x) => x.p === 'search')); const mid = r.z[1].length > 0; const all = r.z.flat();
           return (

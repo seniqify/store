@@ -6,11 +6,12 @@ import { reviewStats } from '../utils/reviewService';
 import { takeCode, useKept } from '../apps/saved.js';
 import { firstQuestions } from '../apps/apps.mjs';
 import { inStudio, tryingOn } from '../utils/tryOn.js';
-import { categoryPhotos, heroPhotos, photoOf, withPhoto } from './looks.mjs';
+import { categoryPhotos, heroPhotos, photoChoices, photoOf, withPhoto } from './looks.mjs';
 import { ownPart } from './ownParts.mjs';
 import { at, Mark, photoAt, reaches, showing } from './kit.js';
 import { Cards, Go, Head, Icon, Rail, Sec } from './Sec.jsx';
 import { left, salesNow, useNow, useReviews } from './live.js';
+import { Cols, Free } from './Blocks.jsx';
 
 /**
  * The sections themes made in PocketLink Studio can have since 2 January 2027:
@@ -52,7 +53,8 @@ function Slides({ items, kind, shape, every }) {
 function Slider({ s, o }) {
   const own = mine('slider', s); const top = heroPhotos(s.config, s.look, s.products, 1)[0]?.src; const cover = s.config.coverImage;
   // Without photos of the owner: the cover, then the categories with a photo.
-  const auto = own ? [] : [...(cover && cover !== top ? [{ src: cover, t: s.config.tagline || s.config.businessName, tap: s.toProducts, go: 'Shop now' }] : []), ...categoryPhotos(s.config, s.products).filter((c) => c.src).sort((a, b) => b.n - a.n).map((c) => ({ src: c.src, t: c.label, s: `${c.n} ${c.n === 1 ? 'product' : 'products'}`, tap: () => s.category(c.id), go: 'See them' }))].slice(0, o.n || 5);
+  // A place with rooms or services shows those.
+  const auto = own ? [] : s.photos ? photoChoices(s.config).filter((p) => p.id !== 'cover').slice(0, o.n || 5).map((p) => ({ src: p.src, t: p.label === 'Our work' ? '' : p.label })) : [...(cover && cover !== top ? [{ src: cover, t: s.config.tagline || s.config.businessName, tap: s.toProducts, go: 'Shop now' }] : []), ...categoryPhotos(s.config, s.products).filter((c) => c.src).sort((a, b) => b.n - a.n).map((c) => ({ src: c.src, t: c.label, s: `${c.n} ${c.n === 1 ? 'product' : 'products'}`, tap: () => s.category(c.id), go: 'See them' }))].slice(0, o.n || 5);
   const items = own ? own.list : auto; if (items.length < 2) return null;
   const title = own?.title || o.title;
   return <Sec {...at(o)} className="lk-slider">{title && <Head>{title}</Head>}<Slides items={items} kind={o.k} shape={o.sh} every={o.every ?? 5} /></Sec>;
@@ -75,7 +77,7 @@ function Photo({ s, o }) {
 function Gallery({ s, o }) {
   const own = mine('gallery', s); const n = o.n || (o.k === 'mosaic' ? 5 : 8);
   const seen = new Set(heroPhotos(s.config, s.look, s.products, 3).map((p) => p.src));
-  const items = own ? own.list.slice(0, n).map((src) => ({ src })) : withPhoto(s.products).filter((p) => !seen.has(photoOf(p)) && !isSoldOut(p)).slice(0, n).map((p) => ({ src: photoOf(p), id: p.id, name: p.name }));
+  const items = own ? own.list.slice(0, n).map((src) => ({ src })) : s.photos ? photoChoices(s.config).filter((p) => p.id !== 'cover').slice(0, n).map((p) => ({ src: p.src })) : withPhoto(s.products).filter((p) => !seen.has(photoOf(p)) && !isSoldOut(p)).slice(0, n).map((p) => ({ src: photoOf(p), id: p.id, name: p.name }));
   if (items.length < 3) return null;
   const title = own?.title || o.title;
   return (
@@ -139,13 +141,13 @@ function Story({ s, o }) {
 
 // Three steps that are true for every shop here, until the team writes its own.
 function Steps({ s, o }) {
-  const pay = s.facts.find((f) => f.icon === 'cash' || f.icon === 'card'); const pickup = s.config.delivery?.mode === 'pickup'; const days = String(s.config.cart?.deliveryEstimate || '').trim();
-  const all = o.items || [{ i: 'heart', t: 'Choose what you like', s: 'Pick the size or colour and put it in the cart.' }, { i: 'pin', t: 'Tell us who and where', s: 'Your name, phone and address. No account is needed.' }, pickup ? { i: 'shop', t: 'Pick it up', s: s.config.city ? `From our shop in ${s.config.city}.` : 'From our shop.' } : { i: 'truck', t: pay?.icon === 'cash' ? 'Pay when it comes' : 'It comes to you', s: days ? `${reaches(days)}.` : 'You get a link that shows where your order is.' }];
-  return <Sec {...at(o)}><Head>{o.title || 'How to order'}</Head><ol className="lk-steps" data-k={o.k} data-n={all.length}>{all.map((x, i) => <li key={x.t + i}><span>{x.i ? <Icon k={x.i} size={24} strokeWidth={1.8} /> : i + 1}</span><div><b className="lk-h3">{x.t}</b>{x.s && <p>{x.s}</p>}</div></li>)}</ol></Sec>;
+  const facts = s.facts || []; const pay = facts.find((f) => f.icon === 'cash' || f.icon === 'card'); const pickup = s.config.delivery?.mode === 'pickup'; const days = String(s.config.cart?.deliveryEstimate || '').trim();
+  const all = o.items || s.steps || [{ i: 'heart', t: 'Choose what you like', s: 'Pick the size or colour and put it in the cart.' }, { i: 'pin', t: 'Tell us who and where', s: 'Your name, phone and address. No account is needed.' }, pickup ? { i: 'shop', t: 'Pick it up', s: s.config.city ? `From our shop in ${s.config.city}.` : 'From our shop.' } : { i: 'truck', t: pay?.icon === 'cash' ? 'Pay when it comes' : 'It comes to you', s: days ? `${reaches(days)}.` : 'You get a link that shows where your order is.' }];
+  return <Sec {...at(o)}><Head>{o.title || s.stepsTitle || 'How to order'}</Head><ol className="lk-steps" data-k={o.k} data-n={all.length}>{all.map((x, i) => <li key={x.t + i}><span>{x.i ? <Icon k={x.i} size={24} strokeWidth={1.8} /> : i + 1}</span><div><b className="lk-h3">{x.t}</b>{x.s && <p>{x.s}</p>}</div></li>)}</ol></Sec>;
 }
 
 function Questions({ s, o }) {
-  const own = mine('questions', s); const all = own?.list || firstQuestions(s.config);
+  const own = mine('questions', s); const all = own?.list || s.faq || firstQuestions(s.config);
   return <Sec {...at(o)}><Head>{own?.title || o.title || 'Questions'}</Head><div className="lk-qa" data-k={o.k}>{all.map((x) => <details key={x.q}><summary>{x.q}<Plus size={20} /></summary><p>{x.a}</p></details>)}</div></Sec>;
 }
 
@@ -247,5 +249,5 @@ function Enquiry({ s, o }) {
 }
 
 /** By the name a design has for them (design.mjs, SECTIONS). */
-const ALL = { slider: Slider, photo: Photo, text: Text, video: Videos, gallery: Gallery, before: Before, story: Story, steps: Steps, questions: Questions, reviews: Reviews, numbers: Numbers, tabs: Tabs, seen: Seen, sale: Sale, clock: Clock, coupon: Coupons, enquiry: Enquiry, notice: Notice, gap: Gap };
+const ALL = { slider: Slider, photo: Photo, text: Text, video: Videos, gallery: Gallery, before: Before, story: Story, steps: Steps, questions: Questions, reviews: Reviews, numbers: Numbers, tabs: Tabs, seen: Seen, sale: Sale, clock: Clock, coupon: Coupons, enquiry: Enquiry, notice: Notice, gap: Gap, cols: Cols, free: Free };
 export function More({ s, o }) { const Part = ALL[o.t]; return Part ? <Part s={s} o={o} /> : null; }
