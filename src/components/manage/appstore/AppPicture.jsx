@@ -1,6 +1,7 @@
-import { BarChart3, BookOpen, CalendarClock, Columns2, Gift, Heart, MessageCircleQuestion, MousePointerClick, PartyPopper, Play, Plus, Ruler, Search, ShoppingBag, Sheet as SheetIcon, Sparkles, Target, Truck, Workflow } from 'lucide-react';
+import { BarChart3, BookOpen, CalendarClock, Columns2, Gift, Heart, MessageCircleQuestion, MousePointerClick, PanelsTopLeft, PartyPopper, Play, Plus, Ruler, Search, ShoppingBag, Sheet as SheetIcon, Sparkles, Target, Truck, Workflow } from 'lucide-react';
 import Festive from '../../../apps/Festive.jsx';
 import { firstQuestions, indiaDay, nextFestivals, SIZE_TABLES } from '../../../apps/apps.mjs';
+import { isPage } from '../../../apps/pageOn.js';
 import { couponsNow, sampleDay, shopPhotos } from '../../../apps/start.mjs';
 import { pinColors } from '../../../utils/pinGate';
 import '../../../apps/apps.css';
@@ -12,7 +13,7 @@ import '../../../apps/apps.css';
 const SIGN = { saved: Heart, 'offer-card': Gift, scratch: Sparkles, arrival: Truck, sizes: Ruler, festive: PartyPopper, videos: Play, questions: MessageCircleQuestion, 'before-after': Columns2, 'day-plan': CalendarClock, story: BookOpen,
    'google-analytics': BarChart3, 'google-ads': Target, clarity: MousePointerClick, 'google-search': Search, 'product-feed': ShoppingBag, 'orders-sheet': SheetIcon, 'orders-zapier': Workflow };
 export function AppSign({ id, big = false }) {
-  const I = SIGN[id] || ShoppingBag;
+  const I = SIGN[id] || (isPage(id) ? PanelsTopLeft : ShoppingBag);
   return <span aria-hidden="true" className={`shrink-0 grid place-items-center rounded-xl bg-[#e9f2ee] text-[#0a4a3a] ${big ? 'w-16 h-16' : 'w-12 h-12'}`}><I size={big ? 30 : 22} strokeWidth={1.9} /></span>;
 }
 

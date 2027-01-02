@@ -39,7 +39,8 @@ export function Card({ p, s }) {
   );
 }
 export const Cards = ({ items, s }) => <div className="lk-grid">{items.map((p) => <Card key={p.id} p={p} s={s} />)}</div>;
-export const Rail = ({ items, s }) => <div className="lk-rail lk-bleed">{items.map((p) => <div key={p.id} className="lk-railcard"><Card p={p} s={s} /></div>)}</div>;
+// Another order is another row: a row that only changed would stay scrolled to where its first one went.
+export const Rail = ({ items, s }) => <div key={items.map((p) => p.id).join()} className="lk-rail lk-bleed">{items.map((p) => <div key={p.id} className="lk-railcard"><Card p={p} s={s} /></div>)}</div>;
 
 /** A button to the products, a category, WhatsApp, the phone or the map. Nothing when this shop has none of it, or to the products (`sure`). */
 export function Go({ to = '', className, children, label, sure = false, ...rest }) {

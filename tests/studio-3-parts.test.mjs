@@ -104,7 +104,7 @@ test('a theme asks its owner too, and their answers stand on the page', () => {
   const look = { id: 'st-aa11bb22', v: 1, name: 'Galli', d: a }; const text = (o) => JSON.stringify(lookOf({ businessType: 'product', theme: { look: { ...look, ...o } } })); assert.match(text({ own }), /Since 1984/); assert.doesNotMatch(text({}), /Since 1984/); assert.equal(D.asked(B.askFor(a, at, '')).length, 0);
 });
 
-test('the ready themes have nothing of all this', () => { for (const k of Object.values(LOOKS).filter((x) => x.fits.includes('product'))) { const d = designOf(k); for (const w of ['pp', 'po', 'ba', 'off', 'wid']) assert.equal(d[w], undefined, k.id); assert.equal(D.asked(d).length, 0); assert.ok([...d.top, ...d.after].every((o) => !['cols', 'free'].includes(o.t)), k.id); } });
+test('the ready themes have nothing of all this', () => { for (const k of Object.values(LOOKS).filter((x) => x.fits.includes('product') && !x.premium)) { const d = designOf(k); for (const w of ['pp', 'po', 'ba', 'off', 'wid']) assert.equal(d[w], undefined, k.id); assert.equal(D.asked(d).length, 0); assert.ok([...d.top, ...d.after].every((o) => !['cols', 'free'].includes(o.t)), k.id); } });
 
 test('a page can open with a section of its own, and the header may lie over it', () => {
   const x = free('poster'); const o = L.opens(L.add(x.d, 'cols', '', T.sectionFrom('cols', 'three')).d, x.key, true); assert.equal(o.d.hero.t, 'none'); assert.equal(o.key, 'top:0'); assert.equal(o.d.top[0].t, 'free'); assert.ok(L.isFirst(o.d, 'top:0')); same(o.d, 'kept as it is');

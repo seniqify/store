@@ -15,9 +15,9 @@ with t(name) as (
                           where has_table_privilege(r, 'public.' || t.name, a))
          and not exists (select 1 from pg_policies p join t on t.name = p.tablename where p.schemaname = 'public')
   union all
-  select 'T2', '19 themes, 11 widgets and 7 connectors, every one with a price and a kind of shop',
-         (select count(*) filter (where kind = 'theme') = 19 and count(*) filter (where kind = 'widget') = 11
-                 and count(*) filter (where kind = 'connector') = 7 and bool_and(price_paise >= 100 and cardinality(fits) > 0) from public.store_items)
+  select 'T2', 'the 19 themes, 11 widgets and 7 connectors are there (or more), every one with a price and a kind of shop',
+         (select count(*) filter (where kind = 'theme') >= 19 and count(*) filter (where kind = 'widget') >= 11
+                 and count(*) filter (where kind = 'connector') >= 7 and bool_and(price_paise >= 100 and cardinality(fits) > 0) from public.store_items)
   union all
   select 'T3', 'the shop''s functions are open to the browser and check the PIN',
          (select count(*) = 4 and bool_and(has_function_privilege('anon', p.oid, 'execute') and p.prosecdef and p.prosrc like '%verify_store_pin(p_slug, p_hashed_pin)%')

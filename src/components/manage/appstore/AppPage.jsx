@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, CheckCircle2, Clock3, Copy, ExternalLink, Loader2, Play, Send } from 'lucide-react';
+import { Check, CheckCircle2, Clock3, Copy, ExternalLink, Loader2, Lock, Play, Send } from 'lucide-react';
 import { helpOf, keepMade } from '../../../apps/made.mjs';
 import { asked } from '../../../looks/design.mjs';
 import { SHEET_SCRIPT, urlOk } from '../../../../shared/orders-out.mjs';
@@ -10,6 +10,7 @@ import AppPicture, { AppSign } from './AppPicture';
 import Asked, { Days } from './Asked';
 import MadePicture from './MadePicture';
 import { GUIDE } from './guide';
+import { PagePictures } from './PagePreview';
 import { card, lineBtn, mainBtn, rupees } from './kit';
 
 /** One widget or connector: what it does and its price, or, once it is the shop's, its settings. */
@@ -84,20 +85,23 @@ function MadeForm({ app, set, put, slug, config, color }) {
   );
 }
 
-export default function AppPage({ app, item, saved, out, draft, touched, onDraft, config, look, slug, color, btn, busy, onTry, onBuy, onPut, onOff, onTest, onOffers }) {
+export default function AppPage({ app, item, saved, out, draft, touched, onDraft, config, look, slug, color, btn, wide, busy, onTry, onBuy, onPut, onOff, onTest, onOffers }) {
   const { id } = app; const widget = app.kind === 'widget'; const mine = Boolean(item.bought);
   const put = (change) => onDraft({ ...draft, ...change });
-  const made = Boolean(app.d); const help = helpOf(app); const form = made ? <MadeForm app={app} set={draft} put={put} slug={slug} config={config} color={color} /> : <AppForm id={id} set={draft} put={put} slug={slug} config={config} color={color} onOffers={onOffers} />;
+  const made = Boolean(app.d); const help = helpOf(app); const page = app.page && <PagePictures id={id} config={config} worn={look} wide={wide} />;   // a design for the page of a product: nothing to fill in
+  const form = app.page ? null : made ? <MadeForm app={app} set={draft} put={put} slug={slug} config={config} color={color} /> : <AppForm id={id} set={draft} put={put} slug={slug} config={config} color={color} onOffers={onOffers} />;
   const canTry = widget && Boolean(help.tryOn(draft, config)); const picture = (className) => (made ? <MadePicture app={app} own={draft.own} config={config} look={look} className={className.replace(PUT, '')} /> : <AppPicture id={id} config={config} color={color} className={className} />);
   const gives = <ul className="mt-2 space-y-1.5">{app.gives.map((g) => <li key={g} className="flex gap-2 text-[14px] text-gray-700"><Check size={17} className="mt-0.5 shrink-0" style={{ color: btn }} />{g}</li>)}</ul>;
+  const stays = <><h3 className="mt-5 text-[15px] font-bold text-gray-900">What stays the same</h3>
+    <ul className="mt-2 space-y-1.5">{['Your products, prices and photos', 'The cart, payments and checkout', look ? `Your theme, ${look.name}` : 'Your colours and the rest of your page'].map((g) => <li key={g} className="flex gap-2 text-[14px] text-gray-700"><Lock size={15} className="mt-0.5 shrink-0 text-gray-400" />{g}</li>)}</ul></>;
   const spin = busy && <Loader2 size={16} className="animate-spin" />;
 
   if (!mine) {
     return (
       <div className="grid lg:grid-cols-[1fr_340px] gap-5 lg:gap-8 items-start">
-        <div className="space-y-5 max-lg:order-2">
-          {widget ? picture(`rounded-2xl border border-gray-200 aspect-[4/3] sm:aspect-[16/10]${PUT}`) : <Guide id={id} />}
-          {widget && (!canTry || touched) && <><p className="text-[15px] font-bold text-gray-900">{canTry ? 'Good. Now try it on your page.' : help.needs()}</p>{form}</>}
+        <div className={`space-y-5 ${page ? '' : 'max-lg:order-2'}`}>
+          {page || (widget ? picture(`rounded-2xl border border-gray-200 aspect-[4/3] sm:aspect-[16/10]${PUT}`) : <Guide id={id} />)}
+          {widget && !page && (!canTry || touched) && <><p className="text-[15px] font-bold text-gray-900">{canTry ? 'Good. Now try it on your page.' : help.needs()}</p>{form}</>}
         </div>
         <div>
           {!widget && <div className="mb-4"><AppSign id={id} big /></div>}
@@ -105,11 +109,11 @@ export default function AppPage({ app, item, saved, out, draft, touched, onDraft
           <p className="mt-1.5 text-[15px] leading-relaxed text-gray-600">{app.about}</p>
           <div className="mt-4 space-y-2.5">
             <p className="text-[15px] text-gray-500"><b className="text-[26px] font-extrabold text-gray-900 tabular-nums mr-2">{rupees(item.price)}</b>GST included. Pay once, keep it.</p>
-            {widget && <button type="button" disabled={!canTry} onClick={onTry} className={`${lineBtn} w-full`}><Play size={16} />Try it on my page</button>}
+            {widget && <button type="button" disabled={!canTry} onClick={onTry} className={`${lineBtn} w-full`}><Play size={16} />{page ? 'Try it on my product' : 'Try it on my page'}</button>}
             {item.on_sale && <button type="button" disabled={busy} onClick={onBuy} className={`${mainBtn} w-full`} style={{ backgroundColor: btn }}>{spin}Buy for {rupees(item.price)}</button>}
             <p className="text-[13px] text-gray-500">{widget ? 'Your customers see nothing until you say yes.' : 'Your customers do not see this. It works behind your page.'}</p>
           </div>
-          <h3 className="mt-6 text-[15px] font-bold text-gray-900">What you get</h3>{gives}
+          <h3 className="mt-6 text-[15px] font-bold text-gray-900">What you get</h3>{gives}{page && stays}
         </div>
       </div>
     );
@@ -118,29 +122,29 @@ export default function AppPage({ app, item, saved, out, draft, touched, onDraft
   const state = help.state(saved, config); const on = saved?.on === true; const sends = id === 'orders-sheet' || id === 'orders-zapier';
   const ready = sends ? urlOk(id, draft.url) : help.ready(draft, config);
   const pack = (x) => JSON.stringify(made ? keepMade(app, x) : { ...x, on: undefined }); const changed = pack(draft) !== pack({ ...saved, ...(sends ? { url: out?.url } : {}) });
-  const plain = id === 'saved' || id === 'product-feed' || (made && !asked(app.d).length && !app.d.days && app.d.wid !== 'page');   // nothing to fill in
+  const plain = app.page || id === 'saved' || id === 'product-feed' || (made && !asked(app.d).length && !app.d.days && app.d.wid !== 'page');   // nothing to fill in
   const newer = made && Boolean(saved?.v) && saved.v < app.v;
   return (
     <div className="grid lg:grid-cols-[1fr_320px] gap-5 items-start">
       <div className="space-y-4 min-w-0">
         {sends && on && <Sending id={id} out={out} onTest={onTest} />}
         {id === 'product-feed' && on && <Lists slug={slug} config={config} />}
-        {form}
+        {page}{form}
         {plain && made && <section className={`${card} p-4 sm:p-5`}><p className="text-[15px] text-gray-700 leading-relaxed">There is nothing to fill in. It is ready as it is.</p></section>}
         {id === 'saved' && <section className={`${card} p-4 sm:p-5`}><p className="text-[15px] text-gray-700 leading-relaxed">There is nothing to fill in. The hearts are on every product as soon as you put it on your page.</p></section>}
         {!widget && <Guide id={id} />}
       </div>
       <div className={`${card} p-4 sm:p-5 lg:sticky lg:top-24 max-lg:order-first`}>
-        {widget ? picture('hidden lg:flex aspect-[4/3] rounded-xl mb-4') : <div className="mb-3 hidden lg:block"><AppSign id={id} big /></div>}
+        {page ? null : widget ? picture('hidden lg:flex aspect-[4/3] rounded-xl mb-4') : <div className="mb-3 hidden lg:block"><AppSign id={id} big /></div>}
         <h2 className="text-[20px] font-extrabold text-gray-900">{app.name}</h2>
         <p className="mt-0.5 text-[14px]"><StateText state={state} /></p>
         {newer && <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5"><p className="text-[14px] font-bold text-gray-900">There is a newer version</p><p className="text-[13px] text-gray-600 mt-0.5">It is yours already. Your words and photos stay. The picture here shows the newer one.</p>{on && !changed && <button type="button" disabled={busy} onClick={onPut} className={`${lineBtn} mt-2.5`}>{spin}Put the newer one on</button>}</div>}
         <div className="mt-4 grid gap-2.5">
-          {(!on || !plain) && <button type="button" disabled={busy || !ready || (on && !changed)} onClick={onPut} className={`${mainBtn} w-full`} style={{ backgroundColor: btn }}>{spin}{on ? 'Save the change' : widget ? 'Put it on my page' : 'Put it to work'}</button>}
-          {widget && <button type="button" disabled={!canTry} onClick={onTry} className={`${lineBtn} w-full`}><Play size={16} />See it on my page</button>}
-          {on && <button type="button" disabled={busy} onClick={onOff} className={`${lineBtn} w-full`}>{widget ? 'Take it off my page' : 'Stop it'}</button>}
+          {(!on || !plain) && <button type="button" disabled={busy || !ready || (on && !changed)} onClick={onPut} className={`${mainBtn} w-full`} style={{ backgroundColor: btn }}>{spin}{on ? 'Save the change' : page ? 'Use it for my products' : widget ? 'Put it on my page' : 'Put it to work'}</button>}
+          {widget && <button type="button" disabled={!canTry} onClick={onTry} className={`${lineBtn} w-full`}><Play size={16} />{page ? 'See it on my product' : 'See it on my page'}</button>}
+          {on && <button type="button" disabled={busy} onClick={onOff} className={`${lineBtn} w-full`}>{page ? 'Stop using it' : widget ? 'Take it off my page' : 'Stop it'}</button>}
         </div>
-        <p className="mt-3 text-[13px] text-gray-500">{!ready ? (sends ? 'Paste the address first.' : 'Something is still missing in the form.') : on ? (widget ? 'What you wrote stays saved when you take it off.' : 'Your settings stay saved when you stop it.') : widget ? 'Your customers see it only after you press the button.' : 'It starts when you press the button.'}</p>
+        <p className="mt-3 text-[13px] text-gray-500">{!ready ? (sends ? 'Paste the address first.' : 'Something is still missing in the form.') : page ? (on ? `When you stop, your products open on ${look?.pp ? `the page of ${look.name}` : 'the page they had before'}.` : 'Your products use one page at a time. Another one you use now stops by itself.') : on ? (widget ? 'What you wrote stays saved when you take it off.' : 'Your settings stay saved when you stop it.') : widget ? 'Your customers see it only after you press the button.' : 'It starts when you press the button.'}</p>
       </div>
     </div>
   );

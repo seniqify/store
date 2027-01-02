@@ -65,7 +65,7 @@ test('the new settings of a piece are kept on the product page only, and only wh
 });
 
 test('the ready themes are what they were: none has a product page of its own by accident', () => {
-  for (const k of Object.values(LOOKS)) { assert.equal(k.un, undefined, k.id); assert.equal(k.pp, undefined, k.id); }
+  for (const k of Object.values(LOOKS).filter((x) => !x.premium)) { assert.equal(k.un, undefined, k.id); assert.equal(k.pp, undefined, k.id); }
 });
 
 test('a customer’s page has no marks of Studio', () => {

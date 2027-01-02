@@ -64,8 +64,14 @@ export function needs(id) {
   return { scratch: 'The card hides one of your coupons, and you have none that works today. Make a coupon first.', 'offer-card': 'Choose a coupon that works today, or show the card without one.', videos: 'Paste one of your YouTube links to see it on your page.', 'before-after': 'Add two photos to see it on your page.' }[id] || 'Fill this in to see it on your page.';
 }
 
+/** The product that shows a design for its page best: in stock, with choices, and with more photos than the others. */
+export function bestPhotos(config) {
+  const all = (config?.products || []).filter((p) => p?.id != null && p.name && photoOf(p)); const worth = (p) => (p.inStock === false ? -50 : 0) + Math.min(6, (p.images || []).filter(Boolean).length) * 2 + (p.variants?.options?.length > 1 ? 3 : 0) + (p.description ? 2 : 0);
+  return all.reduce((best, p) => (!best || worth(p) > worth(best) ? p : best), null);
+}
 /** The page on which the widget is seen: a product for the two that live there, else the shop. */
 export function tryPath(id, slug, config, set) {
+  if (APPS[id]?.page) { const p = bestPhotos(config); return p ? `/${slug}/p/${encodeURIComponent(p.id)}?tryapp=${id}` : `/${slug}?tryapp=${id}`; }
   const q = `?tryapp=${id}`; const open = (config?.products || []).filter((p) => p?.id != null && p.name && p.inStock !== false);
   if (id !== 'arrival' && id !== 'sizes') return `/${slug}${q}`;
   const p = (id === 'sizes' && open.find((x) => (set?.tables || []).some((t) => !t.cats?.length || t.cats.includes(String(x.category))))) || open.find(photoOf) || open[0];
@@ -80,7 +86,7 @@ export function tryPath(id, slug, config, set) {
 export function stateOf(id, set, config, now = new Date()) {
   if (set?.on !== true) return { key: 'off', text: 'Not in use' };
   const widget = APPS[id]?.kind === 'widget';
-  if (appsOf({ ...config, apps: { [id]: set } }, { now })[id]) return { key: 'on', text: widget ? 'On your page' : 'Working' };
+  if (appsOf({ ...config, apps: { [id]: set } }, { now })[id]) return { key: 'on', text: APPS[id]?.page ? 'On every product' : widget ? 'On your page' : 'Working' };
   const today = indiaDay(now);
   if (id === 'festive' && set.from > today) return { key: 'later', text: `Comes on ${dayWords(set.from)}` };
   if (id === 'festive' && set.to < today) return { key: 'over', text: 'This festival is over. Choose the next one.' };

@@ -13,7 +13,7 @@ import './page.css';
  * `s`: { config, look, products (services, or kinds of rooms), photos: true, toProducts,
  * category, open, toWord, steps, faq }.
  */
-export const Box = ({ look, app, children }) => <div className="pg" data-app={app} data-look={look.id} data-made="" style={lookVars(look)}>{children}</div>;
+export const Box = ({ look, app, children }) => <div className="pg" data-app={app} data-look={look.id} data-made="" data-fill={look.fill ? '' : undefined} style={lookVars(look)}>{children}</div>;
 
 /** The sections that stand before the list of the page (top) or after it. */
 export function PageSections({ where, s }) {

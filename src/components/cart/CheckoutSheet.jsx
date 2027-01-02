@@ -40,9 +40,9 @@ export default function CheckoutSheet({ open, onClose, onBack, title = 'Complete
         data-clarity-mask="true"
         className={[
           'fixed top-0 right-0 z-[60] h-[100dvh] w-full sm:w-[28rem]',
-          'bg-[#f8fafc] shadow-2xl sm:rounded-l-3xl flex flex-col overflow-hidden',
+          'bg-[#f8fafc] sm:rounded-l-3xl flex flex-col overflow-hidden',
           'transition-transform duration-300 ease-in-out',
-          open ? 'translate-x-0' : 'translate-x-full',
+          open ? 'translate-x-0 shadow-2xl' : 'translate-x-full',
         ].join(' ')}
       >
         {/* Header */}

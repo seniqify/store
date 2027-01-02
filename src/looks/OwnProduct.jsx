@@ -40,6 +40,11 @@ function Photos({ x, g }) {
     </div>
   );
 }
+/** Its photos after the first, large, somewhere under it. Nothing for a product with one photo. */
+function Shots({ x, g: { d, page } }) {
+  const list = d.gallery.slice(1, 1 + (x.n || 4)); if (!list.length) return <Hole>More photos: this product has one</Hole>;
+  return <div className="lkd-shots" data-k={x.k} data-n={list.length}>{list.map((src, i) => <img key={src} src={src} alt={`${page.title}, photo ${i + 2}`} loading="lazy" />)}</div>;
+}
 function Price({ x, g: { d, product } }) {
   const was = d.mrp && d.mrp > d.price;
   return (
@@ -82,7 +87,7 @@ const Words = ({ x, title, children }) => (x.k === 'fold' ? <details className="
 
 /** The pieces only the page of a product has. */
 const ON_PAGE = {
-  pics: (x, g) => <Photos x={x} g={g} />, price: (x, g) => <Price x={x} g={g} />, opts: (x, g) => <Options x={x} g={g} />,
+  pics: (x, g) => <Photos x={x} g={g} />, shots: (x, g) => <Shots x={x} g={g} />, price: (x, g) => <Price x={x} g={g} />, opts: (x, g) => <Options x={x} g={g} />,
   title: (x, { page, product, d }) => <div className="lkd-title">{product.foodType && <FoodMark type={product.foodType} />}<h1 className="lk-h1" data-size={x.z === 'xl' ? 'l' : x.z === 'l' ? 'm' : 's'}>{page.title}</h1>{product.unit && !d.hasVariants && <p>{product.unit}</p>}</div>,
   // What a widget of the shop shows with a product (the day it arrives, sizes, one made in Studio) always comes after the button.
   buy: (x, g) => <><Buy x={x} g={g} />{g.apps && <g.apps.parts.OnProduct product={g.product} />}</>,
@@ -99,14 +104,15 @@ const ON_PAGE = {
 
 /** Photos and words side by side on a computer: w is the share of the photos. */
 const sides = (w = 52, flip) => { const a = `minmax(0, ${w}fr)`, b = `minmax(0, ${100 - w}fr)`; return flip ? `${b} ${a}` : `${a} ${b}`; };
-export function OwnProduct({ product, shown = null, onClose, onAddToCart, onViewCart, rating, itemCount = 0, config, look, s }) {
-  const { pp } = look; const row = pp.rows[0]; const [left, right, under] = row.z; const apps = useShopApps(); useScrollLock(!inStudio);
+export function OwnProduct({ product, shown = null, onClose, onAddToCart, onViewCart, rating, itemCount = 0, config, look, s, still = false }) {
+  const { pp } = look; const row = pp.rows[0]; const [left, right, under] = row.z; const apps = useShopApps(); useScrollLock(!inStudio && !still);   // `still`: only a picture of it
   const d = useProduct({ product, config, onAddToCart }); const page = { title: shown?.name || product.name, about: shown?.about || product.description };
   const buy = row.z.flat().find((x) => x.p === 'buy'); const scene = { ...s, now: product.id, mostLoved: (s.mostLoved || []).filter((p) => p.id !== product.id), facts: shopFacts(config, { payOnline: onlineOnly(config.payments) }), category: (id) => { onClose(); setTimeout(() => s.category(id), 80); }, toProducts: () => { onClose(); setTimeout(() => s.toProducts(), 80); } };
   const g = { ...gear({ config, look }, 'p'), product, page, d, s: scene, apps, rating, onViewCart, draw: ON_PAGE };
   return (
     <Here.Provider value={scene}>
-      <div className="lks lkd" role="dialog" aria-label={page.title} data-tone={row.col ? 'own' : row.tone} data-bar={pp.bar} data-st={spot('product')} data-item={spot(product.id)} style={row.col ? colours(row.col, look) : undefined}>
+      <div className="lks lkd" role="dialog" aria-label={page.title} data-tone={row.col ? 'own' : row.tone} data-bar={pp.bar} data-lay={pp.lay === 'rise' ? pp.lay : undefined} data-amb={pp.amb || undefined} data-st={spot('product')} data-item={spot(product.id)} style={row.col ? colours(row.col, look) : undefined}>
+        {pp.amb && <span className="lkd-amb" aria-hidden="true">{d.gallery[0] && <img src={d.gallery[0]} alt="" />}</span>}
         <div className="lkd-top"><button type="button" className="lkh-ib" onClick={onClose} aria-label="Back"><ArrowLeft size={22} /></button><b>{pp.tb === 'item' ? page.title : pp.tb ? null : config.businessName}</b>
           <button type="button" className="lkh-ib" onClick={d.handleShare} aria-label={d.shared ? 'Link copied' : 'Share this product'}>{d.shared ? <Check size={20} /> : <Share2 size={20} />}</button>
           <button type="button" className="lkh-ib" onClick={onViewCart} aria-label={itemCount ? `Open cart, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : 'Open cart'}><ShoppingBag size={21} />{itemCount > 0 && <em>{itemCount > 99 ? '99+' : itemCount}</em>}</button></div>

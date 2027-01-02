@@ -7,6 +7,7 @@
  * second piece at the right of that row); the same with 'footer'/'ft' and 'cart'/'ct'.
  */
 import { cleanOwn, OWN, PIECES } from '../looks/design.mjs';
+import { PAGES } from '../looks/pages.mjs';
 
 export const AREAS = Object.freeze({ hd: Object.freeze({ key: 'header', name: 'Header' }), ft: Object.freeze({ key: 'footer', name: 'Footer' }), ct: Object.freeze({ key: 'cart', name: 'Cart' }), pp: Object.freeze({ key: 'product', name: 'Product page' }) });
 /** Made of pieces or the ordinary one; the header and the footer also have ready ones with a name. */
@@ -24,7 +25,7 @@ export const PIECE_NAMES = Object.freeze({
   clock: ['Time left of a sale', 'While one runs'], line: ['Line', 'Between two pieces'], space: ['Empty space', 'Between two pieces'], big: ['Giant name', 'As wide as the page'], address: ['Address', 'With the way to it'], hours: ['Opening times', 'All seven days'], money: ['UPI and bank', 'With copy buttons'],
   pays: ['Ways to pay', 'Cash, UPI, cards'], stars: ['Stars', 'From real reviews'], photos: ['Product photos', 'Small squares'], gst: ['GST number', 'When the shop has one'], tagline: ['The shop’s line', 'Under its name'],
   head: ['Title and close', 'Your cart, 2 items'], free: ['Free delivery bar', 'How much is missing'], lines: ['What is in it', 'Photo, number, price'], more: ['You may also like', 'Products to add'], eta: ['When it comes', 'The shop’s own time'], sum: ['The bill', 'Delivery, GST, total'], saved: ['You save', 'Against the MRP'], pay: ['Checkout button', 'To the order'], keep: ['Keep shopping', 'Closes the cart'], upi: ['UPI ID', 'To pay at once'],
-  pics: ['Photos', 'All photos of the product'], title: ['Name', 'With the veg sign for food'], price: ['Price', 'With the MRP'], opts: ['Sizes and choices', 'The customer picks one'], buy: ['Button to buy', 'Puts it in the cart'], kind: ['Category', 'One tap to the others'], rate: ['Stars', 'Of the product, or the shop'], sold: ['How many were sold', 'When there are enough'],
+  pics: ['Photos', 'All photos of the product'], shots: ['More photos', 'The ones after the first'], title: ['Name', 'With the veg sign for food'], price: ['Price', 'With the MRP'], opts: ['Sizes and choices', 'The customer picks one'], buy: ['Button to buy', 'Puts it in the cart'], kind: ['Category', 'One tap to the others'], rate: ['Stars', 'Of the product, or the shop'], sold: ['How many were sold', 'When there are enough'],
   about: ['About it', 'The shop’s own text'], attrs: ['Details', 'Cloth, size, weight'], comes: ['When it comes', 'Delivery and payment'], ask: ['Ask on WhatsApp', 'With the name of the product'], share: ['Share', 'Sends the link'], said: ['Reviews', 'Of this product'], like: ['You may also like', 'Others of the same kind'],
 });
 /** What the picker shows for each place, in groups. */
@@ -32,7 +33,7 @@ export const PIECE_GROUPS = Object.freeze({
   hd: [['The shop', ['name', 'tagline', 'open', 'stars']], ['Find and buy', ['menu', 'burger', 'search', 'find', 'cart']], ['Talk', ['wa', 'call']], ['Say something', ['words', 'btn', 'offer', 'clock', 'fact', 'icon', 'photo']], ['Between', ['line', 'space']]],
   ft: [['The shop', ['name', 'tagline', 'address', 'hours', 'stars', 'gst', 'big']], ['Find and buy', ['menu', 'photos', 'btn']], ['Talk', ['wa', 'call', 'open']], ['Pay', ['pays', 'money', 'fact']], ['Say something', ['words', 'icon', 'photo']], ['Between', ['line', 'space']]],
   ct: [['Always there', ['head', 'lines', 'sum', 'pay']], ['Sell more', ['free', 'more', 'saved', 'offer', 'clock']], ['Make it sure', ['eta', 'fact', 'icon', 'wa', 'call', 'upi']], ['Say something', ['words', 'btn', 'photo', 'keep']], ['Between', ['line', 'space']]],
-  pp: [['Always there', ['pics', 'title', 'price', 'opts', 'buy']], ['About the product', ['about', 'attrs', 'kind', 'comes']], ['Make it sure', ['rate', 'sold', 'said', 'fact', 'pays', 'icon', 'ask']], ['Sell more', ['like', 'offer', 'clock']], ['Say something', ['words', 'btn', 'photo', 'wa', 'call', 'share']], ['Between', ['line', 'space']]],
+  pp: [['Always there', ['pics', 'title', 'price', 'opts', 'buy']], ['About the product', ['about', 'shots', 'attrs', 'kind', 'comes']], ['Make it sure', ['rate', 'sold', 'said', 'fact', 'pays', 'icon', 'ask']], ['Sell more', ['like', 'offer', 'clock']], ['Say something', ['words', 'btn', 'photo', 'wa', 'call', 'share']], ['Between', ['line', 'space']]],
 });
 const reach = (w) => (w === 'hd' ? [['', 'Icon'], ['button', 'Button'], ['words', 'Words']] : [['', 'Words'], ['button', 'Button']]);
 /** The kinds of a piece in this place: [[value, name]], or null. */
@@ -41,7 +42,7 @@ export function kindsOf(w, p) {
   return {
     name: [['', 'Logo and name'], ['mark', 'Logo'], ['words', 'Name']], menu: [['', 'Words'], ['pills', 'Buttons'], ['photos', 'With photos']], search: [['', 'Filled'], ['line', 'Outline'], ['white', 'White']], cart: [['', 'Icon'], ['word', 'Icon and word'], ['pill', 'Button']],
     open: [['', 'Short'], ['more', 'With the time']], fact: [['', 'Delivery'], ['pay', 'Payment'], ['all', 'All']], btn: [['', 'Full'], ['line', 'Outline'], ['word', 'Words']], lines: [['', 'Small photo'], ['big', 'Big photo'], ['names', 'No photo']], sum: [['', 'Every line'], ['short', 'Only the total']], pay: [['', 'Word'], ['total', 'With the total']],
-    pics: [['', 'To swipe'], ['thumbs', 'Small ones under it'], ['side', 'Small ones beside it'], ['grid', 'All at once'], ['one', 'Only the first']], price: [['', 'With what is saved'], ['line', 'In one line'], ['short', 'Without the percent']], opts: [['', 'Buttons'], ['boxes', 'With the price'], ['list', 'A list to open']], buy: [['', 'One button'], ['price', 'With the price on it'], ['two', 'Also “Buy now”']], about: [['', 'Open'], ['fold', 'Opens with a tap']], attrs: [['', 'With ticks'], ['table', 'A table'], ['chips', 'Small boxes']],
+    pics: [['', 'To swipe'], ['thumbs', 'Small ones under it'], ['side', 'Small ones beside it'], ['grid', 'All at once'], ['one', 'Only the first']], shots: [['', 'One below the other'], ['two', 'Two in a row'], ['row', 'To swipe']], price: [['', 'With what is saved'], ['line', 'In one line'], ['short', 'Without the percent']], opts: [['', 'Buttons'], ['boxes', 'With the price'], ['list', 'A list to open']], buy: [['', 'One button'], ['price', 'With the price on it'], ['two', 'Also “Buy now”']], about: [['', 'Open'], ['fold', 'Opens with a tap']], attrs: [['', 'With ticks'], ['table', 'A table'], ['chips', 'Small boxes']],
   }[p] || null;
 }
 export const SIZE_NAMES = Object.freeze([['s', 'Small'], ['', 'Normal'], ['l', 'Large'], ['xl', 'Huge']]);
@@ -52,7 +53,7 @@ export const BUTTON_INKS = Object.freeze([['', 'Main'], ['accent', 'Second'], ['
 export const BOX_NAMES = Object.freeze([['', 'Nothing'], ['soft', 'Soft colour'], ['line', 'A line']]);
 export const SCREEN_NAMES = Object.freeze([['', 'Everywhere'], ['ph', 'Phone'], ['dk', 'Computer']]);
 /** How many a piece shows when nothing is set. */
-export const USUAL = Object.freeze({ hd: { menu: 5 }, ft: { menu: 6, photos: 6 }, ct: { more: 4 }, pp: { said: 3, like: 6 } });
+export const USUAL = Object.freeze({ hd: { menu: 5 }, ft: { menu: 6, photos: 6 }, ct: { more: 4 }, pp: { said: 3, like: 6, shots: 4 } });
 /** The words a button of a piece says by itself. */
 export const SAYS = Object.freeze({ head: 'Your cart', pay: 'Checkout', keep: 'Keep shopping', more: 'You may also like', btn: 'See the offers', icon: 'Made by hand', words: 'Free exchange in 7 days', buy: 'Add to cart', about: 'About this product', attrs: 'Details', ask: 'Ask about it on WhatsApp', said: 'What buyers say', like: 'You may also like' });
 
@@ -80,7 +81,7 @@ const ORDINARY = {
   ct: { rows: [{ z: [[P('head')], [P('lines')], [P('sum'), P('pay')]] }] },
   pp: { lay: 'one', rows: [{ z: [[P('pics')], [P('rate'), P('title'), P('price'), P('fact', { k: 'all' }), P('opts'), P('buy'), P('about'), P('attrs')], [P('said', { n: 5 })]] }] },
 };
-/** More starts: [id, name, the design]. */
+/** More starts: [id, name, the design, and for the page of a product the sections under it]. */
 export const STARTS = Object.freeze({
   hd: [
     ['little', 'Name and cart', { rows: [{ z: [[P('name')], [], [P('cart')]], h: 72, ln: true }] }],
@@ -106,10 +107,12 @@ export const STARTS = Object.freeze({
     ['big', 'All photos, large', { w: 62, wide: true, rows: [{ z: [[P('pics', { k: 'grid' })], [P('kind'), P('title', { z: 'l' }), P('price', { k: 'line' }), P('about'), P('opts', { k: 'boxes' }), P('buy', { k: 'price' }), P('ask')], [P('attrs', { k: 'chips' }), P('like')]] }] }],
     ['sure', 'Make it sure', { rows: [{ tone: 'soft', z: [[P('pics', { k: 'side' }), P('said', { n: 4 })], [P('title'), P('sold'), P('price'), P('opts'), P('buy', { k: 'two' }), P('fact', { k: 'all' }), P('line'), P('attrs'), P('about'), P('ask')], [P('like')]] }] }],
     ['one', 'One below the other', { lay: 'one', bar: 'all', rows: [{ z: [[P('pics')], [P('kind'), P('title', { z: 'xl' }), P('price'), P('opts'), P('buy'), P('about'), P('attrs', { k: 'table' }), P('comes')], [P('said'), P('like')]] }] }],
+    ...PAGES.map((p) => [p.id, p.name, p.pp, p.un]),   // the ones sold on their own in the App store
   ],
 });
 const wear = (d, w, own) => ({ ...d, ...(solo(w) ? {} : { [AREAS[w].key]: 'own' }), [w]: cleanOwn(own, w) });
-export const startWith = (d, w, id) => wear(d, w, STARTS[w].find(([k]) => k === id)?.[2] || STARTS[w][0][2]);
+/** What the team put under the product itself stays. */
+export function startWith(d, w, id) { const [, , own, un] = STARTS[w].find(([k]) => k === id) || STARTS[w][0]; const next = wear(d, w, own); return un && !d.un?.length ? { ...next, un: [...un] } : next; }
 /** What is on the page now, as pieces. */
 export const takeApart = (d, w) => (areaOn(d, w) ? d : solo(w) ? startWith(d, w, 'now') : wear(d, w, AS_PIECES[w][d[AREAS[w].key]] || STARTS[w][0][2]));
 /** A ready one again (for the cart and the product page: the ordinary one). The pieces go; undo brings them back. */
